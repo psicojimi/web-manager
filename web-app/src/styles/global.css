@@ -2613,58 +2613,69 @@ html, body, #root {
     margin-top: auto;
   }
 
-  /* Dock selected effect detail card right above the mobile bottom navigation bar (ultra-compact) */
+  /* Dock selected effect detail card right above the mobile bottom navigation bar (ultra-compact height) */
   section[aria-label="Signal chain"] + .detail-card {
     position: fixed;
     left: 0;
     right: 0;
     bottom: calc(52px + env(safe-area-inset-bottom, 0px));
-    max-height: 38vh;
+    max-height: 28vh;
     overflow-y: auto;
     z-index: 40;
     margin: 0;
-    padding: 8px 10px 8px;
+    padding: 6px 10px;
     border-radius: 12px 12px 0 0;
     box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35);
     background: var(--surface);
   }
   section[aria-label="Signal chain"] + .detail-card .card-head {
-    margin-bottom: 6px !important;
-    gap: 8px;
+    margin-bottom: 4px !important;
+    gap: 6px;
     align-items: center;
   }
   section[aria-label="Signal chain"] + .detail-card .detail-eyebrow {
     font-size: 9px;
-    line-height: 1.1;
-    margin-bottom: 1px;
+    line-height: 1;
+    margin-bottom: 0;
   }
   section[aria-label="Signal chain"] + .detail-card .detail-heading {
-    font-size: 14px;
-    line-height: 1.15;
+    font-size: 13px;
+    line-height: 1.1;
     margin: 0;
   }
   section[aria-label="Signal chain"] + .detail-card .params-area {
-    gap: 8px !important;
+    gap: 4px !important;
   }
   section[aria-label="Signal chain"] + .detail-card .type-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
     gap: 4px;
+    padding-bottom: 2px;
+    scrollbar-width: none;
   }
   section[aria-label="Signal chain"] + .detail-card .type-pill {
-    padding: 3px 8px;
-    font-size: 11px;
-    min-height: 26px;
+    flex: 0 0 auto;
+    padding: 2px 7px;
+    font-size: 10.5px;
+    min-height: 22px;
+    line-height: 1.1;
   }
   section[aria-label="Signal chain"] + .detail-card .grid-knobs {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
-    gap: 6px;
+    grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+    gap: 4px;
+  }
+  section[aria-label="Signal chain"] + .detail-card .grid-knobs svg {
+    max-width: 44px;
+    max-height: 44px;
   }
   section[aria-label="Signal chain"] + .detail-card .meter-row {
-    gap: 6px;
-    font-size: 10px;
+    gap: 4px;
+    font-size: 9.5px;
+    line-height: 1;
   }
   .main-content:has(section[aria-label="Signal chain"]) {
-    padding-bottom: calc(38vh + 56px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(28vh + 56px + env(safe-area-inset-bottom, 0px));
   }
 }
 
