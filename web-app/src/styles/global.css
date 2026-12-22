@@ -2218,104 +2218,153 @@ html, body, #root {
   }
 }
 
-/* ===== AmpliTube-style continuous signal chain cable (overlap-free) ===== */
+/* ===== Production-grade AmpliTube-style Signal Chain ===== */
 .amp-chain {
   position: relative;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 10px 8px;
+  gap: 8px;
   width: 100%;
-  padding: 10px 4px;
-  overflow: visible;
+  padding: 12px 4px;
+  overflow-x: auto;
+  overflow-y: visible;
+  scrollbar-width: thin;
 }
 
-/* Continuous main cable behind IN -> pre -> Split -> post -> OUT */
+/* Continuous main cable spanning IN -> pre -> Split -> post -> OUT */
 .amp-wire {
   position: absolute;
-  left: 16px;
-  right: 16px;
+  left: 20px;
+  right: 20px;
   top: 50%;
-  height: 3px;
+  height: 2.5px;
   transform: translateY(-50%);
-  border-radius: 3px;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--mod-split) 55%, var(--line)),
-    var(--mod-split),
-    color-mix(in srgb, var(--mod-split) 55%, var(--line))
-  );
-  opacity: 0.9;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--mod-split) 78%, var(--line));
   pointer-events: none;
   z-index: 0;
 }
 
 .amp-jack {
   position: relative;
-  z-index: 2;
+  z-index: 3;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   height: 22px;
-  padding: 0 7px;
+  padding: 0 8px;
   border-radius: 999px;
   background: var(--surface);
-  border: 2px solid var(--mod-split);
+  border: 1.5px solid var(--mod-split);
   color: var(--mod-split);
   font-size: 9px;
   font-weight: 800;
-  letter-spacing: 0.06em;
-  box-shadow: 0 0 0 2px var(--bg);
+  letter-spacing: 0.08em;
+  box-shadow: 0 0 0 3px var(--surface);
 }
 
 .amp-node {
   position: relative;
-  z-index: 2;
-  flex: 1 1 92px;
-  min-width: 82px;
-  max-width: 148px;
+  z-index: 3;
+  flex: 1 1 88px;
+  min-width: 78px;
+  max-width: 132px;
 }
 
+/* Solid opaque tile backgrounds so the signal wire NEVER bleeds through text */
 .amp-node .block {
   width: 100%;
   min-width: 0;
+  height: 62px;
+  padding: 8px 10px;
+  gap: 4px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 88%, var(--text) 12%);
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
   overflow: hidden;
 }
+.amp-node .block:hover {
+  background: color-mix(in srgb, var(--surface) 80%, var(--text) 20%);
+}
+.amp-node .block-on {
+  background: color-mix(in srgb, var(--mod, var(--accent)) 18%, var(--surface));
+  border-color: color-mix(in srgb, var(--mod, var(--accent)) 55%, transparent);
+}
+.amp-node .block-on:hover {
+  background: color-mix(in srgb, var(--mod, var(--accent)) 24%, var(--surface));
+}
+.amp-node .block-selected,
+.amp-node .block-selected:hover {
+  background: color-mix(in srgb, var(--mod, var(--accent)) 22%, var(--surface));
+  border-color: var(--mod, var(--accent));
+  box-shadow:
+    0 0 0 1px var(--mod, var(--accent)),
+    0 4px 12px color-mix(in srgb, var(--mod, var(--accent)) 24%, transparent);
+}
 
+.amp-node .block-top {
+  gap: 6px;
+  min-width: 0;
+  padding-right: 12px;
+}
+.amp-node .block-name {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.amp-node .block-model {
+  font-size: 11px;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-2);
+}
+.amp-node .block-remove {
+  top: 4px;
+  right: 4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+}
+
+/* Split group sits inline right on the continuous main cable */
 .amp-split-group {
   position: relative;
-  z-index: 2;
+  z-index: 3;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: 0;
-  flex: 2.4 1 320px;
-  min-width: 280px;
-  max-width: 100%;
+  flex: 0 0 auto;
 }
 .amp-split-group > .amp-node {
-  flex: 0 0 92px;
-  min-width: 80px;
-  max-width: 104px;
+  flex: 0 0 84px;
+  min-width: 84px;
+  max-width: 84px;
 }
 
+/* Solid surface background masks the center .amp-wire between the Y-fork and Y-merge */
 .amp-split-shell {
   position: relative;
   display: flex;
   align-items: stretch;
-  flex: 1 1 auto;
-  min-width: 0;
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
-  border-radius: var(--radius);
-  padding: 4px 0;
+  flex: 0 0 auto;
+  background: var(--surface);
+  padding: 0;
 }
 
 .amp-bus-svg {
-  flex: 0 0 24px;
-  width: 24px;
+  flex: 0 0 26px;
+  width: 26px;
   height: auto;
-  min-height: 92px;
   display: block;
   overflow: visible;
 }
@@ -2333,42 +2382,41 @@ html, body, #root {
 .amp-lanes {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: center;
   gap: 10px;
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
+  min-width: 180px;
 }
 
 .amp-lane {
   position: relative;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
-  flex: 1 1 0;
-  min-height: 52px;
-  padding: 6px;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--surface) 60%, transparent);
-  border: 1px dashed color-mix(in srgb, var(--mod-split) 30%, transparent);
+  gap: 8px;
+  flex: 0 0 auto;
+  height: 68px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 3%, var(--surface));
+  border: 1px dashed color-mix(in srgb, var(--mod-split) 28%, transparent);
   transition: background-color 0.12s, border-color 0.12s;
 }
 .amp-lane.drop-target {
-  background: color-mix(in srgb, var(--mod-split) 18%, transparent);
+  background: color-mix(in srgb, var(--mod-split) 16%, var(--surface));
   border-color: var(--mod-split);
   border-style: solid;
 }
 
-/* Continuous horizontal cable running through each parallel lane */
+/* Continuous horizontal cable running cleanly behind Row A / Row B blocks */
 .amp-lane-wire {
   position: absolute;
-  left: -2px;
-  right: -2px;
+  left: -1px;
+  right: -1px;
   top: 50%;
   height: 2.5px;
   transform: translateY(-50%);
-  background: var(--mod-split);
-  opacity: 0.85;
+  background: color-mix(in srgb, var(--mod-split) 82%, var(--line));
   pointer-events: none;
   z-index: 0;
 }
@@ -2379,62 +2427,81 @@ html, body, #root {
   flex: 0 0 auto;
   width: 20px;
   height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
   font-size: 10px;
   font-weight: 800;
+  background: var(--surface);
+  color: var(--mod-split);
+  border: 1.5px solid var(--mod-split);
+  box-shadow: 0 0 0 2px var(--surface);
 }
 
 .amp-lane-node {
-  flex: 1 1 78px;
-  min-width: 72px;
-  max-width: 140px;
+  flex: 0 0 96px;
+  min-width: 96px;
+  max-width: 112px;
+}
+.amp-lane-node .block {
+  height: 54px;
+  padding: 6px 8px;
+  gap: 2px;
 }
 
-.amp-lane-add,
-.amp-chain-add {
+/* Clean circular PlusIcon add button (native select invisibly overlaid) */
+.amp-add-btn {
   position: relative;
-  z-index: 2;
-  flex: 0 0 34px;
-  width: 34px;
-  min-width: 34px;
-  height: 34px;
-  padding: 0;
+  z-index: 3;
+  flex: 0 0 30px;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
   border-radius: 50%;
   background: var(--surface);
+  color: var(--text-2);
   border: 1.5px dashed color-mix(in srgb, var(--mod-split) 65%, var(--line));
+  box-shadow: 0 0 0 3px var(--surface);
+  cursor: pointer;
+  transition: background-color 0.12s, color 0.12s, border-color 0.12s;
 }
-.amp-lane-add select,
-.amp-chain-add select {
-  text-align: center;
-  text-align-last: center;
-  font-size: 15px;
-  font-weight: 700;
+.amp-add-btn:hover {
+  background: color-mix(in srgb, var(--mod-split) 18%, var(--surface));
+  border-style: solid;
+  border-color: var(--mod-split);
+  color: var(--text);
+}
+.amp-add-btn select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
   height: 100%;
-  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
 }
 
-/* Tablet & Mobile: zero-overlap vertical signal flow with side-by-side A | B branches */
+/* Mobile & narrow tablets: crisp zero-overlap vertical signal flow with side-by-side A | B branches */
 @media (max-width: 900px) {
   .amp-chain {
     flex-direction: column;
-    flex-wrap: nowrap;
     align-items: stretch;
     gap: 8px;
     padding: 8px 2px;
+    overflow-x: visible;
   }
   .amp-wire {
     left: 50%;
     right: auto;
     top: 12px;
     bottom: 12px;
-    width: 3px;
+    width: 2.5px;
     height: auto;
     transform: translateX(-50%);
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--mod-split) 55%, var(--line)),
-      var(--mod-split),
-      color-mix(in srgb, var(--mod-split) 55%, var(--line))
-    );
   }
   .amp-jack {
     align-self: center;
@@ -2443,23 +2510,26 @@ html, body, #root {
   }
   .amp-node {
     flex: 0 0 auto;
-    max-width: 100%;
     width: 100%;
     min-width: 0;
+    max-width: 100%;
+  }
+  .amp-node .block {
+    height: 52px;
+    padding: 7px 10px;
   }
   .amp-split-group {
     flex: 0 0 auto;
     flex-direction: column;
     align-items: stretch;
-    min-width: 0;
     gap: 8px;
   }
   .amp-split-group > .amp-node {
     flex: 0 0 auto;
-    max-width: 100%;
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
   }
-  /* Hide horizontal SVGs on mobile; draw clean fork/merge borders directly on the 2-column box */
   .amp-bus-svg {
     display: none;
   }
@@ -2467,13 +2537,11 @@ html, body, #root {
     position: relative;
     display: block;
     padding: 12px 6px;
-    background: var(--bg);
+    background: var(--surface);
     border-top: 2.5px solid var(--mod-split);
     border-bottom: 2.5px solid var(--mod-split);
-    border-radius: var(--radius);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mod-split) 18%, transparent);
+    border-radius: 10px;
   }
-  /* Top & bottom center junction dots */
   .amp-split-shell::before,
   .amp-split-shell::after {
     content: "";
@@ -2495,6 +2563,7 @@ html, body, #root {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
+    min-width: 0;
     align-items: stretch;
   }
   .amp-lane {
@@ -2502,12 +2571,12 @@ html, body, #root {
     flex-wrap: nowrap;
     align-items: stretch;
     justify-content: flex-start;
+    height: auto;
+    min-height: 78px;
     gap: 6px;
-    min-height: 76px;
     padding: 6px 5px;
     overflow: hidden;
   }
-  /* Vertical cable running down the center of each branch column (A and B) */
   .amp-lane-wire {
     left: 50%;
     right: auto;
@@ -2523,24 +2592,17 @@ html, body, #root {
   .amp-lane-node {
     flex: 0 0 auto;
     width: 100%;
-    max-width: 100%;
     min-width: 0;
+    max-width: 100%;
   }
-  .amp-lane-add {
+  .amp-lane-node .block {
+    height: 48px;
+  }
+  .amp-add-btn {
     align-self: center;
-    flex: 0 0 30px;
-    width: 30px;
-    min-width: 30px;
-    height: 30px;
     margin-top: auto;
   }
-  .amp-chain-add {
-    align-self: center;
-    flex: 0 0 32px;
-    width: 32px;
-    min-width: 32px;
-    height: 32px;
-  }
 }
+
 
 

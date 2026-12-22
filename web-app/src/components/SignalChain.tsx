@@ -1,4 +1,4 @@
-import { CaretLeftIcon, CaretRightIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
+import { CaretLeftIcon, CaretRightIcon, PlusIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { meterFrac } from "../fw/fwLevels";
 import {
@@ -470,9 +470,9 @@ export default function SignalChain({
                     preserveAspectRatio="none"
                     aria-hidden="true"
                   >
-                    <path d="M 0 50 C 14 50, 14 25, 28 25" />
-                    <path d="M 0 50 C 14 50, 14 75, 28 75" />
-                    <circle cx="0" cy="50" r="3" />
+                    <path d="M 0 50 C 14 50, 14 23.3, 28 23.3" />
+                    <path d="M 0 50 C 14 50, 14 76.7, 28 76.7" />
+                    <circle cx="0" cy="50" r="3.5" />
                   </svg>
 
                   <div className="amp-lanes">
@@ -514,7 +514,11 @@ export default function SignalChain({
                           ))}
 
                           {free && list.length < ROW_MAX && (
-                            <div className="fw-split-add amp-lane-add">
+                            <div
+                              className="amp-add-btn amp-lane-add"
+                              title={`Add block to row ${l === 1 ? "A" : "B"}`}
+                            >
+                              <PlusIcon size={14} weight="bold" aria-hidden="true" />
                               <select
                                 aria-label={`Add block to row ${l === 1 ? "A" : "B"}`}
                                 defaultValue=""
@@ -526,7 +530,9 @@ export default function SignalChain({
                                   }
                                 }}
                               >
-                                <option value="">+</option>
+                                <option value="" disabled>
+                                  Add to row {l === 1 ? "A" : "B"}
+                                </option>
                                 {addOptions(order, true).map((opt) => (
                                   <option key={opt.kind} value={opt.kind} disabled={opt.disabled}>
                                     {opt.label}
@@ -546,9 +552,9 @@ export default function SignalChain({
                     preserveAspectRatio="none"
                     aria-hidden="true"
                   >
-                    <path d="M 0 25 C 14 25, 14 50, 28 50" />
-                    <path d="M 0 75 C 14 75, 14 50, 28 50" />
-                    <circle cx="28" cy="50" r="3" />
+                    <path d="M 0 23.3 C 14 23.3, 14 50, 28 50" />
+                    <path d="M 0 76.7 C 14 76.7, 14 50, 28 50" />
+                    <circle cx="28" cy="50" r="3.5" />
                   </svg>
                 </div>
               </div>
@@ -557,7 +563,8 @@ export default function SignalChain({
             {post.map(renderMainNode)}
 
             {free && (
-              <div className="amp-node chain-slot fw-chain-add amp-chain-add">
+              <div className="amp-add-btn amp-chain-add" title="Add block to chain">
+                <PlusIcon size={15} weight="bold" aria-hidden="true" />
                 <select
                   aria-label="Add block to chain"
                   defaultValue=""
@@ -569,7 +576,9 @@ export default function SignalChain({
                     }
                   }}
                 >
-                  <option value="">{order.length >= CHAIN_MAX ? "Full" : "+"}</option>
+                  <option value="" disabled>
+                    Add block
+                  </option>
                   {addOptions(order, false).map((opt) => (
                     <option key={opt.kind} value={opt.kind} disabled={opt.disabled}>
                       {opt.label}
