@@ -3,22 +3,21 @@ import { clearDebugLog, copyDebugLog, downloadDebugLog } from "./ble/debugLog";
 import EqCurve from "./components/EqCurve";
 import Knob from "./components/Knob";
 import { LevelMeter } from "./components/LevelMeter";
+import SignalChain from "./components/SignalChain";
 import Slider from "./components/Slider";
 import VerticalFader from "./components/VerticalFader";
 import { meterText, parseLv, parseLvb, type Levels } from "./fw/fwLevels";
 import {
-  ADD_KINDS,
-  CHAIN_MAX,
   DRUM_PATTERNS,
   EQ_PRESETS,
   EQ_TYPES,
+  FOOTSWITCH_MODES,
   formatValue,
   instBlock,
   isSlotBlock,
   LOOP_STATES,
   loopSeconds,
   MIXER_SETTINGS,
-  nextOfKind,
   PRESET_VOLUME,
   SETTING_DEFAULTS,
   SETTING_HINTS,
@@ -29,7 +28,6 @@ import {
 } from "./fw/fwParams";
 import { locate, models, switchModel } from "./fw/fwSlots";
 import {
-  chainAction,
   chainOrder,
   clearConsole,
   clearError,
@@ -38,7 +36,6 @@ import {
   deletePreset,
   disconnectPedal,
   fwSet,
-  isFreeChain,
   loadPreset,
   newPreset,
   num,
@@ -50,10 +47,8 @@ import {
   sendCommand,
   sendLoopAction,
   sendUi,
-  setChainOrder,
   setDrums,
   setScene,
-  setSelectedBlock,
   setSettingsGroup,
   setTab,
   setTuner,
@@ -360,47 +355,210 @@ function NoMidiGuide() {
   );
 }
 
+function SaveAsModal({
+  initialPreset,
+  initialName,
+  onClose,
+}: {
+  initialPreset: number;
+  initialName: string;
+  onClose: () => void;
+}) {
+  const [slot, setSlot] = useState(initialPreset);
+  const [name, setName] = useState(initialName);
+  const presets = useFwStore((s) => s.presets);
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <h3 className="modal-title">Save As…</h3>
+        <div className="picker-field">
+          <span className="picker-label">Slot (1–100)</span>
+          <select
+            className="select"
+            value={slot}
+            onChange={(e) => setSlot(Number(e.target.value))}
+          >
+            {presets.map((n, i) => (
+              <option key={i} value={i + 1}>
+                P{String(i + 1).padStart(2, "0")} — {n ?? "(empty)"}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="picker-field">
+          <span className="picker-label">Preset Name</span>
+          <input
+            className="input"
+            maxLength={23}
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Preset name…"
+          />
+        </div>
+        <div className="row" style={{ justifyContent: "flex-end" }}>
+          <button className="btn btn-sm" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            className="btn btn-sm btn-primary"
+            onClick={() => {
+              savePreset(slot, name || `Preset_${slot}`);
+              onClose();
+            }}
+          >
+            Save
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function HeroPresetBar() {
   const fields = useFwStatus();
   const presets = useFwStore((s) => s.presets);
   const dirty = useFwStore((s) => s.dirty);
+  const connected = useFwStore((s) => s.connected);
   const active = Math.round(num(fields, "preset") ?? 1);
   const scene = Math.round(num(fields, "scene") ?? 1);
   const name = presets[active - 1] ?? `Preset ${active}`;
   const pVol = num(fields, PRESET_VOLUME.key);
+  const level = num(fields, "level");
+  const input = fields.in;
+  const fsMode = num(fields, "fs_mode");
+  const loopState = fields.loop;
+  const loopLen = num(fields, "loop_len_ms");
+  const loopPos = num(fields, "loop_pos_ms");
+  const [saveAsOpen, setSaveAsOpen] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (connected) savePreset(active, name);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [connected, active, name]);
+
+  const inputFrac =
+    input && input !== "-inf" ? Math.max(0, Math.min(1, (parseFloat(input) + 60) / 60)) : 0;
+  const inputText = !input
+    ? "—"
+    : input === "-inf"
+      ? "Silent"
+      : `${parseFloat(input).toFixed(1)} dB`;
+  const inputHot = input != null && parseFloat(input) > -1;
 
   return (
-    <div className="hero-preset">
-      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-        <div className="hero-preset-meta">
-          <span className="hero-preset-label">PRESET {String(active).padStart(2, "0")}</span>
-          {dirty && (
-            <span className="hero-preset-unsaved">
-              <span className="dirty-dot" />
-              Unsaved changes
-            </span>
-          )}
+    <>
+      <div className="hero-preset">
+        <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+          <div className="hero-preset-meta">
+            <span className="hero-preset-label">P{String(active).padStart(2, "0")}</span>
+            {pVol != null && Math.abs(pVol) >= 0.25 && (
+              <span className="card-sub">Volume {formatValue(PRESET_VOLUME, pVol)}</span>
+            )}
+            {dirty && (
+              <span className="hero-preset-unsaved">
+                <span className="dirty-dot" />
+                Unsaved changes
+              </span>
+            )}
+          </div>
+          <div className="hero-preset-name">{name}</div>
         </div>
-        <div className="hero-preset-name">{name}</div>
-        <div className="card-sub">
-          Scene {scene} · Volume: {pVol == null ? "0.0 dB" : formatValue(PRESET_VOLUME, pVol)}
-        </div>
-      </div>
-      <div className="row">
-        {[1, 2, 3, 4].map((s) => (
+
+        <div className="row" style={{ alignItems: "center" }}>
+          <div className="row" style={{ gap: 6 }}>
+            <span className="card-sub">Scene</span>
+            <div className="choice-options" role="radiogroup" aria-label="Scene">
+              {[1, 2, 3, 4].map((s) => (
+                <button
+                  key={s}
+                  role="radio"
+                  aria-checked={scene === s}
+                  onClick={() => setScene(s)}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
           <button
-            key={s}
-            className={`btn btn-sm ${scene === s ? "btn-primary" : ""}`}
-            onClick={() => setScene(s)}
+            className="btn btn-sm"
+            disabled={!connected}
+            onClick={() => setSaveAsOpen(true)}
           >
-            S{s}
+            Save As…
           </button>
-        ))}
-        <button className="btn btn-sm" onClick={() => savePreset(active, name)}>
-          Save
-        </button>
+          <button
+            className={`btn btn-sm ${dirty ? "btn-primary" : ""}`}
+            disabled={!connected}
+            title={`Save into P${String(active).padStart(2, "0")} (Ctrl+S)`}
+            onClick={() => savePreset(active, name)}
+          >
+            Save
+          </button>
+        </div>
       </div>
-    </div>
+
+      {/* Exact .fw-live strip from FwSound.tsx */}
+      <div className="fw-live">
+        <span className="fw-stat" title="Pedal master knob (read-only)">
+          <span className="fw-stat-label">Master</span>
+          <span className="fw-stat-value">
+            {level == null ? "—" : `${Math.round(level * 100)}%`}
+          </span>
+        </span>
+
+        <div className="fw-meter">
+          <span className="fw-stat-label">Input</span>
+          <span className={`fw-meter-bar ${inputHot ? "fw-meter-hot" : ""}`}>
+            <span style={{ width: `${inputFrac * 100}%` }} />
+          </span>
+          <span className="fw-stat-value">{inputText}</span>
+        </div>
+
+        {loopState != null && (
+          <div className="fw-looper-inline">
+            <span className="fw-stat-label">Looper</span>
+            <span className="fw-stat-value">{LOOP_STATES[loopState] ?? loopState}</span>
+            {loopState !== "empty" && loopLen != null && loopPos != null && (
+              <span className="card-sub">
+                {loopSeconds(loopPos)} / {loopSeconds(loopLen)}
+              </span>
+            )}
+            <button className="btn btn-sm" style={{ minHeight: 28, padding: "0 8px" }} onClick={() => sendLoopAction("a")}>
+              {loopState === "empty" ? "Rec" : loopState === "play" ? "Dub" : "Play"}
+            </button>
+            {loopState !== "empty" && (
+              <button className="btn btn-sm" style={{ minHeight: 28, padding: "0 8px" }} onClick={() => sendLoopAction("b")}>
+                {loopState === "stop" ? "Play" : "Stop"}
+              </button>
+            )}
+          </div>
+        )}
+
+        {fsMode != null && FOOTSWITCH_MODES[Math.round(fsMode)] && (
+          <span className="fw-stat">
+            <span className="fw-stat-label">Footswitches</span>
+            <span className="fw-stat-value">{FOOTSWITCH_MODES[Math.round(fsMode)]}</span>
+          </span>
+        )}
+      </div>
+
+      {saveAsOpen && (
+        <SaveAsModal
+          initialPreset={active}
+          initialName={name}
+          onClose={() => setSaveAsOpen(false)}
+        />
+      )}
+    </>
   );
 }
 
@@ -468,7 +626,6 @@ function SoundView() {
   const fields = useFwStatus();
   const selected = useFwStore((s) => s.selectedBlock);
   const order = chainOrder(fields);
-  const free = isFreeChain(fields);
   const lvb = useMemo(() => parseLvb(fields.lvb), [fields.lvb]);
 
   const activeId: InstId = order.includes(selected) ? selected : (order[0] ?? "amp");
@@ -482,26 +639,6 @@ function SoundView() {
   const knobs = visibleParams.filter((p) => p.fmt !== "onoff" && p.fmt !== "list");
   const extras = visibleParams.filter((p) => p.fmt === "onoff" || p.fmt === "list");
 
-  const idxInOrder = order.indexOf(activeId);
-  const moveBlock = (dir: -1 | 1) => {
-    const nextIdx = idxInOrder + dir;
-    if (idxInOrder < 0 || nextIdx < 0 || nextIdx >= order.length) return;
-    const next = [...order];
-    const [item] = next.splice(idxInOrder, 1);
-    next.splice(nextIdx, 0, item);
-    setChainOrder(next);
-  };
-  const removeBlock = () => {
-    if (!free || order.length <= 1) return;
-    setChainOrder(order.filter((id) => id !== activeId));
-  };
-  const addBlock = (kindId: string) => {
-    const nextId = nextOfKind(kindId as any, order);
-    if (!nextId || order.length >= CHAIN_MAX) return;
-    setChainOrder([...order, nextId]);
-    setSelectedBlock(nextId);
-  };
-
   const activeSubtitle =
     activeId === "amp"
       ? (fields.nam ?? "—").replace(/_/g, " ")
@@ -514,120 +651,7 @@ function SoundView() {
   return (
     <>
       <HeroPresetBar />
-
-      <div className="card">
-        <div className="card-head">
-          <div>
-            <h2 className="card-title">Signal Chain</h2>
-            <span className="card-sub">
-              Tap the LED to bypass · {free ? "Free chain" : "Fixed chain"} ({order.length} blocks)
-            </span>
-          </div>
-          <div className="row">
-            <button
-              className={`btn btn-sm ${!free ? "btn-primary" : ""}`}
-              onClick={() => chainAction("fixed")}
-            >
-              Fixed
-            </button>
-            <button
-              className={`btn btn-sm ${free ? "btn-primary" : ""}`}
-              onClick={() => chainAction("free")}
-            >
-              Free
-            </button>
-          </div>
-        </div>
-
-        <div className="chain">
-          {order.map((id, idx) => {
-            const b = instBlock(id);
-            const on = b.on ? (num(fields, b.on) ?? 1) > 0.5 : true;
-            const modelText =
-              id === "amp"
-                ? (fields.nam ?? "—").replace(/_/g, " ")
-                : id === "cab"
-                  ? (fields.ir ?? "—").replace(/_/g, " ")
-                  : b.type?.labels
-                    ? (b.type.labels[Math.round(num(fields, b.type.key) ?? 0)] ?? "")
-                    : on
-                      ? "Active"
-                      : "Bypassed";
-            return (
-              <div
-                key={id}
-                className={`chain-slot ${idx > 0 ? "chain-wired" : ""}`}
-                data-module={b.module}
-              >
-                <div
-                  role="button"
-                  tabIndex={0}
-                  className={`block ${on ? "block-on" : ""} ${activeId === id ? "block-selected" : ""}`}
-                  onClick={() => setSelectedBlock(id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") setSelectedBlock(id);
-                  }}
-                >
-                  <div className="block-top">
-                    {b.on && (
-                      <button
-                        type="button"
-                        className="block-light"
-                        aria-label={`Toggle ${b.name}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          fwSet(b.on!, on ? 0 : 1);
-                        }}
-                      />
-                    )}
-                    <span className="block-name">{b.name}</span>
-                  </div>
-                  <div className="block-model">{modelText}</div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {free && (
-          <div className="chain-actions">
-            <button className="btn btn-sm" disabled={idxInOrder <= 0} onClick={() => moveBlock(-1)}>
-              ← Move left
-            </button>
-            <button
-              className="btn btn-sm"
-              disabled={idxInOrder < 0 || idxInOrder >= order.length - 1}
-              onClick={() => moveBlock(1)}
-            >
-              Move right →
-            </button>
-            <button className="btn btn-sm btn-danger" disabled={order.length <= 1} onClick={removeBlock}>
-              Remove
-            </button>
-            <select
-              className="select"
-              style={{ minHeight: 36, fontSize: 12 }}
-              defaultValue=""
-              onChange={(e) => {
-                if (e.target.value) {
-                  addBlock(e.target.value);
-                  e.target.value = "";
-                }
-              }}
-            >
-              <option value="">+ Add block…</option>
-              {ADD_KINDS.map((k) => (
-                <option
-                  key={k.module + k.name}
-                  value={k.module === "odfx" ? "drive" : k.module === "reverb" ? "rev" : k.module}
-                >
-                  {k.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-      </div>
+      <SignalChain lvb={lvb} />
 
       <div
         className={`detail-card ${isOn ? "" : "detail-card-off"}`}
