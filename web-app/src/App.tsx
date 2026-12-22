@@ -737,6 +737,7 @@ function SoundView() {
   const fields = useFwStatus();
   const selected = useFwStore((s) => s.selectedBlock);
   const fxModules = useFwStore((s) => s.fxModules);
+  const fxLoaded = useFwStore((s) => s.fxLoaded);
   const order = chainOrder(fields);
   const lvb = useMemo(() => parseLvb(fields.lvb), [fields.lvb]);
 
@@ -750,9 +751,9 @@ function SoundView() {
   const typeChoices = useMemo(
     () =>
       typeParam
-        ? typeChoicesForBlock(block.kind, typeParam.labels, fxModules, typeIdx)
+        ? typeChoicesForBlock(block.kind, typeParam.labels, fxModules, typeIdx, fxLoaded)
         : [],
-    [block.kind, typeParam, fxModules, typeIdx]
+    [block.kind, typeParam, fxModules, typeIdx, fxLoaded]
   );
 
   const visibleParams = useMemo(() => {
@@ -771,7 +772,7 @@ function SoundView() {
       : activeId === "cab"
         ? (fields.ir ?? "—").replace(/_/g, " ")
         : typeParam
-          ? resolveTypeLabel(block.kind, typeParam.labels, fxModules, typeIdx)
+          ? resolveTypeLabel(block.kind, typeParam.labels, fxModules, typeIdx, fxLoaded)
           : block.name;
 
   return (

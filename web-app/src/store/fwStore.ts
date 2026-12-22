@@ -51,6 +51,7 @@ export interface WebFwState {
   irSlots: (string | null)[];
   fxModules: FxModuleInfo[];
   fxStore: FxListHeader | null;
+  fxLoaded: boolean;
   settings: Record<string, number>;
   unsaved: string[];
   themes: string[];
@@ -78,6 +79,7 @@ const INITIAL_STATE: WebFwState = {
   irSlots: [],
   fxModules: [],
   fxStore: null,
+  fxLoaded: false,
   settings: {},
   unsaved: [],
   themes: [],
@@ -298,7 +300,10 @@ async function readModules(): Promise<void> {
       (l) => parseFxList(l) != null || l.startsWith("ok") || l.startsWith("err") || l.startsWith("?")
     );
     for (const l of lines) {
-      if (l.startsWith("?")) return; // older firmware
+      if (l.startsWith("?")) {
+        updateState({ fxLoaded: true });
+        return; // older firmware
+      }
       const parsed = parseFxList(l);
       if (parsed) {
         header = parsed;
@@ -307,9 +312,13 @@ async function readModules(): Promise<void> {
     }
   } catch (err) {
     logDebug("FX", `fxlist failed: ${err instanceof Error ? err.message : String(err)}`);
+    updateState({ fxLoaded: true });
     return;
   }
-  if (!header) return;
+  if (!header) {
+    updateState({ fxLoaded: true });
+    return;
+  }
 
   if (header.sum) {
     try {
@@ -318,7 +327,7 @@ async function readModules(): Promise<void> {
         const parsed = JSON.parse(cached) as FxModuleInfo[];
         if (Array.isArray(parsed) && parsed.length === header.count) {
           logDebug("FX", `loaded ${parsed.length} modules from cache (sum=${header.sum})`);
-          updateState({ fxModules: parsed, fxStore: header });
+          updateState({ fxModules: parsed, fxStore: header, fxLoaded: true });
           return;
         }
       }
@@ -330,25 +339,29 @@ async function readModules(): Promise<void> {
   const count = Math.min(header.count, 256);
   const list: FxModuleInfo[] = [];
   for (let i = 0; i < count; i++) {
-    try {
-      const lines = await link.sendCommand(
-        `fxinfo ${i}`,
-        undefined,
-        (l) => parseFxInfo(l, i) != null || l.startsWith("err") || l.startsWith("?")
-      );
-      const infoLine = lines.find((l) => l.trim().startsWith("fxinfo "));
-      if (!infoLine) break;
-      const mod = parseFxInfo(infoLine, i);
-      if (!mod) break;
-      list.push(mod);
-    } catch (err) {
-      logDebug("FX", `fxinfo ${i} failed: ${err instanceof Error ? err.message : String(err)}`);
-      break;
+    let mod: FxModuleInfo | null = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const lines = await link.sendCommand(
+          `fxinfo ${i}`,
+          undefined,
+          (l) => parseFxInfo(l, i) != null || l.startsWith("err") || l.startsWith("?")
+        );
+        const infoLine = lines.find((l) => l.trim().startsWith("fxinfo "));
+        if (infoLine) {
+          mod = parseFxInfo(infoLine, i);
+          if (mod) break;
+        }
+      } catch (err) {
+        logDebug("FX", `fxinfo ${i} try ${attempt + 1} failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
+    if (!mod) break;
+    list.push(mod);
   }
   logDebug("FX", `loaded ${list.length}/${count} modules from pedal`);
   if (list.length === count) {
-    updateState({ fxModules: list, fxStore: header });
+    updateState({ fxModules: list, fxStore: header, fxLoaded: true });
     if (header.sum) {
       try {
         localStorage.setItem(FX_CACHE_PREFIX + header.sum, JSON.stringify(list));
@@ -356,8 +369,8 @@ async function readModules(): Promise<void> {
         // ignore storage quota errors
       }
     }
-  } else if (list.length > 0) {
-    updateState({ fxModules: list, fxStore: header });
+  } else {
+    updateState({ fxModules: list.length > 0 ? list : state.fxModules, fxStore: header, fxLoaded: true });
   }
 }
 

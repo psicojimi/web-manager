@@ -81,13 +81,14 @@ function blockSummary(
   f: Record<string, string>,
   nam: (string | null)[],
   ir: (string | null)[],
-  fxModules: FxModuleInfo[]
+  fxModules: FxModuleInfo[],
+  fxLoaded: boolean
 ): string {
   const b = instBlock(id);
   if (b.type) {
     const t = num(f, b.type.key);
     if (t == null) return "—";
-    return resolveTypeLabel(kindOf(id), b.type.labels, fxModules, Math.round(t));
+    return resolveTypeLabel(kindOf(id), b.type.labels, fxModules, Math.round(t), fxLoaded);
   }
   if (isSlotBlock(id)) {
     const loaded = f[SLOT_LOADED[id]];
@@ -136,6 +137,7 @@ export default function SignalChain({
   const nam = useFwStore((s) => s.namSlots);
   const ir = useFwStore((s) => s.irSlots);
   const fxModules = useFwStore((s) => s.fxModules);
+  const fxLoaded = useFwStore((s) => s.fxLoaded);
   const selected = useFwStore((s) => s.selectedBlock);
   const connected = useFwStore((s) => s.connected);
 
@@ -315,7 +317,7 @@ export default function SignalChain({
     const text =
       id === "split"
         ? `A: ${lanes.a.length}, B: ${lanes.b.length}`
-        : blockSummary(id, f, nam, ir, fxModules);
+        : blockSummary(id, f, nam, ir, fxModules, fxLoaded);
     const lvPair = lvb?.get(id) ?? null;
 
     return (

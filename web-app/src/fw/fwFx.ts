@@ -117,8 +117,9 @@ export function findInstalledModule(
   const k = kindNumber(blockKind);
   if (k == null || !isInstalledNum(t)) return null;
   return (
-    modules.find((m) => m.kindNum === k && m.val === t && m.place === "installed") ??
+    modules.find((m) => m.kindNum === k && (m.val === t || m.num === t) && m.place === "installed") ??
     modules.find((m) => m.kindNum === k && (m.val === t || m.num === t)) ??
+    modules.find((m) => m.val === t || m.num === t) ??
     null
   );
 }
@@ -128,17 +129,29 @@ export function resolveTypeLabel(
   blockKind: KindId,
   fixedLabels: readonly string[] | undefined,
   modules: FxModuleInfo[],
-  t: number
+  t: number,
+  fxLoaded = true
 ): string {
   const fixed = fixedLabels ?? [];
   const list = ofKind(blockKind, modules);
-  if (!list) return fixed[t] ?? (isInstalledNum(t) ? `Missing: ${t}` : "—");
-  const mine = list.filter((x) => x.val === t);
+  if (!list) {
+    if (fixed[t]) return fixed[t];
+    if (isInstalledNum(t)) {
+      const any = modules.find((m) => m.val === t || m.num === t);
+      if (any) return any.name;
+      return fxLoaded ? `Missing: ${t}` : "Loading…";
+    }
+    return "—";
+  }
+  const mine = list.filter((x) => x.val === t || x.num === t);
   const shown = mine.find(isShown);
   if (shown) return moduleLabel(fixed, shown);
   const hidden = mine.find((x) => x.place === "hidden");
   if (hidden) return `${moduleLabel(fixed, hidden)} (deleted)`;
-  return fixed[t] ?? `Missing: ${t}`;
+  const any = modules.find((m) => m.val === t || m.num === t);
+  if (any) return any.name;
+  if (fixed[t]) return fixed[t];
+  return fxLoaded ? `Missing: ${t}` : "Loading…";
 }
 
 /** Build the Type selector list: non-hidden factory types, then installed custom modules sorted by name. */
@@ -146,7 +159,8 @@ export function typeChoicesForBlock(
   blockKind: KindId,
   fixedLabels: readonly string[] | undefined,
   modules: FxModuleInfo[],
-  current: number | null
+  current: number | null,
+  fxLoaded = true
 ): TypeChoice[] {
   const fixed = fixedLabels ?? [];
   const list = ofKind(blockKind, modules);
@@ -166,10 +180,10 @@ export function typeChoicesForBlock(
       }
     }
   }
-  if (current != null && !out.some((c) => c.value === current)) {
+  if (current != null && !out.some((c) => c.value === current) && (fxLoaded || !isInstalledNum(current))) {
     out.push({
       value: current,
-      label: resolveTypeLabel(blockKind, fixed, modules, current),
+      label: resolveTypeLabel(blockKind, fixed, modules, current, fxLoaded),
       module: null,
       missing: true,
     });
