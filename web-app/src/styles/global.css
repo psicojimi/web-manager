@@ -2518,12 +2518,13 @@ html, body, #root {
   }
   .amp-node {
     flex: 0 0 auto;
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
+    align-self: center;
+    width: 148px;
+    min-width: 120px;
+    max-width: 164px;
   }
   .amp-node .block {
-    height: 52px;
+    height: 54px;
     padding: 7px 10px;
   }
   .amp-split-group {
@@ -2534,9 +2535,10 @@ html, body, #root {
   }
   .amp-split-group > .amp-node {
     flex: 0 0 auto;
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
+    align-self: center;
+    width: 148px;
+    min-width: 120px;
+    max-width: 164px;
   }
   .amp-bus-svg {
     display: none;
@@ -2577,7 +2579,7 @@ html, body, #root {
   .amp-lane {
     flex-direction: column;
     flex-wrap: nowrap;
-    align-items: stretch;
+    align-items: center;
     justify-content: flex-start;
     height: auto;
     min-height: 78px;
@@ -2601,14 +2603,32 @@ html, body, #root {
     flex: 0 0 auto;
     width: 100%;
     min-width: 0;
-    max-width: 100%;
+    max-width: 138px;
   }
   .amp-lane-node .block {
-    height: 48px;
+    height: 50px;
   }
   .amp-add-btn {
     align-self: center;
     margin-top: auto;
+  }
+
+  /* Dock selected effect detail card right above the mobile bottom navigation bar */
+  section[aria-label="Signal chain"] + .detail-card {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(52px + env(safe-area-inset-bottom, 0px));
+    max-height: 44vh;
+    overflow-y: auto;
+    z-index: 40;
+    margin: 0;
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35);
+    background: var(--surface);
+  }
+  .main-content:has(section[aria-label="Signal chain"]) {
+    padding-bottom: calc(46vh + 60px + env(safe-area-inset-bottom, 0px));
   }
 }
 
