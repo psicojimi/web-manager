@@ -1420,7 +1420,52 @@ function SettingsView() {
           </div>
         </div>
       </div>
+
+      <CustomEffectsCard />
     </>
+  );
+}
+
+function CustomEffectsCard() {
+  const fxModules = useFwStore((s) => s.fxModules);
+  const fxStore = useFwStore((s) => s.fxStore);
+  const connected = useFwStore((s) => s.connected);
+
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h2 className="card-title">Installed & Custom Effects</h2>
+        <span className="card-sub">
+          {fxStore
+            ? `${fxModules.length} modules${
+                fxStore.storeUsed != null && fxStore.storeCap != null
+                  ? ` · store ${fxStore.storeUsed}/${fxStore.storeCap}`
+                  : ""
+              }`
+            : "Loaded via fxlist / fxinfo"}
+        </span>
+      </div>
+      {fxModules.length === 0 ? (
+        <div className="card-sub" style={{ display: "block", padding: "6px 0" }}>
+          {connected
+            ? "No custom or installed effect modules reported by the pedal."
+            : "Connect to the pedal to load installed effect modules."}
+        </div>
+      ) : (
+        <div className="info-grid">
+          {fxModules.map((m) => (
+            <div key={`${m.index}-${m.id ?? m.name}`} className="info-tile">
+              <div className="info-label">
+                {[m.kind, m.origin].filter(Boolean).join(" · ") || `FX #${m.index}`}
+              </div>
+              <div className="info-val" style={{ fontSize: 13, fontWeight: 600 }}>
+                {m.name}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
