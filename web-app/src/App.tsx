@@ -4,7 +4,8 @@ import EqCurve from "./components/EqCurve";
 import Knob from "./components/Knob";
 import { LevelMeter } from "./components/LevelMeter";
 import Slider from "./components/Slider";
-import { meterText, parseLv, parseLvb } from "./fw/fwLevels";
+import VerticalFader from "./components/VerticalFader";
+import { meterText, parseLv, parseLvb, type Levels } from "./fw/fwLevels";
 import {
   ADD_KINDS,
   CHAIN_MAX,
@@ -86,11 +87,11 @@ const THEMES = [
 ];
 
 const STATUS_LABELS: Record<string, string> = {
-  disconnected: "Desconectado",
-  connecting: "Conectando…",
-  syncing: "Sincronizando…",
-  connected: "BLE conectado",
-  reconnecting: "Reconectando…",
+  disconnected: "Disconnected",
+  connecting: "Connecting…",
+  syncing: "Syncing…",
+  connected: "Connected",
+  reconnecting: "Reconnecting…",
 };
 
 const QUICK_CMDS = ["version", "help", "presets", "settings", "perf", "loop wave"];
@@ -177,8 +178,10 @@ function ConnectionBar() {
   const [selectedPort, setSelectedPort] = useState("");
 
   useEffect(() => {
-    void scanPorts();
-  }, []);
+    if (!webBt) {
+      void scanPorts();
+    }
+  }, [webBt]);
 
   return (
     <header className="topbar">
@@ -237,16 +240,8 @@ function ConnectionBar() {
             )}
           </>
         )}
-        {!connected && webBt && (
-          <button
-            className="btn btn-sm btn-primary"
-            title="Conectar directamente al servicio Bluetooth BLE-MIDI (recomendado en Windows/Android Chrome/Edge)"
-            onClick={() => void connectBluetooth()}
-          >
-            Bluetooth directo
-          </button>
-        )}
-        {!connected && ports.length > 0 && (
+
+        {!connected && !webBt && ports.length > 0 && (
           <select
             className="select"
             aria-label="MIDI Port"
@@ -260,25 +255,27 @@ function ConnectionBar() {
             ))}
           </select>
         )}
+
         {!connected ? (
-          <>
-            <button className="btn btn-sm" onClick={() => void scanPorts()}>
-              Buscar MIDI
-            </button>
-            <button
-              className={`btn btn-sm ${webBt ? "" : "btn-primary"}`}
-              onClick={() => void connectPedal(selectedPort || undefined)}
-            >
-              Web MIDI
-            </button>
-          </>
+          <button
+            className="btn btn-sm btn-primary"
+            onClick={() => {
+              if (webBt) {
+                void connectBluetooth();
+              } else {
+                void connectPedal(selectedPort || undefined);
+              }
+            }}
+          >
+            Connect
+          </button>
         ) : (
           <>
-            <button className="btn btn-sm" onClick={() => void refreshAll()}>
+            <button className="btn btn-sm" title="Refresh" onClick={() => void refreshAll()}>
               ↻
             </button>
             <button className="btn btn-sm btn-danger" onClick={() => disconnectPedal()}>
-              Salir
+              Disconnect
             </button>
           </>
         )}
@@ -305,19 +302,19 @@ function PresetSidebar() {
     <aside className="preset-sidebar" aria-label="Preset list">
       <div className="preset-sidebar-head">
         <div className="row" style={{ justifyContent: "space-between" }}>
-          <strong style={{ fontSize: 13 }}>Presets</strong>
+          <strong style={{ fontSize: 15 }}>Presets</strong>
           <button
             className="btn btn-sm"
             style={{ minHeight: 28, padding: "0 8px" }}
             onClick={() => setTab("presets")}
           >
-            Gestionar
+            Manage
           </button>
         </div>
         <input
           className="input"
-          style={{ minHeight: 34, fontSize: 12 }}
-          placeholder="Buscar preset…"
+          style={{ minHeight: 34, fontSize: 13 }}
+          placeholder="Search presets…"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
@@ -330,7 +327,7 @@ function PresetSidebar() {
             onClick={() => loadPreset(p.id)}
           >
             <span className="preset-num">{String(p.id).padStart(2, "0")}</span>
-            <span className="preset-row-name">{p.name ?? "(vacío)"}</span>
+            <span className="preset-row-name">{p.name ?? "(empty)"}</span>
           </button>
         ))}
       </div>
@@ -342,22 +339,22 @@ function NoMidiGuide() {
   return (
     <div className="card">
       <h2 className="card-title" style={{ marginBottom: 8 }}>
-        Web MIDI no disponible en este navegador
+        Bluetooth / Web MIDI not available
       </h2>
       <p style={{ color: "var(--text-2)", lineHeight: 1.5, margin: "0 0 10px 0" }}>
-        Para conectarte por Bluetooth (BLE-MIDI) a tu pedalera <strong>Open Stomp</strong>:
+        To connect wirelessly to your <strong>Open Stomp</strong> pedal:
       </p>
       <ul style={{ color: "var(--text-2)", lineHeight: 1.7, margin: "0 0 12px 0" }}>
         <li>
-          <strong>iPhone / iPad:</strong> abre esta web en <strong>MIDIWeb Browser</strong> (soporta{" "}
-          <code>requestMIDIAccess({"{ sysex: true }"})</code> y modo offline).
+          <strong>iPhone / iPad:</strong> open this page in <strong>MIDIWeb Browser</strong> (supports{" "}
+          <code>requestMIDIAccess({"{ sysex: true }"})</code> and offline mode).
         </li>
         <li>
-          <strong>PC / Android:</strong> usa <strong>Google Chrome</strong> o <strong>Microsoft Edge</strong>.
+          <strong>PC / Android:</strong> use <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong>.
         </li>
       </ul>
       <button className="btn btn-primary" onClick={() => void scanPorts()}>
-        Reintentar detección
+        Retry detection
       </button>
     </div>
   );
@@ -374,14 +371,19 @@ function HeroPresetBar() {
 
   return (
     <div className="hero-preset">
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <div className="hero-preset-name">
-          <span className="hero-preset-num">{String(active).padStart(2, "0")}</span>
-          <span>{name}</span>
-          {dirty && <span className="dirty-dot" title="Cambios sin guardar" />}
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div className="hero-preset-meta">
+          <span className="hero-preset-label">PRESET {String(active).padStart(2, "0")}</span>
+          {dirty && (
+            <span className="hero-preset-unsaved">
+              <span className="dirty-dot" />
+              Unsaved changes
+            </span>
+          )}
         </div>
+        <div className="hero-preset-name">{name}</div>
         <div className="card-sub">
-          Escena {scene} · Vol preset: {pVol == null ? "0.0 dB" : formatValue(PRESET_VOLUME, pVol)}
+          Scene {scene} · Volume: {pVol == null ? "0.0 dB" : formatValue(PRESET_VOLUME, pVol)}
         </div>
       </div>
       <div className="row">
@@ -395,7 +397,7 @@ function HeroPresetBar() {
           </button>
         ))}
         <button className="btn btn-sm" onClick={() => savePreset(active, name)}>
-          💾 Guardar
+          Save
         </button>
       </div>
     </div>
@@ -417,16 +419,16 @@ function SlotPicker({ id }: { id: "amp" | "cab" | "amp2" | "cab2" }) {
 
   if (list.length === 0) {
     return (
-      <div className="card-sub" style={{ marginBottom: 12 }}>
-        Conecta la pedalera y pulsa refrescar (↻) para cargar la lista de {isAmp ? "modelos NAM" : "IRs"}.
+      <div className="card-sub">
+        Connect your pedal and press refresh (↻) to load {isAmp ? "NAM models" : "IRs"}.
       </div>
     );
   }
 
   return (
-    <div className="picker-row">
+    <div className="picker-row" style={{ marginBottom: 0 }}>
       <div className="picker-field">
-        <span className="picker-label">{isAmp ? "Modelo NAM" : "Cab / IR"}</span>
+        <span className="picker-label">{isAmp ? "NAM Model" : "Cab / IR"}</span>
         <select
           className="select"
           value={gIdx}
@@ -444,7 +446,7 @@ function SlotPicker({ id }: { id: "amp" | "cab" | "amp2" | "cab2" }) {
       </div>
       {group && group.variants.length > 1 && (
         <div className="picker-field">
-          <span className="picker-label">Variante</span>
+          <span className="picker-label">Variant</span>
           <select
             className="select"
             value={curEntry}
@@ -477,7 +479,6 @@ function SoundView() {
   const blockLevels = lvb?.get(activeId) ?? null;
 
   const visibleParams = useMemo(() => block.params(typeIdx), [block, typeIdx]);
-
   const knobs = visibleParams.filter((p) => p.fmt !== "onoff" && p.fmt !== "list");
   const extras = visibleParams.filter((p) => p.fmt === "onoff" || p.fmt === "list");
 
@@ -501,6 +502,15 @@ function SoundView() {
     setSelectedBlock(nextId);
   };
 
+  const activeSubtitle =
+    activeId === "amp"
+      ? (fields.nam ?? "—").replace(/_/g, " ")
+      : activeId === "cab"
+        ? (fields.ir ?? "—").replace(/_/g, " ")
+        : typeParam?.labels
+          ? (typeParam.labels[typeIdx] ?? block.name)
+          : block.name;
+
   return (
     <>
       <HeroPresetBar />
@@ -508,9 +518,9 @@ function SoundView() {
       <div className="card">
         <div className="card-head">
           <div>
-            <h2 className="card-title">Cadena de señal</h2>
+            <h2 className="card-title">Signal Chain</h2>
             <span className="card-sub">
-              Pulsa el LED para activar/bypass · {free ? "Cadena libre" : "Cadena fija"} ({order.length} bloques)
+              Tap the LED to bypass · {free ? "Free chain" : "Fixed chain"} ({order.length} blocks)
             </span>
           </div>
           <div className="row">
@@ -542,7 +552,7 @@ function SoundView() {
                     ? (b.type.labels[Math.round(num(fields, b.type.key) ?? 0)] ?? "")
                     : on
                       ? "Active"
-                      : "Bypass";
+                      : "Bypassed";
             return (
               <div
                 key={id}
@@ -582,17 +592,17 @@ function SoundView() {
         {free && (
           <div className="chain-actions">
             <button className="btn btn-sm" disabled={idxInOrder <= 0} onClick={() => moveBlock(-1)}>
-              ← Mover izq.
+              ← Move left
             </button>
             <button
               className="btn btn-sm"
               disabled={idxInOrder < 0 || idxInOrder >= order.length - 1}
               onClick={() => moveBlock(1)}
             >
-              Mover der. →
+              Move right →
             </button>
             <button className="btn btn-sm btn-danger" disabled={order.length <= 1} onClick={removeBlock}>
-              Quitar bloque
+              Remove
             </button>
             <select
               className="select"
@@ -605,9 +615,12 @@ function SoundView() {
                 }
               }}
             >
-              <option value="">+ Añadir bloque…</option>
+              <option value="">+ Add block…</option>
               {ADD_KINDS.map((k) => (
-                <option key={k.module + k.name} value={k.module === "odfx" ? "drive" : k.module === "reverb" ? "rev" : k.module}>
+                <option
+                  key={k.module + k.name}
+                  value={k.module === "odfx" ? "drive" : k.module === "reverb" ? "rev" : k.module}
+                >
                   {k.name}
                 </option>
               ))}
@@ -616,83 +629,84 @@ function SoundView() {
         )}
       </div>
 
-      <div className="card" data-module={block.module}>
-        <div className="card-head">
+      <div
+        className={`detail-card ${isOn ? "" : "detail-card-off"}`}
+        data-module={block.module}
+      >
+        <div className="card-head" style={{ marginBottom: 0 }}>
           <div>
-            <h2 className="card-title" style={{ color: "var(--mod-ink)" }}>
-              {block.name}
-            </h2>
-            <span className="card-sub">
-              {blockLevels
-                ? `IN ${meterText(blockLevels[0])} · OUT ${meterText(blockLevels[1])}`
-                : "Parámetros reales del firmware"}
-            </span>
+            <div className="detail-eyebrow">{block.name}</div>
+            <h2 className="detail-heading">{activeSubtitle}</h2>
           </div>
           {block.on && (
             <button
-              className={`btn btn-sm ${isOn ? "btn-primary" : ""}`}
+              type="button"
+              className="switch"
+              role="switch"
+              aria-checked={isOn}
+              aria-label={`Toggle ${block.name}`}
               onClick={() => fwSet(block.on!, isOn ? 0 : 1)}
-            >
-              {isOn ? "Activo" : "Bypass"}
-            </button>
+            />
           )}
         </div>
 
-        {blockLevels && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 14 }}>
-            <div className="meter-row">
-              <span className="meter-label">Block In</span>
-              <LevelMeter db={blockLevels[0]} horizontal />
-              <span className="meter-val">{meterText(blockLevels[0])}</span>
+        <div className="params-area" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          {blockLevels && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <div className="meter-row">
+                <span className="meter-label">Block In</span>
+                <LevelMeter db={blockLevels[0]} horizontal />
+                <span className="meter-val">{meterText(blockLevels[0])}</span>
+              </div>
+              <div className="meter-row">
+                <span className="meter-label">Block Out</span>
+                <LevelMeter db={blockLevels[1]} horizontal />
+                <span className="meter-val">{meterText(blockLevels[1])}</span>
+              </div>
             </div>
-            <div className="meter-row">
-              <span className="meter-label">Block Out</span>
-              <LevelMeter db={blockLevels[1]} horizontal />
-              <span className="meter-val">{meterText(blockLevels[1])}</span>
+          )}
+
+          {isSlotBlock(activeId) && <SlotPicker id={activeId} />}
+
+          {typeParam?.labels && (
+            <div className="type-strip" style={{ marginBottom: 0 }}>
+              {typeParam.labels.map((lbl, i) => (
+                <button
+                  key={lbl}
+                  className={`type-pill ${typeIdx === i ? "active" : ""}`}
+                  onClick={() => fwSet(typeParam.key, i)}
+                >
+                  {lbl}
+                </button>
+              ))}
             </div>
-          </div>
-        )}
+          )}
 
-        {isSlotBlock(activeId) && <SlotPicker id={activeId} />}
-
-        {typeParam?.labels && (
-          <div className="type-strip">
-            {typeParam.labels.map((lbl, i) => (
-              <button
-                key={lbl}
-                className={`type-pill ${typeIdx === i ? "active" : ""}`}
-                onClick={() => fwSet(typeParam.key, i)}
-              >
-                {lbl}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="grid-knobs">
-          {knobs.map((p) => (
-            <Knob
-              key={p.key}
-              param={p}
-              value={num(fields, p.key)}
-              color="var(--mod)"
-              onChange={(v) => fwSet(p.key, v)}
-            />
-          ))}
-        </div>
-
-        {extras.length > 0 && (
-          <div style={{ marginTop: 14 }}>
-            {extras.map((p) => (
-              <ParamControl
+          <div className="grid-knobs">
+            {knobs.map((p) => (
+              <Knob
                 key={p.key}
                 param={p}
                 value={num(fields, p.key)}
+                color="var(--mod)"
                 onChange={(v) => fwSet(p.key, v)}
               />
             ))}
           </div>
-        )}
+
+          {extras.length > 0 && (
+            <div>
+              {extras.map((p) => (
+                <ParamControl
+                  key={p.key}
+                  param={p}
+                  value={num(fields, p.key)}
+                  onChange={(v) => fwSet(p.key, v)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </>
   );
@@ -706,74 +720,73 @@ function EqView() {
   const eqOn = eqBlock.on ? (num(fields, eqBlock.on) ?? 1) > 0.5 : true;
 
   const activeParams = useMemo(() => eqBlock.params(eqType), [eqBlock, eqType]);
-
   const curveValues = activeParams.map((p) => num(fields, p.key) ?? p.def ?? 0);
   const presets = EQ_PRESETS[eqType] ?? [];
 
   return (
-    <div className="card" data-module="eq">
-      <div className="card-head">
+    <div className={`detail-card ${eqOn ? "" : "detail-card-off"}`} data-module="eq">
+      <div className="card-head" style={{ marginBottom: 0 }}>
         <div>
-          <h2 className="card-title" style={{ color: "var(--mod-ink)" }}>
-            EQ · {EQ_TYPES[eqType] ?? "Parametric"}
-          </h2>
-          <span className="card-sub">Curva de respuesta real · Doble toque en un knob para reset</span>
+          <div className="detail-eyebrow">Equalizer</div>
+          <h2 className="detail-heading">{EQ_TYPES[eqType] ?? "Parametric"}</h2>
         </div>
-        <div className="row">
-          {eqBlock.on && (
-            <button
-              className={`btn btn-sm ${eqOn ? "btn-primary" : ""}`}
-              onClick={() => fwSet(eqBlock.on!, eqOn ? 0 : 1)}
-            >
-              {eqOn ? "Activo" : "Bypass"}
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="type-strip">
-        {EQ_TYPES.map((lbl, i) => (
+        {eqBlock.on && (
           <button
-            key={lbl}
-            className={`type-pill ${eqType === i ? "active" : ""}`}
-            onClick={() => fwSet(typeParam.key, i)}
-          >
-            {lbl}
-          </button>
-        ))}
+            type="button"
+            className="switch"
+            role="switch"
+            aria-checked={eqOn}
+            aria-label="Toggle EQ"
+            onClick={() => fwSet(eqBlock.on!, eqOn ? 0 : 1)}
+          />
+        )}
       </div>
 
-      <EqCurve type={eqType} values={curveValues} />
-
-      {presets.length > 0 && (
+      <div className="params-area">
         <div className="type-strip">
-          {presets.map((pr) => (
+          {EQ_TYPES.map((lbl, i) => (
             <button
-              key={pr.name}
-              className="btn btn-sm"
-              onClick={() => {
-                activeParams.forEach((p, idx) => {
-                  const val = pr.values[idx];
-                  if (val != null) fwSet(p.key, val);
-                });
-              }}
+              key={lbl}
+              className={`type-pill ${eqType === i ? "active" : ""}`}
+              onClick={() => fwSet(typeParam.key, i)}
             >
-              {pr.name}
+              {lbl}
             </button>
           ))}
         </div>
-      )}
 
-      <div className="eq-grid">
-        {activeParams.map((p) => (
-          <Knob
-            key={p.key}
-            param={p}
-            value={num(fields, p.key)}
-            color="var(--mod-eq)"
-            onChange={(v) => fwSet(p.key, v)}
-          />
-        ))}
+        <EqCurve type={eqType} values={curveValues} />
+
+        {presets.length > 0 && (
+          <div className="type-strip">
+            {presets.map((pr) => (
+              <button
+                key={pr.name}
+                className="btn btn-sm"
+                onClick={() => {
+                  activeParams.forEach((p, idx) => {
+                    const val = pr.values[idx];
+                    if (val != null) fwSet(p.key, val);
+                  });
+                }}
+              >
+                {pr.name}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="eq-grid">
+          {activeParams.map((p) => (
+            <Knob
+              key={p.key}
+              param={p}
+              value={num(fields, p.key)}
+              color="var(--mod-eq)"
+              onChange={(v) => fwSet(p.key, v)}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -795,14 +808,14 @@ function PresetsView() {
     <>
       <div className="card">
         <div className="card-head">
-          <h2 className="card-title">Preset actual #{active}</h2>
-          <span className="card-sub">{presets[active - 1] ?? "(vacío)"}</span>
+          <h2 className="card-title">Current Preset #{active}</h2>
+          <span className="card-sub">{presets[active - 1] ?? "(empty)"}</span>
         </div>
         <div className="row">
           <input
             className="input"
             style={{ flex: 1, minWidth: 160 }}
-            placeholder="Nuevo nombre (máx. 23 car.)…"
+            placeholder="New preset name (max 23 chars)…"
             maxLength={23}
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -814,7 +827,7 @@ function PresetsView() {
               setName("");
             }}
           >
-            Guardar
+            Save
           </button>
           <button
             className="btn"
@@ -824,23 +837,23 @@ function PresetsView() {
               setName("");
             }}
           >
-            Renombrar
+            Rename
           </button>
           <button className="btn" onClick={() => newPreset(active, true)}>
-            Nuevo Free
+            New Free
           </button>
           <button className="btn btn-danger" onClick={() => deletePreset(active)}>
-            Borrar
+            Delete
           </button>
         </div>
       </div>
 
       <div className="card">
         <div className="card-head">
-          <h2 className="card-title">Presets (1–100)</h2>
+          <h2 className="card-title">All Presets (1–100)</h2>
           <input
             className="input"
-            placeholder="Buscar preset…"
+            placeholder="Search presets…"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           />
@@ -853,7 +866,7 @@ function PresetsView() {
               onClick={() => loadPreset(p.id)}
             >
               <span className="preset-num">{String(p.id).padStart(2, "0")}</span>
-              <span>{p.name ?? "(vacío)"}</span>
+              <span>{p.name ?? "(empty)"}</span>
             </button>
           ))}
         </div>
@@ -876,9 +889,9 @@ function TunerView() {
   return (
     <div className="card">
       <div className="card-head">
-        <h2 className="card-title">Afinador</h2>
+        <h2 className="card-title">Tuner</h2>
         <button className={`btn ${on ? "btn-active-tool" : "btn-primary"}`} onClick={() => setTuner(!on)}>
-          {on ? "Apagar afinador" : "Activar afinador"}
+          {on ? "Turn Off" : "Turn On"}
         </button>
       </div>
       <div className={`tuner-box ${inTune ? "tuner-in" : ""}`}>
@@ -892,7 +905,7 @@ function TunerView() {
             ? `${inTune ? "In tune" : cents < 0 ? "Flat" : "Sharp"} · ${cents > 0 ? "+" : ""}${cents} cents${hz > 0 ? ` · ${hz.toFixed(1)} Hz` : ""}`
             : on
               ? "Play a string…"
-              : "Activa el afinador para empezar"}
+              : "Turn on the tuner to start"}
         </div>
       </div>
     </div>
@@ -917,18 +930,16 @@ function LooperView() {
   const loopSettings = SETTINGS_GROUPS.find((g) => g.title === "Looper")?.settings ?? [];
 
   return (
-    <div className="card" data-module="loop">
-      <div className="card-head">
+    <div className="detail-card" data-module="loop">
+      <div className="card-head" style={{ marginBottom: 0 }}>
         <div>
-          <h2 className="card-title" style={{ color: "var(--mod-ink)" }}>
-            Looper · {LOOP_STATES[st] ?? st}
+          <div className="detail-eyebrow">Looper</div>
+          <h2 className="detail-heading">
+            {LOOP_STATES[st] ?? st} · {loopSeconds(pos)} / {loopSeconds(len)}
           </h2>
-          <span className="card-sub">
-            {loopSeconds(pos)} / {loopSeconds(len)}
-          </span>
         </div>
         <button className="btn btn-sm" onClick={requestLoopWave}>
-          Leer forma de onda
+          Load waveform
         </button>
       </div>
 
@@ -956,7 +967,7 @@ function LooperView() {
         </div>
       )}
 
-      <div className="row" style={{ marginBottom: 12 }}>
+      <div className="row">
         <button className="btn btn-primary" onClick={() => sendLoopAction("a")}>
           ● Rec / Play / Overdub
         </button>
@@ -974,7 +985,7 @@ function LooperView() {
         </button>
       </div>
 
-      <div className="row" style={{ marginBottom: loopSettings.length > 0 ? 14 : 0 }}>
+      <div className="row">
         <button
           className={`btn btn-sm ${half ? "btn-active-tool" : ""}`}
           onClick={() => sendLoopAction(half ? "half off" : "half on")}
@@ -992,7 +1003,7 @@ function LooperView() {
       {loopSettings.length > 0 && (
         <div>
           <h3 className="card-title" style={{ fontSize: 13, marginBottom: 8 }}>
-            Ajustes del Looper
+            Looper Settings
           </h3>
           {loopSettings.map((s) => (
             <ParamControl
@@ -1032,19 +1043,17 @@ function DrumsView() {
   const lvlParam: FwParam = { key: "dr_level", label: "Level", lo: -24, hi: 6, fmt: "db", step: 1 };
 
   return (
-    <div className="card" data-module="drum">
-      <div className="card-head">
+    <div className="detail-card" data-module="drum">
+      <div className="card-head" style={{ marginBottom: 0 }}>
         <div>
-          <h2 className="card-title" style={{ color: "var(--mod-ink)" }}>
-            Drums · {DRUM_PATTERNS[pat] ?? `Pattern ${pat + 1}`}
+          <div className="detail-eyebrow">Drum Machine</div>
+          <h2 className="detail-heading">
+            {DRUM_PATTERNS[pat] ?? `Pattern ${pat + 1}`} · {Math.round(bpm)} BPM
           </h2>
-          <span className="card-sub">
-            {playing ? "Playing" : "Stopped"} · {Math.round(bpm)} BPM
-          </span>
         </div>
         <div className="row">
           <button className="btn btn-sm" onClick={tap}>
-            Tap Tempo
+            Tap
           </button>
           <button
             className={`btn ${playing ? "btn-active-tool" : "btn-primary"}`}
@@ -1055,8 +1064,10 @@ function DrumsView() {
         </div>
       </div>
 
-      <Slider param={bpmParam} value={bpm} color="var(--mod-drum)" onChange={(v) => fwSet("dr_bpm", v)} />
-      <Slider param={lvlParam} value={level} color="var(--mod-drum)" onChange={(v) => fwSet("dr_level", v)} />
+      <div>
+        <Slider param={bpmParam} value={bpm} color="var(--mod-drum)" onChange={(v) => fwSet("dr_bpm", v)} />
+        <Slider param={lvlParam} value={level} color="var(--mod-drum)" onChange={(v) => fwSet("dr_level", v)} />
+      </div>
 
       <div className="pattern-grid" role="group" aria-label="Drum patterns">
         {DRUM_PATTERNS.map((name, i) => (
@@ -1074,63 +1085,87 @@ function DrumsView() {
   );
 }
 
+const MIX_META: { param: FwParam; meter: keyof Levels; sub: string }[] = [
+  { param: MIXER_SETTINGS[0], meter: "out", sub: "Pedal sound" },
+  { param: MIXER_SETTINGS[1], meter: "play", sub: "USB audio" },
+  { param: MIXER_SETTINGS[2], meter: "loop", sub: "Loop playback" },
+  { param: MIXER_SETTINGS[3], meter: "drums", sub: "Beat & click" },
+];
+
 function MixerView() {
   const fields = useFwStatus();
   const settings = useFwStore((s) => s.settings);
   const lv = useMemo(() => parseLv(fields.lv), [fields.lv]);
+  const metersSetting = MIXER_SETTINGS[4];
+  const metersOn = (settings[metersSetting.key] ?? SETTING_DEFAULTS[metersSetting.key] ?? 0) > 0.5;
 
   return (
     <div className="card">
       <div className="card-head">
-        <h2 className="card-title">Mixer & Niveles</h2>
-        <span className="card-sub">
-          {lv ? "Medidores en vivo (dBFS)" : "Activa Level meters en Settings › Display"}
-        </span>
+        <div>
+          <h2 className="card-title">Mixer</h2>
+          <span className="card-sub">
+            Double-click any fader to reset · Master knob sets overall output
+          </span>
+        </div>
+        <div className="row">
+          <span className="card-sub">Level meters</span>
+          <button
+            type="button"
+            className="switch"
+            role="switch"
+            aria-checked={metersOn}
+            aria-label="Level meters"
+            onClick={() => fwSet(metersSetting.key, metersOn ? 0 : 1)}
+          />
+        </div>
       </div>
 
-      {lv && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 18 }}>
-          <div className="meter-row">
-            <span className="meter-label">Input</span>
-            <LevelMeter db={lv.in} horizontal />
-            <span className="meter-val">{meterText(lv.in)}</span>
-          </div>
-          <div className="meter-row">
-            <span className="meter-label">Output</span>
-            <LevelMeter db={lv.out} horizontal />
-            <span className="meter-val">{meterText(lv.out)}</span>
-          </div>
-          <div className="meter-row">
-            <span className="meter-label">Playback</span>
-            <LevelMeter db={lv.play} horizontal />
-            <span className="meter-val">{meterText(lv.play)}</span>
-          </div>
-          <div className="meter-row">
-            <span className="meter-label">Looper</span>
-            <LevelMeter db={lv.loop} horizontal />
-            <span className="meter-val">{meterText(lv.loop)}</span>
-          </div>
-          <div className="meter-row">
-            <span className="meter-label">Drums</span>
-            <LevelMeter db={lv.drums} horizontal />
-            <span className="meter-val">{meterText(lv.drums)}</span>
+      <div className="mix-board">
+        <div className="mix-group">
+          <div className="mix-caption">This preset</div>
+          <div className="mix-strips">
+            <div className="mix-strip">
+              <div className="mix-head">
+                <span className="mix-name">{PRESET_VOLUME.label}</span>
+                <span className="mix-sub">Saved w/ preset</span>
+              </div>
+              <div className="mix-body">
+                <VerticalFader
+                  param={PRESET_VOLUME}
+                  value={num(fields, PRESET_VOLUME.key) ?? 0}
+                  home={0}
+                  onChange={(v) => fwSet(PRESET_VOLUME.key, v)}
+                />
+                {lv && <LevelMeter db={lv.out} label="Out" />}
+              </div>
+            </div>
           </div>
         </div>
-      )}
 
-      <Slider
-        param={PRESET_VOLUME}
-        value={num(fields, PRESET_VOLUME.key) ?? 0}
-        onChange={(v) => fwSet(PRESET_VOLUME.key, v)}
-      />
-      {MIXER_SETTINGS.map((s) => (
-        <ParamControl
-          key={s.key}
-          param={s}
-          value={settings[s.key] ?? SETTING_DEFAULTS[s.key] ?? null}
-          onChange={(v) => fwSet(s.key, v)}
-        />
-      ))}
+        <div className="mix-group">
+          <div className="mix-caption">Pedal levels</div>
+          <div className="mix-strips">
+            {MIX_META.map((ch) => (
+              <div key={ch.param.key} className="mix-strip">
+                <div className="mix-head">
+                  <span className="mix-name">{ch.param.label}</span>
+                  <span className="mix-sub">{ch.sub}</span>
+                </div>
+                <div className="mix-body">
+                  <VerticalFader
+                    param={ch.param}
+                    value={settings[ch.param.key] ?? SETTING_DEFAULTS[ch.param.key] ?? null}
+                    home={SETTING_DEFAULTS[ch.param.key] ?? 0}
+                    onChange={(v) => fwSet(ch.param.key, v)}
+                  />
+                  {lv && <LevelMeter db={lv[ch.meter]} label={ch.param.label} />}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -1157,7 +1192,7 @@ function SettingsView() {
       <div className="card">
         <div className="card-head">
           <h2 className="card-title">Pedal Settings</h2>
-          <span className="card-sub">Ajustes globales guardados en la pedalera</span>
+          <span className="card-sub">Global settings stored on the pedal</span>
         </div>
         <div className="settings-layout">
           <div className="settings-nav">
@@ -1187,8 +1222,8 @@ function SettingsView() {
 
       <div className="card">
         <div className="card-head">
-          <h2 className="card-title">Apariencia</h2>
-          <span className="card-sub">Los 9 temas del Open Stomp Manager</span>
+          <h2 className="card-title">Appearance</h2>
+          <span className="card-sub">All 9 Open Stomp Manager themes</span>
         </div>
         <div className="theme-grid">
           {THEMES.map((t) => (
@@ -1205,8 +1240,8 @@ function SettingsView() {
 
       <div className="card">
         <div className="card-head">
-          <h2 className="card-title">Control remoto</h2>
-          <span className="card-sub">Encoder, botones y footswitches vía BLE</span>
+          <h2 className="card-title">Remote Control</h2>
+          <span className="card-sub">Hardware encoder, buttons & footswitches</span>
         </div>
         <div className="row">
           <button className="btn btn-sm" onClick={() => sendUi("ccw")}>↶ CCW</button>
@@ -1224,7 +1259,7 @@ function SettingsView() {
       </div>
 
       <div className="card">
-        <h2 className="card-title" style={{ marginBottom: 12 }}>Estado del hardware</h2>
+        <h2 className="card-title" style={{ marginBottom: 12 }}>Hardware Status</h2>
         <div className="info-grid">
           <div className="info-tile">
             <div className="info-label">DSP CPU</div>
@@ -1235,7 +1270,7 @@ function SettingsView() {
             <div className="info-val">{fields.t ?? "—"} s</div>
           </div>
           <div className="info-tile">
-            <div className="info-label">Batería</div>
+            <div className="info-label">Battery</div>
             <div className="info-val">{fields.bat ?? "—"}</div>
           </div>
           <div className="info-tile">
@@ -1264,13 +1299,10 @@ function ConsoleView() {
   return (
     <div className="card">
       <div className="card-head">
-        <h2 className="card-title">Consola BLE</h2>
+        <h2 className="card-title">BLE Console</h2>
         <div className="row">
-          <button
-            className="btn btn-sm btn-primary"
-            onClick={() => downloadDebugLog()}
-          >
-            Descargar log (.txt)
+          <button className="btn btn-sm btn-primary" onClick={() => downloadDebugLog()}>
+            Download log (.txt)
           </button>
           <button
             className="btn btn-sm"
@@ -1282,7 +1314,7 @@ function ConsoleView() {
               }
             }}
           >
-            {copied ? "Copiado ✓" : "Copiar log"}
+            {copied ? "Copied ✓" : "Copy log"}
           </button>
           <button
             className="btn btn-sm"
@@ -1291,7 +1323,7 @@ function ConsoleView() {
               clearDebugLog();
             }}
           >
-            Limpiar
+            Clear
           </button>
         </div>
       </div>
@@ -1304,7 +1336,7 @@ function ConsoleView() {
       </div>
       <div className="console-log">
         {log.length === 0 ? (
-          <div style={{ color: "var(--text-3)" }}>Sin mensajes todavía…</div>
+          <div style={{ color: "var(--text-3)" }}>No messages yet…</div>
         ) : (
           log.map((entry, idx) => (
             <div key={idx} className="console-line">
@@ -1321,12 +1353,12 @@ function ConsoleView() {
         <input
           className="input"
           style={{ flex: 1 }}
-          placeholder="Comando raw (ej: version, help, presets, perf)…"
+          placeholder="Raw command (e.g. version, help, presets, perf)…"
           value={cmd}
           onChange={(e) => setCmd(e.target.value)}
         />
         <button className="btn btn-primary" type="submit">
-          Enviar
+          Send
         </button>
       </form>
     </div>
@@ -1336,6 +1368,7 @@ function ConsoleView() {
 export default function App() {
   const activeTab = useFwStore((s) => s.activeTab);
   const webMidiSupported = useFwStore((s) => s.webMidiSupported);
+  const webBtSupported = useFwStore((s) => s.webBluetoothSupported);
   const error = useFwStore((s) => s.error);
 
   useEffect(() => {
@@ -1393,7 +1426,7 @@ export default function App() {
               <span>{error}</span>
               <div className="row">
                 <button className="btn btn-sm" onClick={() => downloadDebugLog()}>
-                  Descargar log
+                  Download log
                 </button>
                 <button className="btn btn-sm" onClick={clearError}>
                   OK
@@ -1401,7 +1434,7 @@ export default function App() {
               </div>
             </div>
           )}
-          {!webMidiSupported && <NoMidiGuide />}
+          {!webMidiSupported && !webBtSupported && <NoMidiGuide />}
           {renderView()}
         </main>
       </div>

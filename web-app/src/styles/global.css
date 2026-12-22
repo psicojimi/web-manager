@@ -1172,3 +1172,181 @@ html, body, #root {
   gap: 6px;
   margin-top: 10px;
 }
+
+/* ---- Original Open Stomp Manager visual parity polish ---- */
+.hero-preset {
+  border: none;
+  background: transparent;
+  padding: 4px 2px 6px;
+}
+.hero-preset-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+.hero-preset-label {
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.hero-preset-unsaved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+}
+.hero-preset-name {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.detail-card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 22px 24px 26px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--mod, var(--accent)) 5%, var(--surface));
+}
+.detail-card-off .params-area {
+  opacity: 0.58;
+  transition: opacity 0.15s;
+}
+.detail-eyebrow {
+  color: var(--mod-ink, var(--accent));
+  font-size: 13px;
+  font-weight: 600;
+}
+.detail-heading {
+  font-size: 22px;
+  font-weight: 700;
+  margin: 2px 0 0;
+  color: var(--text);
+}
+
+/* Vertical Mixer Board (from FwMixer.css) */
+.mix-board {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: center;
+  gap: 18px;
+}
+.mix-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 0;
+}
+.mix-group + .mix-group {
+  padding-left: 18px;
+  border-left: 1px solid var(--line);
+}
+.mix-caption {
+  margin: 0 0 8px 4px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.mix-strips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mix-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 96px;
+}
+.mix-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+  text-align: center;
+}
+.mix-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+.mix-sub {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.mix-body {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vfader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.vfader-track {
+  position: relative;
+  width: 34px;
+  height: 184px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  touch-action: none;
+}
+.vfader-groove,
+.vfader-fill {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+}
+.vfader-groove {
+  top: 0;
+  background: var(--track);
+}
+.vfader-fill {
+  background: var(--accent);
+}
+.vfader-home {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  background: var(--text-3);
+  opacity: 0.6;
+}
+.vfader-cap {
+  position: absolute;
+  left: 50%;
+  width: 24px;
+  height: 12px;
+  margin-left: -12px;
+  margin-bottom: -6px;
+  border-radius: 3px;
+  background: var(--text);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.4);
+}
+.vfader-val {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Preset sidebar refined to match PresetList.css */
+.preset-row {
+  height: 34px;
+  min-height: 34px;
+}
+.preset-row.active,
+.preset-row.active:hover {
+  background: var(--fill);
+}

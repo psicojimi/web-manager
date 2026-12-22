@@ -179,7 +179,7 @@ export class OpenStompLink {
         if (silentMs > QUIET_LOST_MS) {
           this.cb.onDebug?.(`Watchdog: no RX data for ${Math.round(silentMs / 1000)}s`);
           this.setStatus("reconnecting", "Link quiet for 15s");
-          this.cb.onError?.("Connection lost (no data for 15s). Revisa el puerto seleccionado o la pestaña Console.");
+          this.cb.onError?.("Connection lost (no data for 15s). Check the Console tab or download the debug log.");
         }
       }
     }, 2000);
