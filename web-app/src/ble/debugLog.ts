@@ -49,6 +49,7 @@ export function getDebugLogText(): string {
     `UserAgent: ${typeof navigator !== "undefined" ? navigator.userAgent : "n/a"}`,
     `URL: ${typeof location !== "undefined" ? location.href : "n/a"}`,
     `WebMIDI: ${typeof navigator !== "undefined" && typeof navigator.requestMIDIAccess === "function"}`,
+    `WebBluetooth: ${typeof navigator !== "undefined" && typeof (navigator as any).bluetooth?.requestDevice === "function"}`,
     `Entries: ${entries.length}`,
     "=================================================",
     "",
