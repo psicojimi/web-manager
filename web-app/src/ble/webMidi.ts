@@ -10,6 +10,7 @@ export interface LinkTransport {
   readonly kind: "webmidi" | "webbluetooth" | "replay";
   onSysex: ((data: Uint8Array) => void) | null;
   onStateChange: ((connected: boolean) => void) | null;
+  onDebug?: ((msg: string) => void) | null;
   listPorts(): Promise<MidiPortInfo[]>;
   connect(portId?: string): Promise<MidiPortInfo>;
   disconnect(): void;
@@ -20,14 +21,65 @@ export function hasWebMidi(): boolean {
   return typeof navigator !== "undefined" && typeof navigator.requestMIDIAccess === "function";
 }
 
+/**
+ * Reassembles SysEx messages (F0 ... F7) across fragmented MIDIMessageEvents.
+ * Some BLE-MIDI stacks (including iOS CoreMIDI / MIDIWeb Browser) split long SysEx
+ * messages across multiple events or deliver several messages back-to-back.
+ */
+export class SysexAssembler {
+  private buf: number[] = [];
+  private active = false;
+
+  push(data: ArrayLike<number>, onMessage: (msg: Uint8Array) => void): void {
+    for (let i = 0; i < data.length; i++) {
+      const b = data[i] & 0xff;
+      // Ignore MIDI System Real-Time messages (0xF8..0xFF), allowed anywhere inside SysEx
+      if (b >= 0xf8) continue;
+
+      if (b === 0xf0) {
+        this.active = true;
+        this.buf = [0xf0];
+      } else if (b === 0xf7) {
+        if (this.active) {
+          this.buf.push(0xf7);
+          const msg = new Uint8Array(this.buf);
+          this.active = false;
+          this.buf = [];
+          onMessage(msg);
+        }
+      } else if (b < 0x80) {
+        if (this.active) {
+          this.buf.push(b);
+          // Safety cap to avoid unbounded growth on corrupted stream
+          if (this.buf.length > 4096) {
+            this.active = false;
+            this.buf = [];
+          }
+        }
+      } else {
+        // Unexpected non-SysEx status byte aborts incomplete SysEx
+        this.active = false;
+        this.buf = [];
+      }
+    }
+  }
+
+  reset(): void {
+    this.active = false;
+    this.buf = [];
+  }
+}
+
 export class WebMidiTransport implements LinkTransport {
   readonly kind = "webmidi" as const;
   onSysex: ((data: Uint8Array) => void) | null = null;
   onStateChange: ((connected: boolean) => void) | null = null;
+  onDebug: ((msg: string) => void) | null = null;
 
   private access: MIDIAccess | null = null;
   private input: MIDIInput | null = null;
   private output: MIDIOutput | null = null;
+  private assembler = new SysexAssembler();
 
   private async ensureAccess(): Promise<MIDIAccess> {
     if (this.access) return this.access;
@@ -35,8 +87,10 @@ export class WebMidiTransport implements LinkTransport {
       throw new Error("Web MIDI API not available in this browser.");
     }
     this.access = await navigator.requestMIDIAccess({ sysex: true });
-    this.access.onstatechange = () => {
-      if (this.input && this.input.state === "disconnected") {
+    this.access.onstatechange = (ev: MIDIConnectionEvent) => {
+      const p = ev.port;
+      if (p && this.input && p.id === this.input.id && p.state === "disconnected") {
+        this.onDebug?.(`MIDI port disconnected: ${p.name || p.id}`);
         this.onStateChange?.(false);
       }
     };
@@ -62,7 +116,6 @@ export class WebMidiTransport implements LinkTransport {
         });
       }
     });
-    // Prefer Open Stomp ports first
     ports.sort((a, b) => {
       const am = isOpenStompName(a.name) ? 0 : 1;
       const bm = isOpenStompName(b.name) ? 0 : 1;
@@ -74,6 +127,7 @@ export class WebMidiTransport implements LinkTransport {
   async connect(portId?: string): Promise<MidiPortInfo> {
     const access = await this.ensureAccess();
     this.disconnect();
+    this.assembler.reset();
 
     const inputs = Array.from(access.inputs.values());
     const outputs = Array.from(access.outputs.values());
@@ -99,15 +153,19 @@ export class WebMidiTransport implements LinkTransport {
 
     this.input = input;
     this.output = output;
+
+    await input.open();
+    await output.open();
+
     input.onmidimessage = (ev: MIDIMessageEvent) => {
       const data = ev.data;
       if (!data || data.length === 0) return;
-      if (data[0] === 0xf0 && data[data.length - 1] === 0xf7) {
-        this.onSysex?.(new Uint8Array(data));
-      }
+      this.assembler.push(data, (msg) => {
+        this.onSysex?.(msg);
+      });
     };
-    await input.open();
-    await output.open();
+
+    this.onDebug?.(`Opened IN="${input.name || input.id}" OUT="${output.name || output.id}"`);
     this.onStateChange?.(true);
     return {
       id: input.id,
@@ -117,6 +175,7 @@ export class WebMidiTransport implements LinkTransport {
   }
 
   disconnect(): void {
+    this.assembler.reset();
     if (this.input) {
       this.input.onmidimessage = null;
       try {
@@ -137,7 +196,14 @@ export class WebMidiTransport implements LinkTransport {
   }
 
   send(sysex: Uint8Array): void {
-    if (!this.output) return;
-    this.output.send(sysex);
+    if (!this.output) {
+      this.onDebug?.("TX skipped: no MIDI output open");
+      return;
+    }
+    try {
+      this.output.send(sysex);
+    } catch (err) {
+      this.onDebug?.(`TX error (${sysex.length}B): ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 }

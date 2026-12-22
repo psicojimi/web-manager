@@ -17,7 +17,7 @@ import {
 } from "./tunnel";
 import { parseNumbered, parseSettings, parseSlots, parseStatus, parseThemes } from "./fwProto";
 import { OpenStompLink } from "./link";
-import type { LinkTransport, MidiPortInfo } from "./webMidi";
+import { SysexAssembler, type LinkTransport, type MidiPortInfo } from "./webMidi";
 
 class FakeTransport implements LinkTransport {
   readonly kind = "replay" as const;
@@ -189,5 +189,20 @@ describe("OpenStompLink handshake and coalescing", () => {
 
     const c = buildControlFrame(KIND.CONFIRM, 12);
     expect(Array.from(c)).toEqual([0xf0, 0x7d, 0x4f, 0x53, KIND.CONFIRM, 12, 0xf7]);
+  });
+});
+
+describe("SysexAssembler", () => {
+  it("reassembles fragmented SysEx and ignores interleaved realtime bytes", () => {
+    const asm = new SysexAssembler();
+    const out: Uint8Array[] = [];
+    asm.push([0xf0, 0x7d, 0x4f], (m) => out.push(m));
+    expect(out.length).toBe(0);
+    asm.push([0xf8, 0x53, 0x0a, 0x01], (m) => out.push(m));
+    expect(out.length).toBe(0);
+    asm.push([0xf7, 0xf0, 0x7d, 0x4f, 0x53, 0x0d, 0x02, 0xf7], (m) => out.push(m));
+    expect(out.length).toBe(2);
+    expect(Array.from(out[0])).toEqual([0xf0, 0x7d, 0x4f, 0x53, 0x0a, 0x01, 0xf7]);
+    expect(Array.from(out[1])).toEqual([0xf0, 0x7d, 0x4f, 0x53, 0x0d, 0x02, 0xf7]);
   });
 });

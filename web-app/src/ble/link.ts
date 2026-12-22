@@ -35,6 +35,7 @@ export interface LinkCallbacks {
   onStatusChange?: (status: LinkStatus, detail?: string) => void;
   onLine?: (line: string) => void;
   onError?: (err: string) => void;
+  onDebug?: (msg: string) => void;
 }
 
 interface PendingOut {
@@ -111,6 +112,7 @@ export class OpenStompLink {
     this.transport = transport;
     this.cb = cb;
     this.transport.onSysex = (data) => this.handleSysex(data);
+    this.transport.onDebug = (msg) => this.cb.onDebug?.(msg);
     this.transport.onStateChange = (connected) => {
       if (!connected && this.status !== "disconnected") {
         this.setStatus("disconnected", "Port disconnected");
@@ -170,10 +172,12 @@ export class OpenStompLink {
 
   private startTimers() {
     this.watchdogTimer = setInterval(() => {
-      if (this.status === "connected" || this.status === "syncing") {
-        if (Date.now() - this.lastRxAt > QUIET_LOST_MS) {
+      if (this.status === "connected") {
+        const silentMs = Date.now() - this.lastRxAt;
+        if (silentMs > QUIET_LOST_MS) {
+          this.cb.onDebug?.(`Watchdog: no RX data for ${Math.round(silentMs / 1000)}s`);
           this.setStatus("reconnecting", "Link quiet for 15s");
-          this.cb.onError?.("Connection lost (no data for 15s)");
+          this.cb.onError?.("Connection lost (no data for 15s). Revisa el puerto seleccionado o la pestaña Console.");
         }
       }
     }, 2000);
@@ -206,12 +210,15 @@ export class OpenStompLink {
   private sendSyncAttempt() {
     if (this.caps.synced) return;
     this.syncTries += 1;
+    this.cb.onDebug?.(`TX SYNC 09 01 (try ${this.syncTries}/${SYNC_TRIES})`);
     this.transport.send(buildSyncFrame(true));
     if (this.syncTries >= SYNC_TRIES) {
       this.syncTimer = setTimeout(() => {
         if (!this.caps.synced) {
           // Legacy fallback: no sync reply
           this.caps.synced = true;
+          this.lastRxAt = Date.now();
+          this.cb.onDebug?.("No 0A sync reply after 5 tries; trying legacy BLE mode");
           this.setStatus("connected", "Legacy BLE");
           this.sendRaw(new Uint8Array(0));
         }
@@ -223,8 +230,14 @@ export class OpenStompLink {
 
   private handleSysex(sysex: Uint8Array) {
     this.lastRxAt = Date.now();
-    if (!isTunnelSysex(sysex)) return;
-    if (!whole(sysex, this.caps.ctlCheck)) return;
+    if (!isTunnelSysex(sysex)) {
+      this.cb.onDebug?.(`RX non-tunnel SysEx (${sysex.length}B)`);
+      return;
+    }
+    if (!whole(sysex, this.caps.ctlCheck)) {
+      this.cb.onDebug?.(`RX dropped corrupt control frame kind=0x${sysex[4].toString(16)} len=${sysex.length}`);
+      return;
+    }
 
     const kind = sysex[4];
     const payload = sysex.subarray(5, sysex.length - 1);
@@ -274,6 +287,10 @@ export class OpenStompLink {
     this.caps.ctlCheck = (flags & FLAG_CTL_CHECK) !== 0;
     this.caps.confirm = (flags & FLAG_CONFIRM) !== 0;
     this.caps.synced = true;
+    this.lastRxAt = Date.now();
+    this.cb.onDebug?.(
+      `RX SYNCED seq=${seq} flags=0x${flags.toString(16)} (picker=${this.caps.picker} checked=${this.caps.checked} ctlCheck=${this.caps.ctlCheck} confirm=${this.caps.confirm})`
+    );
 
     this.rxNext = seq;
     this.rxHeld.clear();

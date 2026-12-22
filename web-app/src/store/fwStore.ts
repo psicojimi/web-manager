@@ -142,6 +142,9 @@ const link = new OpenStompLink(transport, {
   onError: (error) => {
     updateState({ error });
   },
+  onDebug: (msg) => {
+    pushConsole(false, `[BLE] ${msg}`);
+  },
 });
 
 export function useFwStore<T>(selector: (s: WebFwState) => T): T {
