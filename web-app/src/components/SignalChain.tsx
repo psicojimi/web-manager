@@ -90,6 +90,8 @@ function blockSummary(
     const idx = Math.round(t);
     const builtIn = b.type.labels?.[idx];
     if (builtIn) return builtIn;
+    const byVal = fxModules.find((m) => m.val === idx || m.num === idx);
+    if (byVal) return byVal.name;
     const kind = kindOf(id);
     const byKind = fxModules.filter(
       (m) => m.kind && (m.kind === kind || m.kind === b.module)
