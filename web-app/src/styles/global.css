@@ -2613,22 +2613,58 @@ html, body, #root {
     margin-top: auto;
   }
 
-  /* Dock selected effect detail card right above the mobile bottom navigation bar */
+  /* Dock selected effect detail card right above the mobile bottom navigation bar (ultra-compact) */
   section[aria-label="Signal chain"] + .detail-card {
     position: fixed;
     left: 0;
     right: 0;
     bottom: calc(52px + env(safe-area-inset-bottom, 0px));
-    max-height: 44vh;
+    max-height: 38vh;
     overflow-y: auto;
     z-index: 40;
     margin: 0;
-    border-radius: 14px 14px 0 0;
+    padding: 8px 10px 8px;
+    border-radius: 12px 12px 0 0;
     box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35);
     background: var(--surface);
   }
+  section[aria-label="Signal chain"] + .detail-card .card-head {
+    margin-bottom: 6px !important;
+    gap: 8px;
+    align-items: center;
+  }
+  section[aria-label="Signal chain"] + .detail-card .detail-eyebrow {
+    font-size: 9px;
+    line-height: 1.1;
+    margin-bottom: 1px;
+  }
+  section[aria-label="Signal chain"] + .detail-card .detail-heading {
+    font-size: 14px;
+    line-height: 1.15;
+    margin: 0;
+  }
+  section[aria-label="Signal chain"] + .detail-card .params-area {
+    gap: 8px !important;
+  }
+  section[aria-label="Signal chain"] + .detail-card .type-strip {
+    gap: 4px;
+  }
+  section[aria-label="Signal chain"] + .detail-card .type-pill {
+    padding: 3px 8px;
+    font-size: 11px;
+    min-height: 26px;
+  }
+  section[aria-label="Signal chain"] + .detail-card .grid-knobs {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+    gap: 6px;
+  }
+  section[aria-label="Signal chain"] + .detail-card .meter-row {
+    gap: 6px;
+    font-size: 10px;
+  }
   .main-content:has(section[aria-label="Signal chain"]) {
-    padding-bottom: calc(46vh + 60px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(38vh + 56px + env(safe-area-inset-bottom, 0px));
   }
 }
 
