@@ -728,6 +728,7 @@ function SlotPicker({ id }: { id: "amp" | "cab" | "amp2" | "cab2" }) {
 function SoundView() {
   const fields = useFwStatus();
   const selected = useFwStore((s) => s.selectedBlock);
+  const fxModules = useFwStore((s) => s.fxModules);
   const order = chainOrder(fields);
   const lvb = useMemo(() => parseLvb(fields.lvb), [fields.lvb]);
 
@@ -738,7 +739,29 @@ function SoundView() {
   const typeIdx = typeParam ? Math.round(num(fields, typeParam.key) ?? typeParam.def ?? 0) : 0;
   const blockLevels = lvb?.get(activeId) ?? null;
 
-  const visibleParams = useMemo(() => block.params(typeIdx), [block, typeIdx]);
+  const builtInLabel = typeParam?.labels?.[typeIdx];
+  const customMod = !builtInLabel
+    ? fxModules.find((m) => m.val === typeIdx || m.num === typeIdx)
+    : undefined;
+
+  const visibleParams = useMemo(() => {
+    const base = block.params(typeIdx);
+    if (!customMod || customMod.knobs.length === 0) return base;
+    return customMod.knobs.map((k, j) => {
+      const existing = base[j];
+      const step = k.labels.length > 0 ? 1 : (k.hi - k.lo) / 100 || 0.01;
+      return {
+        key: existing?.key ?? `${activeId}_k${j}`,
+        label: k.name || existing?.label || `Knob ${j + 1}`,
+        lo: k.lo,
+        hi: k.hi,
+        step,
+        def: k.def,
+        fmt: k.labels.length > 0 ? ("list" as const) : (existing?.fmt ?? ("fx" as const)),
+        labels: k.labels.length > 0 ? k.labels : undefined,
+      };
+    });
+  }, [block, typeIdx, customMod, activeId]);
   const knobs = visibleParams.filter((p) => p.fmt !== "onoff" && p.fmt !== "list");
   const extras = visibleParams.filter((p) => p.fmt === "onoff" || p.fmt === "list");
 
@@ -747,9 +770,11 @@ function SoundView() {
       ? (fields.nam ?? "—").replace(/_/g, " ")
       : activeId === "cab"
         ? (fields.ir ?? "—").replace(/_/g, " ")
-        : typeParam?.labels
-          ? (typeParam.labels[typeIdx] ?? block.name)
-          : block.name;
+        : builtInLabel
+          ? builtInLabel
+          : customMod
+            ? customMod.name
+            : block.name;
 
   return (
     <>

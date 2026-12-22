@@ -286,7 +286,7 @@ export async function refreshAll(): Promise<void> {
   await readModules();
 }
 
-const FX_CACHE_PREFIX = "os-web-fx-cache:";
+const FX_CACHE_PREFIX = "os-web-fx-cache-v2:";
 
 async function readModules(): Promise<void> {
   if (link.getStatus() !== "connected") return;
