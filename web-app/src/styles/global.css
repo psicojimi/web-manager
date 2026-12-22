@@ -480,6 +480,7 @@ html, body, #root {
 
 /* Signal Chain (matches app/src/components/Chain.css) */
 .chain {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
   gap: 10px;
@@ -487,6 +488,7 @@ html, body, #root {
 
 .chain-slot {
   position: relative;
+  z-index: 1;
 }
 
 .chain-wired::before {
@@ -496,7 +498,9 @@ html, body, #root {
   right: 100%;
   width: 10px;
   height: 2px;
-  background: var(--line);
+  background: color-mix(in srgb, var(--mod-split) 75%, var(--line));
+  transform: translateY(-50%);
+  z-index: 0;
 }
 
 @media (max-width: 720px) {
