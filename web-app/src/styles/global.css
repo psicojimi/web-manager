@@ -2613,75 +2613,97 @@ html, body, #root {
     margin-top: auto;
   }
 
-  /* Dock selected effect detail card right above the mobile bottom navigation bar (truly compact height) */
+  /* Dock selected effect detail card right above the mobile bottom navigation bar (compact, no clipping) */
   section[aria-label="Signal chain"] + .detail-card {
     position: fixed;
     left: 0;
     right: 0;
     bottom: calc(52px + env(safe-area-inset-bottom, 0px));
-    max-height: 30vh;
+    max-height: 36vh;
     overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    display: flex;
+    flex-direction: column;
     z-index: 40;
     margin: 0;
     gap: 6px;
-    padding: 8px 10px 6px;
+    padding: 8px 12px 8px;
     border-radius: 12px 12px 0 0;
     border-bottom: none;
     box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35);
     background: var(--surface);
   }
   section[aria-label="Signal chain"] + .detail-card .card-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     margin: 0 !important;
     padding: 0;
     gap: 8px;
-    align-items: center;
     min-height: 0;
   }
+  section[aria-label="Signal chain"] + .detail-card .card-head > div {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
   section[aria-label="Signal chain"] + .detail-card .detail-eyebrow {
-    font-size: 9px;
-    line-height: 1.1;
+    font-size: 9.5px;
+    line-height: 1.25;
     margin: 0;
   }
   section[aria-label="Signal chain"] + .detail-card .detail-heading {
-    font-size: 13px;
-    line-height: 1.15;
+    font-size: 13.5px;
+    line-height: 1.25;
     margin: 0;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: break-word;
   }
   section[aria-label="Signal chain"] + .detail-card .switch {
+    flex: 0 0 auto;
     transform: scale(0.85);
     transform-origin: right center;
   }
   section[aria-label="Signal chain"] + .detail-card .params-area {
+    flex: 0 0 auto;
     gap: 6px !important;
   }
   section[aria-label="Signal chain"] + .detail-card .type-strip {
+    flex: 0 0 auto;
     flex-wrap: nowrap;
     overflow-x: auto;
     gap: 4px;
-    padding-bottom: 1px;
+    padding-bottom: 2px;
     scrollbar-width: none;
   }
   section[aria-label="Signal chain"] + .detail-card .type-pill {
     flex: 0 0 auto;
-    padding: 2px 8px;
+    padding: 3px 8px;
     font-size: 10.5px;
-    min-height: 22px;
-    line-height: 1.1;
+    min-height: 24px;
+    line-height: 1.2;
   }
   section[aria-label="Signal chain"] + .detail-card .grid-knobs {
+    flex: 0 0 auto;
     display: flex;
     flex-wrap: nowrap;
     overflow-x: auto;
     justify-content: flex-start;
-    gap: 4px;
+    align-items: flex-start;
+    gap: 6px;
     padding-bottom: 2px;
     scrollbar-width: none;
   }
   section[aria-label="Signal chain"] + .detail-card .knob {
     flex: 0 0 auto;
-    width: 62px;
-    padding: 2px 2px;
-    gap: 1px;
+    width: auto;
+    min-width: 60px;
+    max-width: 84px;
+    padding: 2px 4px;
+    gap: 2px;
   }
   section[aria-label="Signal chain"] + .detail-card .knob-dial {
     width: 42px;
@@ -2694,23 +2716,25 @@ html, body, #root {
   }
   section[aria-label="Signal chain"] + .detail-card .knob-text {
     font-size: 10.5px;
-    line-height: 1.1;
+    line-height: 1.2;
+    white-space: nowrap;
   }
   section[aria-label="Signal chain"] + .detail-card .knob-label {
     font-size: 9.5px;
-    line-height: 1.1;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 60px;
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
+    overflow: visible;
+    text-overflow: clip;
+    max-width: 80px;
   }
   section[aria-label="Signal chain"] + .detail-card .meter-row {
-    gap: 4px;
-    font-size: 9.5px;
-    line-height: 1;
+    gap: 6px;
+    font-size: 10px;
+    line-height: 1.2;
   }
   .main-content:has(section[aria-label="Signal chain"]) {
-    padding-bottom: calc(30vh + 60px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(36vh + 60px + env(safe-area-inset-bottom, 0px));
   }
 }
 
