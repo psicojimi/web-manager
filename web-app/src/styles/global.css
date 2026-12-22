@@ -2070,3 +2070,114 @@ html, body, #root {
   }
 }
 
+/* Ultra-compact mobile Sound view (everything at a glance, no scroll) */
+@media (max-width: 820px) {
+  .topbar {
+    padding: 5px 8px;
+    gap: 4px;
+    min-height: 0;
+  }
+  .main-content {
+    padding: 6px 8px calc(60px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+  }
+  .card {
+    padding: 8px 10px;
+    margin-bottom: 6px;
+  }
+  .card-head {
+    margin-bottom: 6px;
+    gap: 6px;
+  }
+  .card-title {
+    font-size: 13px;
+  }
+  .card-sub {
+    display: none;
+  }
+  .hero-preset {
+    padding: 6px 8px;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .fw-live {
+    padding: 4px 8px;
+    gap: 6px;
+    margin-bottom: 6px;
+    font-size: 11px;
+  }
+  .chain {
+    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+    gap: 4px;
+  }
+  .block {
+    min-height: 40px;
+    padding: 4px 6px 6px;
+    gap: 2px;
+  }
+  .block-name {
+    font-size: 10.5px;
+    line-height: 1.15;
+  }
+  .block-sub {
+    font-size: 9px;
+    line-height: 1.1;
+  }
+  .fw-split-rows {
+    padding: 5px 6px;
+    gap: 5px;
+  }
+  .fw-split-row {
+    min-height: 38px;
+    padding: 3px 4px;
+    gap: 4px;
+  }
+  .fw-split-label {
+    width: 18px;
+    height: 18px;
+    font-size: 10px;
+  }
+  .fw-split-slot {
+    min-width: 72px;
+    flex: 1 1 72px;
+  }
+  .fw-split-add,
+  .fw-chain-add {
+    height: 36px;
+    min-width: 72px;
+    font-size: 10px;
+    padding: 0 4px;
+  }
+  .chain-actions {
+    margin-top: 6px !important;
+    padding: 4px 6px;
+    gap: 4px;
+  }
+  .chain-actions .btn {
+    min-height: 28px;
+    padding: 0 7px;
+    font-size: 10.5px;
+  }
+  .detail-card {
+    padding: 8px 10px;
+    margin-top: 0;
+  }
+  .knob-row,
+  .params-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+    gap: 6px;
+  }
+  .param-row {
+    padding: 4px 0;
+    gap: 6px;
+  }
+  .bottom-nav {
+    height: 52px;
+    padding: 2px 4px env(safe-area-inset-bottom, 0px);
+  }
+  .bottom-nav .nav-btn {
+    font-size: 10px;
+    gap: 2px;
+  }
+}
