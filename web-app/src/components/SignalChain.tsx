@@ -1,5 +1,5 @@
 import { CaretLeftIcon, CaretRightIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { meterFrac } from "../fw/fwLevels";
 import {
   ADD_KINDS,
@@ -150,20 +150,6 @@ export default function SignalChain({
   const gridRef = useRef<HTMLDivElement>(null);
   const rowARef = useRef<HTMLDivElement>(null);
   const rowBRef = useRef<HTMLDivElement>(null);
-  const [cols, setCols] = useState(99);
-
-  useEffect(() => {
-    const el = gridRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => {
-      const tpl = getComputedStyle(el).gridTemplateColumns;
-      if (tpl && tpl !== "none") {
-        setCols(Math.max(1, tpl.split(" ").filter(Boolean).length));
-      }
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
 
   useEffect(() => {
     setOptimistic(null);
@@ -270,7 +256,7 @@ export default function SignalChain({
       }
     }
 
-    const els = Array.from(gridRef.current?.querySelectorAll(":scope > [data-main]") ?? []).filter(
+    const els = Array.from(gridRef.current?.querySelectorAll("[data-main]") ?? []).filter(
       (e) => (e as HTMLElement).dataset.id !== id
     );
     let best: { k: number; after: boolean } | null = null;
@@ -392,8 +378,6 @@ export default function SignalChain({
     );
   };
 
-  let col = 0;
-
   return (
     <section className="card" aria-label="Signal chain">
       <div className="chain-head">
@@ -442,121 +426,163 @@ export default function SignalChain({
         </p>
       </div>
 
-      <div className="chain" ref={gridRef}>
-        {lanes.main.map((id) => {
-          const wired = col % cols !== 0;
-          col = id === "split" ? 0 : col + 1;
+      {(() => {
+        const splitIdx = lanes.main.indexOf("split");
+        const pre = splitIdx >= 0 ? lanes.main.slice(0, splitIdx) : lanes.main;
+        const post = splitIdx >= 0 ? lanes.main.slice(splitIdx + 1) : [];
+
+        const renderMainNode = (id: InstId) => {
           const cls = [
+            "amp-node",
             "chain-slot",
-            wired && "chain-wired",
             free && "chain-movable",
             drag?.id === id && "chain-dragging",
           ]
             .filter(Boolean)
             .join(" ");
-
           return (
-            <Fragment key={id}>
-              <div data-main data-id={id} className={cls} {...pointerHandlers(id)}>
-                {renderTile(id)}
-              </div>
-
-              {id === "split" && (
-                <div className="fw-split-rows" data-module="split" aria-label="Split parallel rows">
-                  {([1, 2] as const).map((l) => {
-                    const list = laneList(lanes, l);
-                    const ref = l === 1 ? rowARef : rowBRef;
-                    const isHover = drag?.hoverLane === l;
-                    return (
-                      <div
-                        key={l}
-                        ref={ref}
-                        className={`fw-split-row ${isHover ? "drop-target" : ""}`}
-                      >
-                        <span
-                          className="fw-split-label"
-                          title={l === 1 ? "Row A (Pan A on Split)" : "Row B (Pan B on Split)"}
-                        >
-                          {l === 1 ? "A" : "B"}
-                        </span>
-
-                        {list.map((x, k) => (
-                          <div
-                            key={x}
-                            data-id={x}
-                            className={[
-                              "chain-slot",
-                              "fw-split-slot",
-                              k > 0 && "chain-wired",
-                              free && "chain-movable",
-                              drag?.id === x && "chain-dragging",
-                            ]
-                              .filter(Boolean)
-                              .join(" ")}
-                            {...pointerHandlers(x)}
-                          >
-                            {renderTile(x)}
-                          </div>
-                        ))}
-
-                        {free && list.length < ROW_MAX && (
-                          <div className="fw-split-add">
-                            <select
-                              aria-label={`Add block to row ${l === 1 ? "A" : "B"}`}
-                              defaultValue=""
-                              disabled={order.length >= CHAIN_MAX}
-                              onChange={(e) => {
-                                if (e.target.value) {
-                                  add(e.target.value as KindId, l);
-                                  e.target.value = "";
-                                }
-                              }}
-                            >
-                              <option value="">
-                                {list.length ? "+ Add" : `+ Add to row ${l === 1 ? "A" : "B"}`}
-                              </option>
-                              {addOptions(order, true).map((opt) => (
-                                <option key={opt.kind} value={opt.kind} disabled={opt.disabled}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </Fragment>
+            <div key={id} data-main data-id={id} className={cls} {...pointerHandlers(id)}>
+              {renderTile(id)}
+            </div>
           );
-        })}
+        };
 
-        {free && (
-          <div className="chain-slot fw-chain-add">
-            <select
-              aria-label="Add block to chain"
-              defaultValue=""
-              disabled={order.length >= CHAIN_MAX}
-              onChange={(e) => {
-                if (e.target.value) {
-                  add(e.target.value as KindId, 0);
-                  e.target.value = "";
-                }
-              }}
-            >
-              <option value="">
-                {order.length >= CHAIN_MAX ? `Full (${CHAIN_MAX})` : "+ Add Block"}
-              </option>
-              {addOptions(order, false).map((opt) => (
-                <option key={opt.kind} value={opt.kind} disabled={opt.disabled}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+        return (
+          <div className="amp-chain" ref={gridRef}>
+            <div className="amp-wire" aria-hidden="true" />
+
+            <div className="amp-jack amp-jack-in" aria-hidden="true">
+              <span>IN</span>
+            </div>
+
+            {pre.map(renderMainNode)}
+
+            {splitIdx >= 0 && (
+              <div className="amp-split-group" data-module="split">
+                {renderMainNode("split")}
+
+                <div className="amp-split-shell" aria-label="Split parallel rows">
+                  <svg
+                    className="amp-bus-svg amp-bus-fork"
+                    viewBox="0 0 28 100"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <path d="M 0 50 C 14 50, 14 25, 28 25" />
+                    <path d="M 0 50 C 14 50, 14 75, 28 75" />
+                    <circle cx="0" cy="50" r="3" />
+                  </svg>
+
+                  <div className="amp-lanes">
+                    {([1, 2] as const).map((l) => {
+                      const list = laneList(lanes, l);
+                      const ref = l === 1 ? rowARef : rowBRef;
+                      const isHover = drag?.hoverLane === l;
+                      return (
+                        <div
+                          key={l}
+                          ref={ref}
+                          className={`amp-lane ${isHover ? "drop-target" : ""}`}
+                        >
+                          <div className="amp-lane-wire" aria-hidden="true" />
+                          <span
+                            className="fw-split-label amp-lane-badge"
+                            title={l === 1 ? "Row A (Pan A on Split)" : "Row B (Pan B on Split)"}
+                          >
+                            {l === 1 ? "A" : "B"}
+                          </span>
+
+                          {list.map((x) => (
+                            <div
+                              key={x}
+                              data-id={x}
+                              className={[
+                                "amp-node",
+                                "amp-lane-node",
+                                "chain-slot",
+                                free && "chain-movable",
+                                drag?.id === x && "chain-dragging",
+                              ]
+                                .filter(Boolean)
+                                .join(" ")}
+                              {...pointerHandlers(x)}
+                            >
+                              {renderTile(x)}
+                            </div>
+                          ))}
+
+                          {free && list.length < ROW_MAX && (
+                            <div className="fw-split-add amp-lane-add">
+                              <select
+                                aria-label={`Add block to row ${l === 1 ? "A" : "B"}`}
+                                defaultValue=""
+                                disabled={order.length >= CHAIN_MAX}
+                                onChange={(e) => {
+                                  if (e.target.value) {
+                                    add(e.target.value as KindId, l);
+                                    e.target.value = "";
+                                  }
+                                }}
+                              >
+                                <option value="">+</option>
+                                {addOptions(order, true).map((opt) => (
+                                  <option key={opt.kind} value={opt.kind} disabled={opt.disabled}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <svg
+                    className="amp-bus-svg amp-bus-merge"
+                    viewBox="0 0 28 100"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <path d="M 0 25 C 14 25, 14 50, 28 50" />
+                    <path d="M 0 75 C 14 75, 14 50, 28 50" />
+                    <circle cx="28" cy="50" r="3" />
+                  </svg>
+                </div>
+              </div>
+            )}
+
+            {post.map(renderMainNode)}
+
+            {free && (
+              <div className="amp-node chain-slot fw-chain-add amp-chain-add">
+                <select
+                  aria-label="Add block to chain"
+                  defaultValue=""
+                  disabled={order.length >= CHAIN_MAX}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      add(e.target.value as KindId, 0);
+                      e.target.value = "";
+                    }
+                  }}
+                >
+                  <option value="">{order.length >= CHAIN_MAX ? "Full" : "+"}</option>
+                  {addOptions(order, false).map((opt) => (
+                    <option key={opt.kind} value={opt.kind} disabled={opt.disabled}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="amp-jack amp-jack-out" aria-hidden="true">
+              <span>OUT</span>
+            </div>
           </div>
-        )}
-      </div>
+        );
+      })()}
 
       {/* Touch-friendly quick move controls for the selected block in Free mode */}
       {free && order.length > 0 && (
