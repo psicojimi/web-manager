@@ -1,9 +1,27 @@
 import { useSyncExternalStore } from "react";
-import { parseNumbered, parseSettings, parseSlots, parseStatus, parseThemes, PRESETS } from "../ble/fwProto";
+import {
+  parseLoopWave,
+  parseNumbered,
+  parseSettings,
+  parseSlots,
+  parseStatus,
+  parseThemes,
+  PRESETS,
+} from "../ble/fwProto";
 import { OpenStompLink, type LinkStatus } from "../ble/link";
 import { hasWebMidi, WebMidiTransport, type MidiPortInfo } from "../ble/webMidi";
+import { encode, INSTANCES, type InstId } from "../fw/fwParams";
 
-export type FwTab = "sound" | "eq" | "presets" | "tuner" | "looper" | "drums" | "mixer" | "settings" | "console";
+export type FwTab =
+  | "sound"
+  | "eq"
+  | "presets"
+  | "tuner"
+  | "looper"
+  | "drums"
+  | "mixer"
+  | "settings"
+  | "console";
 
 export interface ConsoleEntry {
   ts: string;
@@ -24,10 +42,12 @@ export interface WebFwState {
   settings: Record<string, number>;
   unsaved: string[];
   themes: string[];
+  loopWave: number[];
   version: string | null;
   error: string | null;
   activeTab: FwTab;
-  selectedBlock: string;
+  selectedBlock: InstId;
+  settingsGroup: number;
   consoleLog: ConsoleEntry[];
   dirty: boolean;
 }
@@ -45,10 +65,12 @@ const INITIAL_STATE: WebFwState = {
   settings: {},
   unsaved: [],
   themes: [],
+  loopWave: [],
   version: null,
   error: null,
   activeTab: "sound",
   selectedBlock: "amp",
+  settingsGroup: 0,
   consoleLog: [],
   dirty: false,
 };
@@ -68,10 +90,9 @@ function updateState(patch: Partial<WebFwState>) {
 }
 
 function pushConsole(sent: boolean, text: string) {
-  const now = new Date();
-  const ts = now.toTimeString().slice(0, 8);
+  const ts = new Date().toTimeString().slice(0, 8);
   const next = [...state.consoleLog, { ts, sent, text }];
-  if (next.length > 120) next.splice(0, next.length - 120);
+  if (next.length > 160) next.splice(0, next.length - 160);
   updateState({ consoleLog: next });
 }
 
@@ -82,7 +103,10 @@ const link = new OpenStompLink(transport, {
       linkStatus,
       linkDetail: detail ?? null,
       connected: linkStatus === "connected",
-      portName: linkStatus === "connected" || linkStatus === "syncing" ? (detail ?? state.portName) : state.portName,
+      portName:
+        linkStatus === "connected" || linkStatus === "syncing"
+          ? (detail ?? state.portName)
+          : state.portName,
     });
     if (linkStatus === "connected") {
       void refreshAll();
@@ -95,10 +119,15 @@ const link = new OpenStompLink(transport, {
       notify();
       return;
     }
+    const wave = parseLoopWave(line);
+    if (wave) {
+      updateState({ loopWave: wave });
+      return;
+    }
     pushConsole(false, line);
     const set = parseSettings(line);
     if (set) {
-      updateState({ settings: set.values, unsaved: set.unsaved });
+      updateState({ settings: { ...state.settings, ...set.values }, unsaved: set.unsaved });
       return;
     }
     const th = parseThemes(line);
@@ -127,8 +156,12 @@ export function setTab(activeTab: FwTab) {
   updateState({ activeTab });
 }
 
-export function setSelectedBlock(selectedBlock: string) {
+export function setSelectedBlock(selectedBlock: InstId) {
   updateState({ selectedBlock });
+}
+
+export function setSettingsGroup(settingsGroup: number) {
+  updateState({ settingsGroup });
 }
 
 export function clearError() {
@@ -206,22 +239,29 @@ export async function refreshAll(): Promise<void> {
   }
 }
 
-/** Optimistically update statusFields and send a coalesced `set` command. */
-export function setParam(key: string, value: number | string) {
-  const valStr = typeof value === "number" ? value.toFixed(3) : value;
-  statusFields = { ...statusFields, [key]: valStr };
-  updateState({ dirty: true });
-  pushConsole(true, `set ${key} ${valStr}`);
-  void link.sendCommand(`set ${key} ${valStr}`, `set:${key}`).catch((err) => {
-    updateState({ error: err instanceof Error ? err.message : String(err) });
-  });
-}
-
 export function sendCommand(line: string) {
   pushConsole(true, line);
   return link.sendCommand(line).catch((err) => {
     updateState({ error: err instanceof Error ? err.message : String(err) });
     return [] as string[];
+  });
+}
+
+/** Set a preset parameter or global setting using exact single-precision encoding (`fwParams.encode`). */
+export function fwSet(key: string, value: number) {
+  const enc = encode(value);
+  statusFields = { ...statusFields, [key]: enc };
+  if (key in state.settings) {
+    updateState({
+      settings: { ...state.settings, [key]: value },
+      unsaved: state.unsaved.includes(key) ? state.unsaved : [...state.unsaved, key],
+    });
+  } else {
+    updateState({ dirty: true });
+  }
+  pushConsole(true, `set ${key} ${enc}`);
+  void link.sendCommand(`set ${key} ${enc}`, `set:${key}`).catch((err) => {
+    updateState({ error: err instanceof Error ? err.message : String(err) });
   });
 }
 
@@ -255,6 +295,10 @@ export function deletePreset(preset: number) {
   void sendCommand(`del ${preset}`);
 }
 
+export function newPreset(preset: number, free: boolean) {
+  void sendCommand(`new ${preset} ${free ? "free" : "fixed"}`);
+}
+
 export function setScene(scene: number) {
   statusFields = { ...statusFields, scene: String(scene) };
   notify();
@@ -263,6 +307,10 @@ export function setScene(scene: number) {
 
 export function sendLoopAction(action: string) {
   void sendCommand(`loop ${action}`);
+}
+
+export function requestLoopWave() {
+  void sendCommand("loop wave");
 }
 
 export function setDrums(on: boolean) {
@@ -285,7 +333,42 @@ export function chainAction(action: "free" | "fixed" | "clear") {
   void sendCommand(`chain ${action}`);
 }
 
-export function num(fields: Record<string, string>, key: string, fallback = 0): number {
-  const v = Number.parseFloat(fields[key] ?? "");
-  return Number.isFinite(v) ? v : fallback;
+export function setChainOrder(order: InstId[]) {
+  void sendCommand(`chain ${order.join(",")}`);
+}
+
+export function num(fields: Record<string, string>, key: string): number | null {
+  const t = fields[key];
+  if (t == null) return null;
+  const v = Number.parseFloat(t);
+  return Number.isFinite(v) ? v : null;
+}
+
+export function isFreeChain(fields: Record<string, string>): boolean {
+  return (num(fields, "chain_free") ?? 0) > 0.5;
+}
+
+export function chainOrder(fields: Record<string, string>): InstId[] {
+  const free = isFreeChain(fields);
+  return INSTANCES.map((id, i) => ({
+    id,
+    i,
+    pos: num(fields, `pos_${id}`) ?? (i < 8 ? i : -1),
+  }))
+    .filter((x) => (free || x.id === "wah" ? x.pos >= -0.5 : x.i < 8))
+    .sort((a, b) => a.pos - b.pos || a.i - b.i)
+    .map((x) => x.id);
+}
+
+export function chainRows(
+  fields: Record<string, string>,
+  order: InstId[]
+): Partial<Record<InstId, 0 | 1 | 2>> {
+  const out: Partial<Record<InstId, 0 | 1 | 2>> = {};
+  if (!order.includes("split")) return out;
+  for (const id of order) {
+    const r = Math.round(num(fields, `row_${id}`) ?? 0);
+    if (id !== "split" && (r === 1 || r === 2)) out[id] = r;
+  }
+  return out;
 }
