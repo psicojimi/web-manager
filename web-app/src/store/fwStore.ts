@@ -295,8 +295,8 @@ export function fwSet(key: string, value: number) {
   } else {
     updateState({ dirty: true });
   }
-  pushConsole(true, `set ${key} ${enc}`);
-  void link.sendCommand(`set ${key} ${enc}`, `set:${key}`).catch((err) => {
+  pushConsole(true, `${key} ${enc}`);
+  void link.sendCommand(`${key} ${enc}`, `set:${key}`).catch((err) => {
     updateState({ error: err instanceof Error ? err.message : String(err) });
   });
 }
@@ -304,7 +304,7 @@ export function fwSet(key: string, value: number) {
 export function loadPreset(preset: number) {
   statusFields = { ...statusFields, preset: String(preset) };
   updateState({ dirty: false });
-  void sendCommand(`load ${preset}`);
+  void sendCommand(`preset ${preset}`);
 }
 
 export function savePreset(preset: number, name: string) {
@@ -312,7 +312,7 @@ export function savePreset(preset: number, name: string) {
   const next = [...state.presets];
   next[preset - 1] = clean || `Preset_${preset}`;
   updateState({ presets: next, dirty: false });
-  void sendCommand(`save ${preset} ${clean}`);
+  void sendCommand(clean ? `preset_save ${preset} ${clean}` : `preset_save ${preset}`);
 }
 
 export function renamePreset(preset: number, name: string) {
@@ -321,18 +321,18 @@ export function renamePreset(preset: number, name: string) {
   const next = [...state.presets];
   next[preset - 1] = clean;
   updateState({ presets: next });
-  void sendCommand(`rename ${preset} ${clean}`);
+  void sendCommand(`preset_name ${preset} ${clean}`);
 }
 
 export function deletePreset(preset: number) {
   const next = [...state.presets];
   next[preset - 1] = null;
   updateState({ presets: next });
-  void sendCommand(`del ${preset}`);
+  void sendCommand(`preset_delete ${preset}`);
 }
 
 export function newPreset(preset: number, free: boolean) {
-  void sendCommand(`new ${preset} ${free ? "free" : "fixed"}`);
+  void sendCommand(`preset_new ${preset} ${free ? "free" : "fixed"}`);
 }
 
 export function setScene(scene: number) {
