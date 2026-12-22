@@ -192,8 +192,20 @@
 }
 
 [data-module] {
-  --mod-ink: color-mix(in srgb, var(--mod) var(--mod-strength, 85%), var(--text));
+  --mod-ink: color-mix(in srgb, var(--mod, var(--accent)) var(--mod-strength, 85%), var(--text));
 }
+[data-module="gate"]   { --mod: var(--mod-gate, #94a3b8); }
+[data-module="odfx"]   { --mod: var(--mod-odfx, #ff7a45); }
+[data-module="amp"]    { --mod: var(--mod-amp, #ff4d4f); }
+[data-module="cab"]    { --mod: var(--mod-cab, #d99b52); }
+[data-module="eq"]     { --mod: var(--mod-eq, #f5b73b); }
+[data-module="mod"]    { --mod: var(--mod-mod, #4cd7f6); }
+[data-module="delay"]  { --mod: var(--mod-delay, #5b9cff); }
+[data-module="reverb"] { --mod: var(--mod-reverb, #a98bff); }
+[data-module="wah"]    { --mod: var(--mod-wah, #f0c83c); }
+[data-module="split"]  { --mod: var(--mod-split, #96c8d2); }
+[data-module="loop"]   { --mod: var(--mod-loop, #ff6fb0); }
+[data-module="drum"]   { --mod: var(--mod-drum, #3edb8a); }
 
 * {
   box-sizing: border-box;
@@ -204,6 +216,8 @@ html, body, #root {
   margin: 0;
   padding: 0;
   height: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
