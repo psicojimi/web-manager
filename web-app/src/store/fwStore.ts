@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { logDebug } from "../ble/debugLog";
 import {
   parseLoopWave,
   parseNumbered,
@@ -140,9 +141,11 @@ const link = new OpenStompLink(transport, {
     }
   },
   onError: (error) => {
+    logDebug("ERR", error);
     updateState({ error });
   },
   onDebug: (msg) => {
+    logDebug("BLE", msg);
     pushConsole(false, `[BLE] ${msg}`);
   },
 });

@@ -134,8 +134,9 @@ describe("OpenStompLink handshake and coalescing", () => {
     const link = new OpenStompLink(tr, { onLine: (l) => lines.push(l) });
 
     await link.connect();
-    expect(tr.sent.length).toBe(1);
+    expect(tr.sent.length).toBe(2);
     expect(Array.from(tr.sent[0])).toEqual([0xf0, 0x7d, 0x4f, 0x53, KIND.SYNC, 0x01, 0xf7]);
+    expect(Array.from(tr.sent[1])).toEqual([0xf0, 0x7d, 0x4f, 0x53, KIND.TO_PEDAL, 0xf7]);
 
     // Respond with 0A <seq=0> <flags> <check>
     const flags = FLAG_PICKER | FLAG_CHECKED | FLAG_CTL_CHECK | FLAG_CONFIRM;
@@ -144,7 +145,7 @@ describe("OpenStompLink handshake and coalescing", () => {
     expect(link.getStatus()).toBe("connected");
 
     // Empty presence frame was sent as checked frame (0C)
-    expect(tr.sent[1][4]).toBe(KIND.CHECKED);
+    expect(tr.sent[2][4]).toBe(KIND.CHECKED);
 
     // Queue one in-flight command + two coalesced commands for "amp_gain"
     const p1 = link.sendCommand("set amp_gain 0.1", "amp_gain");
@@ -153,7 +154,7 @@ describe("OpenStompLink handshake and coalescing", () => {
 
     // Only the first should have been sent right away (1 in-flight)
     const sentBeforeAck = tr.sent.length;
-    expect(sentBeforeAck).toBe(3); // sync, empty presence, p1
+    expect(sentBeforeAck).toBe(4); // sync, empty legacy, empty presence, p1
     void p1;
     void p2.catch(() => {});
     void p3.catch(() => {});

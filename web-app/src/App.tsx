@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { clearDebugLog, copyDebugLog, downloadDebugLog } from "./ble/debugLog";
 import EqCurve from "./components/EqCurve";
 import Knob from "./components/Knob";
 import { LevelMeter } from "./components/LevelMeter";
@@ -1239,6 +1240,7 @@ function SettingsView() {
 function ConsoleView() {
   const log = useFwStore((s) => s.consoleLog);
   const [cmd, setCmd] = useState("");
+  const [copied, setCopied] = useState(false);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1252,9 +1254,35 @@ function ConsoleView() {
     <div className="card">
       <div className="card-head">
         <h2 className="card-title">Consola BLE</h2>
-        <button className="btn btn-sm" onClick={clearConsole}>
-          Limpiar
-        </button>
+        <div className="row">
+          <button
+            className="btn btn-sm btn-primary"
+            onClick={() => downloadDebugLog()}
+          >
+            Descargar log (.txt)
+          </button>
+          <button
+            className="btn btn-sm"
+            onClick={async () => {
+              const ok = await copyDebugLog();
+              if (ok) {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1800);
+              }
+            }}
+          >
+            {copied ? "Copiado ✓" : "Copiar log"}
+          </button>
+          <button
+            className="btn btn-sm"
+            onClick={() => {
+              clearConsole();
+              clearDebugLog();
+            }}
+          >
+            Limpiar
+          </button>
+        </div>
       </div>
       <div className="type-strip">
         {QUICK_CMDS.map((q) => (
@@ -1352,9 +1380,14 @@ export default function App() {
           {error && (
             <div className="banner-err">
               <span>{error}</span>
-              <button className="btn btn-sm" onClick={clearError}>
-                OK
-              </button>
+              <div className="row">
+                <button className="btn btn-sm" onClick={() => downloadDebugLog()}>
+                  Descargar log
+                </button>
+                <button className="btn btn-sm" onClick={clearError}>
+                  OK
+                </button>
+              </div>
             </div>
           )}
           {!webMidiSupported && <NoMidiGuide />}

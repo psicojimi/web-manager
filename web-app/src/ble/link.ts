@@ -1,3 +1,4 @@
+import { logDebug } from "./debugLog";
 import {
   buildCheckedFrame,
   buildControlFrame,
@@ -127,6 +128,7 @@ export class OpenStompLink {
 
   private setStatus(s: LinkStatus, detail?: string) {
     this.status = s;
+    logDebug("LINK", `status -> ${s}${detail ? ` (${detail})` : ""}`);
     this.cb.onStatusChange?.(s, detail);
   }
 
@@ -210,15 +212,22 @@ export class OpenStompLink {
   private sendSyncAttempt() {
     if (this.caps.synced) return;
     this.syncTries += 1;
-    this.cb.onDebug?.(`TX SYNC 09 01 (try ${this.syncTries}/${SYNC_TRIES})`);
+    const msg = `TX SYNC 09 01 (try ${this.syncTries}/${SYNC_TRIES})`;
+    logDebug("SYNC", msg);
+    this.cb.onDebug?.(msg);
     this.transport.send(buildSyncFrame(true));
+    if (this.syncTries === 1) {
+      // Matches fw_ble.rs:691 — opens the tunnel on v48/v49 firmware which don't answer 09
+      this.transport.send(buildToPedalFrame(new Uint8Array(0)));
+    }
     if (this.syncTries >= SYNC_TRIES) {
       this.syncTimer = setTimeout(() => {
         if (!this.caps.synced) {
-          // Legacy fallback: no sync reply
           this.caps.synced = true;
           this.lastRxAt = Date.now();
-          this.cb.onDebug?.("No 0A sync reply after 5 tries; trying legacy BLE mode");
+          const fb = "No 0A sync reply after 5 tries; trying legacy BLE mode";
+          logDebug("SYNC", fb);
+          this.cb.onDebug?.(fb);
           this.setStatus("connected", "Legacy BLE");
           this.sendRaw(new Uint8Array(0));
         }
@@ -231,11 +240,15 @@ export class OpenStompLink {
   private handleSysex(sysex: Uint8Array) {
     this.lastRxAt = Date.now();
     if (!isTunnelSysex(sysex)) {
-      this.cb.onDebug?.(`RX non-tunnel SysEx (${sysex.length}B)`);
+      const m = `RX non-tunnel SysEx (${sysex.length}B)`;
+      logDebug("RX", m);
+      this.cb.onDebug?.(m);
       return;
     }
     if (!whole(sysex, this.caps.ctlCheck)) {
-      this.cb.onDebug?.(`RX dropped corrupt control frame kind=0x${sysex[4].toString(16)} len=${sysex.length}`);
+      const m = `RX dropped corrupt control frame kind=0x${sysex[4].toString(16)} len=${sysex.length}`;
+      logDebug("RX-DROP", m);
+      this.cb.onDebug?.(m);
       return;
     }
 

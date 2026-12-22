@@ -1,3 +1,4 @@
+import { hexBytes, logDebug } from "./debugLog";
 import { isOpenStompName } from "./tunnel";
 
 export interface MidiPortInfo {
@@ -50,14 +51,12 @@ export class SysexAssembler {
       } else if (b < 0x80) {
         if (this.active) {
           this.buf.push(b);
-          // Safety cap to avoid unbounded growth on corrupted stream
           if (this.buf.length > 4096) {
             this.active = false;
             this.buf = [];
           }
         }
       } else {
-        // Unexpected non-SysEx status byte aborts incomplete SysEx
         this.active = false;
         this.buf = [];
       }
@@ -80,15 +79,21 @@ export class WebMidiTransport implements LinkTransport {
   private input: MIDIInput | null = null;
   private output: MIDIOutput | null = null;
   private assembler = new SysexAssembler();
+  private rawRxCount = 0;
 
   private async ensureAccess(): Promise<MIDIAccess> {
     if (this.access) return this.access;
     if (!hasWebMidi()) {
       throw new Error("Web MIDI API not available in this browser.");
     }
+    logDebug("MIDI", "Calling navigator.requestMIDIAccess({ sysex: true })...");
     this.access = await navigator.requestMIDIAccess({ sysex: true });
+    logDebug("MIDI", `MIDIAccess ready sysexEnabled=${String((this.access as any).sysexEnabled)}`);
     this.access.onstatechange = (ev: MIDIConnectionEvent) => {
       const p = ev.port;
+      if (p) {
+        logDebug("MIDI", `statechange type=${p.type} name="${p.name}" state=${p.state} conn=${p.connection}`);
+      }
       if (p && this.input && p.id === this.input.id && p.state === "disconnected") {
         this.onDebug?.(`MIDI port disconnected: ${p.name || p.id}`);
         this.onStateChange?.(false);
@@ -102,11 +107,13 @@ export class WebMidiTransport implements LinkTransport {
     const outIds = new Set<string>();
     const outNames = new Set<string>();
     access.outputs.forEach((o) => {
+      logDebug("PORT-OUT", `id=${o.id} name="${o.name}" mfr="${o.manufacturer}" state=${o.state} conn=${o.connection}`);
       if (o.name) outNames.add(o.name);
       outIds.add(o.id);
     });
     const ports: MidiPortInfo[] = [];
     access.inputs.forEach((inp) => {
+      logDebug("PORT-IN", `id=${inp.id} name="${inp.name}" mfr="${inp.manufacturer}" state=${inp.state} conn=${inp.connection}`);
       const name = inp.name || inp.id;
       if (outNames.has(name) || outIds.size > 0) {
         ports.push({
@@ -128,6 +135,7 @@ export class WebMidiTransport implements LinkTransport {
     const access = await this.ensureAccess();
     this.disconnect();
     this.assembler.reset();
+    this.rawRxCount = 0;
 
     const inputs = Array.from(access.inputs.values());
     const outputs = Array.from(access.outputs.values());
@@ -160,12 +168,21 @@ export class WebMidiTransport implements LinkTransport {
     input.onmidimessage = (ev: MIDIMessageEvent) => {
       const data = ev.data;
       if (!data || data.length === 0) return;
+      this.rawRxCount += 1;
+      if (this.rawRxCount <= 50) {
+        logDebug("RX-RAW", `#${this.rawRxCount} (${data.length}B): ${hexBytes(data, 48)}`);
+      }
       this.assembler.push(data, (msg) => {
+        if (this.rawRxCount <= 50) {
+          logDebug("RX-SYSEX", `(${msg.length}B): ${hexBytes(msg, 48)}`);
+        }
         this.onSysex?.(msg);
       });
     };
 
-    this.onDebug?.(`Opened IN="${input.name || input.id}" OUT="${output.name || output.id}"`);
+    const msg = `Opened IN="${input.name || input.id}" (${input.state}/${input.connection}) OUT="${output.name || output.id}" (${output.state}/${output.connection})`;
+    logDebug("MIDI", msg);
+    this.onDebug?.(msg);
     this.onStateChange?.(true);
     return {
       id: input.id,
@@ -197,13 +214,17 @@ export class WebMidiTransport implements LinkTransport {
 
   send(sysex: Uint8Array): void {
     if (!this.output) {
+      logDebug("TX-ERR", "No MIDI output open");
       this.onDebug?.("TX skipped: no MIDI output open");
       return;
     }
     try {
+      logDebug("TX-RAW", `(${sysex.length}B): ${hexBytes(sysex, 48)}`);
       this.output.send(sysex);
     } catch (err) {
-      this.onDebug?.(`TX error (${sysex.length}B): ${err instanceof Error ? err.message : String(err)}`);
+      const errMsg = `TX error (${sysex.length}B): ${err instanceof Error ? err.message : String(err)}`;
+      logDebug("TX-ERR", errMsg);
+      this.onDebug?.(errMsg);
     }
   }
 }
