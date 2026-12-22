@@ -487,14 +487,18 @@ html, body, #root {
 
 @media (max-width: 720px) {
   .chain {
-    display: flex;
-    overflow-x: auto;
-    padding-bottom: 4px;
-    gap: 10px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+    overflow-x: visible;
+    padding-bottom: 0;
+    gap: 6px;
   }
   .chain-slot {
-    min-width: 108px;
-    flex-shrink: 0;
+    min-width: 0;
+    flex-shrink: 1;
+  }
+  .chain-wired::before {
+    display: none;
   }
 }
 
@@ -1808,14 +1812,17 @@ html, body, #root {
     padding: 8px 10px;
     gap: 8px;
   }
-  .chain-grid {
+  .chain {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+    overflow-x: visible;
     gap: 6px;
   }
   .block {
-    min-height: 54px;
-    padding: 7px 8px 10px;
+    height: auto;
+    min-height: 50px;
+    padding: 6px 8px 9px;
+    gap: 4px;
   }
   .block-name {
     font-size: 12px;
