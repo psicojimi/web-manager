@@ -53,6 +53,14 @@ import {
   type FwParam,
   type InstId,
 } from "./fw/fwParams";
+import {
+  findInstalledModule,
+  isInstalledNum,
+  knobKey,
+  knobParam,
+  resolveTypeLabel,
+  typeChoicesForBlock,
+} from "./fw/fwFx";
 import { locate, models, switchModel } from "./fw/fwSlots";
 import {
   chainOrder,
@@ -739,29 +747,21 @@ function SoundView() {
   const typeIdx = typeParam ? Math.round(num(fields, typeParam.key) ?? typeParam.def ?? 0) : 0;
   const blockLevels = lvb?.get(activeId) ?? null;
 
-  const builtInLabel = typeParam?.labels?.[typeIdx];
-  const customMod = !builtInLabel
-    ? fxModules.find((m) => m.val === typeIdx || m.num === typeIdx)
-    : undefined;
+  const typeChoices = useMemo(
+    () =>
+      typeParam
+        ? typeChoicesForBlock(block.kind, typeParam.labels, fxModules, typeIdx)
+        : [],
+    [block.kind, typeParam, fxModules, typeIdx]
+  );
 
   const visibleParams = useMemo(() => {
-    const base = block.params(typeIdx);
-    if (!customMod || customMod.knobs.length === 0) return base;
-    return customMod.knobs.map((k, j) => {
-      const existing = base[j];
-      const step = k.labels.length > 0 ? 1 : (k.hi - k.lo) / 100 || 0.01;
-      return {
-        key: existing?.key ?? `${activeId}_k${j}`,
-        label: k.name || existing?.label || `Knob ${j + 1}`,
-        lo: k.lo,
-        hi: k.hi,
-        step,
-        def: k.def,
-        fmt: k.labels.length > 0 ? ("list" as const) : (existing?.fmt ?? ("fx" as const)),
-        labels: k.labels.length > 0 ? k.labels : undefined,
-      };
-    });
-  }, [block, typeIdx, customMod, activeId]);
+    if (isInstalledNum(typeIdx)) {
+      const m = findInstalledModule(block.kind, fxModules, typeIdx);
+      return m ? m.knobs.slice(0, 8).map((k, j) => knobParam(k, knobKey(activeId, j))) : [];
+    }
+    return typeParam && typeParam.hi != null && typeIdx > typeParam.hi ? [] : block.params(typeIdx);
+  }, [block, typeIdx, typeParam, fxModules, activeId]);
   const knobs = visibleParams.filter((p) => p.fmt !== "onoff" && p.fmt !== "list");
   const extras = visibleParams.filter((p) => p.fmt === "onoff" || p.fmt === "list");
 
@@ -770,11 +770,9 @@ function SoundView() {
       ? (fields.nam ?? "—").replace(/_/g, " ")
       : activeId === "cab"
         ? (fields.ir ?? "—").replace(/_/g, " ")
-        : builtInLabel
-          ? builtInLabel
-          : customMod
-            ? customMod.name
-            : block.name;
+        : typeParam
+          ? resolveTypeLabel(block.kind, typeParam.labels, fxModules, typeIdx)
+          : block.name;
 
   return (
     <>
@@ -820,15 +818,15 @@ function SoundView() {
 
           {isSlotBlock(activeId) && <SlotPicker id={activeId} />}
 
-          {typeParam?.labels && (
+          {typeParam && typeChoices.length > 0 && (
             <div className="type-strip" style={{ marginBottom: 0 }}>
-              {typeParam.labels.map((lbl, i) => (
+              {typeChoices.map((c) => (
                 <button
-                  key={lbl}
-                  className={`type-pill ${typeIdx === i ? "active" : ""}`}
-                  onClick={() => fwSet(typeParam.key, i)}
+                  key={`${c.value}-${c.label}`}
+                  className={`type-pill ${typeIdx === c.value ? "active" : ""}`}
+                  onClick={() => fwSet(typeParam.key, c.value)}
                 >
-                  {lbl}
+                  {c.label}
                 </button>
               ))}
             </div>

@@ -1,3 +1,26 @@
+import type { FwParam, InstId, KindId } from "./fwParams";
+
+/** An installed module's number starts here (osfx_abi.h OSFX_NUM_BASE); below it, the factory types. */
+export const NUM_BASE = 0x800000;
+
+/** The block kinds as the pedal numbers them (dsp/fx_engine.h K_*). */
+const KIND_TO_NUM: Partial<Record<KindId, number>> = {
+  drive: 1,
+  mod: 5,
+  delay: 6,
+  rev: 7,
+};
+
+const UNITS = ["", "%", "dB", "Hz", "ms", "cents", "semitones", "ratio", "list"];
+
+/** The main blocks' keys for a module's knobs (from app/src/fwModules.ts). */
+const KNOB_PREFIX: Partial<Record<InstId, string>> = {
+  drive: "od_m",
+  mod: "mod_m",
+  delay: "dly_m",
+  rev: "rev_m",
+};
+
 export interface FxKnobInfo {
   name: string;
   lo: number;
@@ -29,6 +52,129 @@ export interface FxListHeader {
   storeCap?: number;
   maxBytes?: number;
   sum?: string;
+}
+
+export interface TypeChoice {
+  value: number;
+  label: string;
+  module: FxModuleInfo | null;
+  missing?: boolean;
+}
+
+export const kindNumber = (kind: KindId): number | null => KIND_TO_NUM[kind] ?? null;
+export const isInstalledNum = (n: number): boolean => n >= NUM_BASE;
+
+/** The exact firmware key for knob `j` of an installed module in this block or copy. */
+export const knobKey = (id: InstId, j: number): string =>
+  KNOB_PREFIX[id] ? `${KNOB_PREFIX[id]}${j}` : `${id}_k${j}`;
+
+/** Convert a module's knob definition from `fxinfo` into an editable `FwParam`. */
+export function knobParam(k: FxKnobInfo, key: string): FwParam {
+  const unit = UNITS[k.unit] ?? "";
+  if (unit === "list" || k.labels.length > 0) {
+    const labels =
+      k.labels.length > 0
+        ? k.labels
+        : Array.from(
+            { length: Math.max(1, Math.round(k.hi - k.lo) + 1) },
+            (_, i) => String(Math.round(k.lo) + i)
+          );
+    return {
+      key,
+      label: k.name,
+      lo: Math.round(k.lo),
+      hi: Math.round(k.lo) + labels.length - 1,
+      fmt: "list",
+      step: 1,
+      labels,
+      def: Math.round(k.def),
+    };
+  }
+  const log = k.taper === 1 && k.lo > 0;
+  const span = k.hi - k.lo;
+  const step = log ? 200 : unit === "%" && span <= 2 ? 0.01 : span >= 50 ? 1 : span / 100 || 0.01;
+  return { key, label: k.name, lo: k.lo, hi: k.hi, fmt: "fx", step, unit, log, def: k.def };
+}
+
+const isShown = (m: FxModuleInfo) => m.place === "factory" || m.place === "installed";
+
+const moduleLabel = (fixed: readonly string[], m: FxModuleInfo) =>
+  (!isInstalledNum(m.val) && m.place !== "installed" ? fixed[m.val] : null) ?? m.name;
+
+function ofKind(blockKind: KindId, modules: FxModuleInfo[]): FxModuleInfo[] | null {
+  const k = kindNumber(blockKind);
+  if (k == null) return null;
+  const mine = modules.filter((m) => m.kindNum === k);
+  return mine.length > 0 ? mine : null;
+}
+
+/** Find the installed module for a block's current type value (`>= 0x800000`). */
+export function findInstalledModule(
+  blockKind: KindId,
+  modules: FxModuleInfo[],
+  t: number
+): FxModuleInfo | null {
+  const k = kindNumber(blockKind);
+  if (k == null || !isInstalledNum(t)) return null;
+  return (
+    modules.find((m) => m.kindNum === k && m.val === t && m.place === "installed") ??
+    modules.find((m) => m.kindNum === k && (m.val === t || m.num === t)) ??
+    null
+  );
+}
+
+/** Resolve the display name for a block's current type value (factory or installed custom module). */
+export function resolveTypeLabel(
+  blockKind: KindId,
+  fixedLabels: readonly string[] | undefined,
+  modules: FxModuleInfo[],
+  t: number
+): string {
+  const fixed = fixedLabels ?? [];
+  const list = ofKind(blockKind, modules);
+  if (!list) return fixed[t] ?? (isInstalledNum(t) ? `Missing: ${t}` : "—");
+  const mine = list.filter((x) => x.val === t);
+  const shown = mine.find(isShown);
+  if (shown) return moduleLabel(fixed, shown);
+  const hidden = mine.find((x) => x.place === "hidden");
+  if (hidden) return `${moduleLabel(fixed, hidden)} (deleted)`;
+  return fixed[t] ?? `Missing: ${t}`;
+}
+
+/** Build the Type selector list: non-hidden factory types, then installed custom modules sorted by name. */
+export function typeChoicesForBlock(
+  blockKind: KindId,
+  fixedLabels: readonly string[] | undefined,
+  modules: FxModuleInfo[],
+  current: number | null
+): TypeChoice[] {
+  const fixed = fixedLabels ?? [];
+  const list = ofKind(blockKind, modules);
+  let out: TypeChoice[];
+  if (!list) {
+    out = fixed.map((label, i) => ({ value: i, label, module: null }));
+  } else {
+    const mine = list.filter(isShown);
+    const factory = mine.filter((m) => !isInstalledNum(m.val)).sort((a, b) => a.val - b.val);
+    const installed = mine
+      .filter((m) => isInstalledNum(m.val))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    out = [];
+    for (const m of [...factory, ...installed]) {
+      if (!out.some((c) => c.value === m.val)) {
+        out.push({ value: m.val, label: moduleLabel(fixed, m), module: m });
+      }
+    }
+  }
+  if (current != null && !out.some((c) => c.value === current)) {
+    out.push({
+      value: current,
+      label: resolveTypeLabel(blockKind, fixed, modules, current),
+      module: null,
+      missing: true,
+    });
+  }
+  return out;
 }
 
 function percentDecode(s: string): string {
@@ -111,7 +257,7 @@ export function parseFxInfo(line: string, fallbackIndex: number): FxModuleInfo |
   const place = kv.where;
   const nknobs = kv.knobs != null ? Number.parseInt(kv.knobs, 10) : 0;
   const knobs: FxKnobInfo[] = [];
-  for (let j = 0; j < Math.min(nknobs, 16); j++) {
+  for (let j = 0; j < Math.min(nknobs, 8); j++) {
     const kRaw = kv[`k${j}`];
     if (!kRaw) continue;
     const parsed = parseKnob(kRaw);

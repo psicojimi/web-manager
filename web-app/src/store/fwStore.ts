@@ -286,13 +286,17 @@ export async function refreshAll(): Promise<void> {
   await readModules();
 }
 
-const FX_CACHE_PREFIX = "os-web-fx-cache-v2:";
+const FX_CACHE_PREFIX = "os-web-fx-cache-v3:";
 
 async function readModules(): Promise<void> {
   if (link.getStatus() !== "connected") return;
   let header: FxListHeader | null = null;
   try {
-    const lines = await link.sendCommand("fxlist");
+    const lines = await link.sendCommand(
+      "fxlist",
+      undefined,
+      (l) => parseFxList(l) != null || l.startsWith("ok") || l.startsWith("err") || l.startsWith("?")
+    );
     for (const l of lines) {
       if (l.startsWith("?")) return; // older firmware
       const parsed = parseFxList(l);
@@ -301,7 +305,8 @@ async function readModules(): Promise<void> {
         break;
       }
     }
-  } catch {
+  } catch (err) {
+    logDebug("FX", `fxlist failed: ${err instanceof Error ? err.message : String(err)}`);
     return;
   }
   if (!header) return;
@@ -312,6 +317,7 @@ async function readModules(): Promise<void> {
       if (cached) {
         const parsed = JSON.parse(cached) as FxModuleInfo[];
         if (Array.isArray(parsed) && parsed.length === header.count) {
+          logDebug("FX", `loaded ${parsed.length} modules from cache (sum=${header.sum})`);
           updateState({ fxModules: parsed, fxStore: header });
           return;
         }
@@ -325,16 +331,22 @@ async function readModules(): Promise<void> {
   const list: FxModuleInfo[] = [];
   for (let i = 0; i < count; i++) {
     try {
-      const lines = await link.sendCommand(`fxinfo ${i}`);
+      const lines = await link.sendCommand(
+        `fxinfo ${i}`,
+        undefined,
+        (l) => parseFxInfo(l, i) != null || l.startsWith("err") || l.startsWith("?")
+      );
       const infoLine = lines.find((l) => l.trim().startsWith("fxinfo "));
       if (!infoLine) break;
       const mod = parseFxInfo(infoLine, i);
       if (!mod) break;
       list.push(mod);
-    } catch {
+    } catch (err) {
+      logDebug("FX", `fxinfo ${i} failed: ${err instanceof Error ? err.message : String(err)}`);
       break;
     }
   }
+  logDebug("FX", `loaded ${list.length}/${count} modules from pedal`);
   if (list.length === count) {
     updateState({ fxModules: list, fxStore: header });
     if (header.sum) {

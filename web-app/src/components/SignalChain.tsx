@@ -74,7 +74,7 @@ function moveTo(list: InstId[], id: InstId, to: number): InstId[] {
   return out;
 }
 
-import { type FxModuleInfo } from "../fw/fwFx";
+import { resolveTypeLabel, type FxModuleInfo } from "../fw/fwFx";
 
 function blockSummary(
   id: InstId,
@@ -87,17 +87,7 @@ function blockSummary(
   if (b.type) {
     const t = num(f, b.type.key);
     if (t == null) return "—";
-    const idx = Math.round(t);
-    const builtIn = b.type.labels?.[idx];
-    if (builtIn) return builtIn;
-    const byVal = fxModules.find((m) => m.val === idx || m.num === idx);
-    if (byVal) return byVal.name;
-    const kind = kindOf(id);
-    const byKind = fxModules.filter(
-      (m) => m.kind && (m.kind === kind || m.kind === b.module)
-    );
-    const match = byKind[idx] ?? fxModules.find((m) => m.index === idx);
-    return match?.name ?? `FX ${idx}`;
+    return resolveTypeLabel(kindOf(id), b.type.labels, fxModules, Math.round(t));
   }
   if (isSlotBlock(id)) {
     const loaded = f[SLOT_LOADED[id]];

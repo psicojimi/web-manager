@@ -48,6 +48,7 @@ interface PendingOut {
 interface QueuedCommand {
   key?: string; // if present, coalesced with newer pending command for same key
   line: string;
+  matchEnd?: (line: string) => boolean;
   resolve: (lines: string[]) => void;
   reject: (err: Error) => void;
 }
@@ -419,7 +420,9 @@ export class OpenStompLink {
       // Status lines can arrive interleaved with replies; don't capture them as reply end
       if (line.startsWith("t=")) return;
       this.activeCmd.lines.push(line);
-      if (line.startsWith("ok") || line.startsWith("err") || line.startsWith("?")) {
+      const isStdEnd = line.startsWith("ok") || line.startsWith("err") || line.startsWith("?");
+      const isCustomEnd = this.activeCmd.cmd.matchEnd?.(line) ?? false;
+      if (isStdEnd || isCustomEnd) {
         clearTimeout(this.activeCmd.timer);
         const done = this.activeCmd;
         this.activeCmd = null;
@@ -480,18 +483,23 @@ export class OpenStompLink {
    * Queue a text command (1 in-flight at a time).
    * If `coalesceKey` is provided, any queued (not yet sent) command with the same key is replaced.
    */
-  sendCommand(line: string, coalesceKey?: string): Promise<string[]> {
+  sendCommand(
+    line: string,
+    coalesceKey?: string,
+    matchEnd?: (line: string) => boolean
+  ): Promise<string[]> {
     return new Promise((resolve, reject) => {
       if (coalesceKey) {
         const existingIdx = this.queue.findIndex((q) => q.key === coalesceKey);
         if (existingIdx >= 0) {
           this.queue[existingIdx].line = line;
+          this.queue[existingIdx].matchEnd = matchEnd;
           this.queue[existingIdx].resolve = resolve;
           this.queue[existingIdx].reject = reject;
           return;
         }
       }
-      this.queue.push({ key: coalesceKey, line, resolve, reject });
+      this.queue.push({ key: coalesceKey, line, matchEnd, resolve, reject });
       this.pumpQueue();
     });
   }
