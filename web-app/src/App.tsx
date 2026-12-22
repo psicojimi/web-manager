@@ -1,3 +1,30 @@
+import {
+  ArrowClockwiseIcon,
+  ArrowCounterClockwiseIcon,
+  ArrowsClockwiseIcon,
+  CassetteTapeIcon,
+  CheckIcon,
+  CopyIcon,
+  DownloadSimpleIcon,
+  EqualizerIcon,
+  FadersHorizontalIcon,
+  FloppyDiskIcon,
+  GaugeIcon,
+  MagnifyingGlassIcon,
+  MetronomeIcon,
+  PaperPlaneRightIcon,
+  PlayIcon,
+  PlugIcon,
+  RecordIcon,
+  RewindIcon,
+  SlidersHorizontalIcon,
+  StackIcon,
+  StopIcon,
+  TerminalWindowIcon,
+  TrashIcon,
+  WaveformIcon,
+  XIcon,
+} from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { clearDebugLog, copyDebugLog, downloadDebugLog } from "./ble/debugLog";
 import EqCurve from "./components/EqCurve";
@@ -57,16 +84,26 @@ import {
   type FwTab,
 } from "./store/fwStore";
 
-const TABS: { id: FwTab; label: string; icon: string }[] = [
-  { id: "sound", label: "Sound", icon: "🎛" },
-  { id: "eq", label: "EQ", icon: "📊" },
-  { id: "presets", label: "Presets", icon: "💾" },
-  { id: "tuner", label: "Tuner", icon: "🎯" },
-  { id: "looper", label: "Looper", icon: "🔁" },
-  { id: "drums", label: "Drums", icon: "🥁" },
-  { id: "mixer", label: "Mixer", icon: "🎚" },
-  { id: "settings", label: "Settings", icon: "⚙" },
-  { id: "console", label: "Console", icon: ">_" },
+type IconComp = typeof WaveformIcon;
+
+const NAV_PAGES: { id: FwTab; label: string; Icon: IconComp }[] = [
+  { id: "sound", label: "Sound", Icon: WaveformIcon },
+  { id: "eq", label: "EQ", Icon: EqualizerIcon },
+  { id: "presets", label: "Presets", Icon: StackIcon },
+  { id: "settings", label: "Pedal Settings", Icon: SlidersHorizontalIcon },
+  { id: "console", label: "Console", Icon: TerminalWindowIcon },
+];
+
+const MOBILE_TABS: { id: FwTab; label: string; Icon: IconComp }[] = [
+  { id: "sound", label: "Sound", Icon: WaveformIcon },
+  { id: "eq", label: "EQ", Icon: EqualizerIcon },
+  { id: "presets", label: "Presets", Icon: StackIcon },
+  { id: "tuner", label: "Tuner", Icon: GaugeIcon },
+  { id: "looper", label: "Looper", Icon: CassetteTapeIcon },
+  { id: "drums", label: "Drums", Icon: MetronomeIcon },
+  { id: "mixer", label: "Mixer", Icon: FadersHorizontalIcon },
+  { id: "settings", label: "Settings", Icon: SlidersHorizontalIcon },
+  { id: "console", label: "Console", Icon: TerminalWindowIcon },
 ];
 
 const THEMES = [
@@ -82,7 +119,7 @@ const THEMES = [
 ];
 
 const STATUS_LABELS: Record<string, string> = {
-  disconnected: "Disconnected",
+  disconnected: "No Pedal",
   connecting: "Connecting…",
   syncing: "Syncing…",
   connected: "Connected",
@@ -170,6 +207,9 @@ function ConnectionBar() {
   const drumsOn = fields.drums === "1";
   const loopState = fields.loop;
   const loopActive = loopState === "rec" || loopState === "dub" || loopState === "play";
+  const dsp = num(fields, "dsp");
+  const bat = fields.bat;
+  const pct = bat != null && bat !== "?" ? Number(bat) : null;
   const [selectedPort, setSelectedPort] = useState("");
 
   useEffect(() => {
@@ -183,63 +223,95 @@ function ConnectionBar() {
       <div className="brand">
         <span className="brand-mark" aria-hidden="true" />
         <span>Open Stomp</span>
-        <span className="status-pill">
-          <span className={`status-dot ${status}`} />
-          <span>{STATUS_LABELS[status] ?? status}</span>
-        </span>
       </div>
 
-      <nav className="top-nav" aria-label="Primary">
-        {TABS.map((t) => (
+      <nav className="top-nav" aria-label="Pedal pages">
+        {NAV_PAGES.map(({ id, label, Icon }) => (
           <button
-            key={t.id}
-            className={`top-nav-btn ${activeTab === t.id ? "active" : ""}`}
-            onClick={() => setTab(t.id)}
+            key={id}
+            className={`top-nav-btn ${activeTab === id ? "active" : ""}`}
+            aria-current={activeTab === id ? "page" : undefined}
+            onClick={() => setTab(id)}
           >
-            <span className="top-nav-icon">{t.icon}</span>
-            <span>{t.label}</span>
+            <Icon size={17} weight={activeTab === id ? "fill" : "regular"} />
+            <span>{label}</span>
           </button>
         ))}
       </nav>
 
-      <div className="row">
-        {connected && (
-          <>
-            <button
-              className={`btn btn-sm ${tunerOn ? "btn-active-tool" : ""}`}
-              title="Tuner"
-              onClick={() => {
-                setTuner(!tunerOn);
-                if (!tunerOn) setTab("tuner");
-              }}
-            >
-              🎯
-            </button>
-            {drumsOn && (
-              <button
-                className="btn btn-sm btn-active-tool"
-                onClick={() => setTab("drums")}
-                title="Drums playing"
-              >
-                🥁
-              </button>
-            )}
+      <div className="topbar-end">
+        <div className="tools" aria-label="Tools">
+          <button
+            className="tool-btn"
+            aria-pressed={activeTab === "tuner"}
+            title="Tuner"
+            onClick={() => {
+              if (connected && !tunerOn && activeTab !== "tuner") setTuner(true);
+              setTab("tuner");
+            }}
+          >
+            <GaugeIcon size={17} weight={tunerOn ? "fill" : "regular"} />
+            Tuner
+            {tunerOn && <span className="tool-btn-dot" />}
+          </button>
+          <button
+            className="tool-btn"
+            aria-pressed={activeTab === "looper"}
+            title="Looper"
+            onClick={() => setTab("looper")}
+          >
+            <CassetteTapeIcon size={17} weight={loopActive ? "fill" : "regular"} />
+            Looper
             {loopActive && (
-              <button
-                className="btn btn-sm btn-active-tool"
-                onClick={() => setTab("looper")}
-                title="Looper active"
-              >
-                🔁
-              </button>
+              <span
+                className={`tool-btn-dot ${loopState === "rec" || loopState === "dub" ? "tool-btn-dot-rec" : ""}`}
+              />
             )}
-          </>
+          </button>
+          <button
+            className="tool-btn"
+            aria-pressed={activeTab === "drums"}
+            title="Drums"
+            onClick={() => setTab("drums")}
+          >
+            <MetronomeIcon size={17} weight={drumsOn ? "fill" : "regular"} />
+            Drums
+            {drumsOn && <span className="tool-btn-dot" />}
+          </button>
+          <button
+            className="tool-btn"
+            aria-pressed={activeTab === "mixer"}
+            title="Mixer"
+            onClick={() => setTab("mixer")}
+          >
+            <FadersHorizontalIcon size={17} weight={activeTab === "mixer" ? "fill" : "regular"} />
+            Mixer
+          </button>
+        </div>
+
+        <span className="topbar-divider" />
+
+        {dsp != null && (
+          <span className={`fw-topbar-stat ${dsp >= 90 ? "fw-topbar-warn" : ""}`}>
+            DSP <b>{Math.round(dsp)}%</b>
+          </span>
         )}
+        {pct != null && (
+          <span className={`fw-topbar-stat ${pct <= 10 ? "fw-topbar-warn" : ""}`}>
+            Battery <b>{pct}%</b>
+          </span>
+        )}
+
+        <span className="status-pill">
+          <span className={`status-dot ${status}`} />
+          <span>{STATUS_LABELS[status] ?? status}</span>
+        </span>
 
         {!connected && !webBt && ports.length > 0 && (
           <select
             className="select"
             aria-label="MIDI Port"
+            style={{ minHeight: 34 }}
             value={selectedPort}
             onChange={(e) => setSelectedPort(e.target.value)}
           >
@@ -254,6 +326,7 @@ function ConnectionBar() {
         {!connected ? (
           <button
             className="btn btn-sm btn-primary"
+            style={{ minHeight: 34 }}
             onClick={() => {
               if (webBt) {
                 void connectBluetooth();
@@ -262,14 +335,25 @@ function ConnectionBar() {
               }
             }}
           >
+            <PlugIcon size={15} />
             Connect
           </button>
         ) : (
           <>
-            <button className="btn btn-sm" title="Refresh" onClick={() => void refreshAll()}>
-              ↻
+            <button
+              className="btn btn-sm"
+              style={{ minHeight: 34, minWidth: 34, padding: "0 8px" }}
+              title="Refresh"
+              aria-label="Refresh"
+              onClick={() => void refreshAll()}
+            >
+              <ArrowsClockwiseIcon size={15} />
             </button>
-            <button className="btn btn-sm btn-danger" onClick={() => disconnectPedal()}>
+            <button
+              className="btn btn-sm btn-danger"
+              style={{ minHeight: 34 }}
+              onClick={() => disconnectPedal()}
+            >
               Disconnect
             </button>
           </>
@@ -306,13 +390,24 @@ function PresetSidebar() {
             Manage
           </button>
         </div>
-        <input
-          className="input"
-          style={{ minHeight: 34, fontSize: 13 }}
-          placeholder="Search presets…"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
+        <div className="search-box">
+          <MagnifyingGlassIcon size={15} />
+          <input
+            placeholder="Search presets…"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+          {filter && (
+            <button
+              type="button"
+              style={{ border: "none", background: "none", color: "var(--text-3)", cursor: "pointer", padding: 0, display: "grid" }}
+              onClick={() => setFilter("")}
+              aria-label="Clear search"
+            >
+              <XIcon size={13} />
+            </button>
+          )}
+        </div>
       </div>
       <div className="preset-sidebar-list">
         {items.map((p) => (
@@ -408,6 +503,7 @@ function SaveAsModal({
               onClose();
             }}
           >
+            <FloppyDiskIcon size={15} />
             Save
           </button>
         </div>
@@ -506,7 +602,6 @@ function HeroPresetBar() {
         </div>
       </div>
 
-      {/* Exact .fw-live strip from FwSound.tsx */}
       <div className="fw-live">
         <span className="fw-stat" title="Pedal master knob (read-only)">
           <span className="fw-stat-label">Master</span>
@@ -532,11 +627,19 @@ function HeroPresetBar() {
                 {loopSeconds(loopPos)} / {loopSeconds(loopLen)}
               </span>
             )}
-            <button className="btn btn-sm" style={{ minHeight: 28, padding: "0 8px" }} onClick={() => sendLoopAction("a")}>
+            <button
+              className="btn btn-sm"
+              style={{ minHeight: 28, padding: "0 8px" }}
+              onClick={() => sendLoopAction("a")}
+            >
               {loopState === "empty" ? "Rec" : loopState === "play" ? "Dub" : "Play"}
             </button>
             {loopState !== "empty" && (
-              <button className="btn btn-sm" style={{ minHeight: 28, padding: "0 8px" }} onClick={() => sendLoopAction("b")}>
+              <button
+                className="btn btn-sm"
+                style={{ minHeight: 28, padding: "0 8px" }}
+                onClick={() => sendLoopAction("b")}
+              >
                 {loopState === "stop" ? "Play" : "Stop"}
               </button>
             )}
@@ -578,7 +681,7 @@ function SlotPicker({ id }: { id: "amp" | "cab" | "amp2" | "cab2" }) {
   if (list.length === 0) {
     return (
       <div className="card-sub">
-        Connect your pedal and press refresh (↻) to load {isAmp ? "NAM models" : "IRs"}.
+        Connect your pedal and press refresh to load {isAmp ? "NAM models" : "IRs"}.
       </div>
     );
   }
@@ -832,7 +935,7 @@ function PresetsView() {
     <>
       <div className="card">
         <div className="card-head">
-          <h2 className="card-title">Current Preset #{active}</h2>
+          <h2 className="card-title">Current Preset P{String(active).padStart(2, "0")}</h2>
           <span className="card-sub">{presets[active - 1] ?? "(empty)"}</span>
         </div>
         <div className="row">
@@ -851,7 +954,7 @@ function PresetsView() {
               setName("");
             }}
           >
-            Save
+            <FloppyDiskIcon size={15} /> Save
           </button>
           <button
             className="btn"
@@ -867,7 +970,7 @@ function PresetsView() {
             New Free
           </button>
           <button className="btn btn-danger" onClick={() => deletePreset(active)}>
-            Delete
+            <TrashIcon size={15} /> Delete
           </button>
         </div>
       </div>
@@ -875,12 +978,14 @@ function PresetsView() {
       <div className="card">
         <div className="card-head">
           <h2 className="card-title">All Presets (1–100)</h2>
-          <input
-            className="input"
-            placeholder="Search presets…"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
+          <div className="search-box" style={{ minWidth: 200 }}>
+            <MagnifyingGlassIcon size={15} />
+            <input
+              placeholder="Search presets…"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          </div>
         </div>
         <div className="preset-list">
           {items.map((p) => (
@@ -915,6 +1020,7 @@ function TunerView() {
       <div className="card-head">
         <h2 className="card-title">Tuner</h2>
         <button className={`btn ${on ? "btn-active-tool" : "btn-primary"}`} onClick={() => setTuner(!on)}>
+          <GaugeIcon size={16} />
           {on ? "Turn Off" : "Turn On"}
         </button>
       </div>
@@ -963,7 +1069,7 @@ function LooperView() {
           </h2>
         </div>
         <button className="btn btn-sm" onClick={requestLoopWave}>
-          Load waveform
+          <WaveformIcon size={15} /> Load waveform
         </button>
       </div>
 
@@ -981,8 +1087,7 @@ function LooperView() {
             className="looper-wave-played"
             d={wave
               .slice(0, Math.round(frac * wave.length))
-              .map((p, i) => `M${i + 0.5} ${24 - Math.max(1, (p / 255) * 40) / 2}v${Math.max(1, (p / 255) * 40)}`)
-              .join("")}
+              .map((p, i) => `M${i + 0.5} ${24 - Math.max(1, (p / 255) * 40) / 2}v${Math.max(1, (p / 255) * 40)}`).join("")}
           />
         </svg>
       ) : (
@@ -993,19 +1098,19 @@ function LooperView() {
 
       <div className="row">
         <button className="btn btn-primary" onClick={() => sendLoopAction("a")}>
-          ● Rec / Play / Overdub
+          <RecordIcon size={15} weight="fill" /> Rec / Play / Overdub
         </button>
         <button className="btn" onClick={() => sendLoopAction("b")}>
-          ■ Stop / Play
+          <StopIcon size={15} weight="fill" /> Stop / Play
         </button>
         <button className="btn" disabled={!canUndo && undo > 0} onClick={() => sendLoopAction("undo")}>
-          ↶ Undo
+          <ArrowCounterClockwiseIcon size={15} /> Undo
         </button>
         <button className="btn" disabled={!canRedo && undo > 0} onClick={() => sendLoopAction("redo")}>
-          ↷ Redo
+          <ArrowClockwiseIcon size={15} /> Redo
         </button>
         <button className="btn btn-danger" onClick={() => sendLoopAction("clear")}>
-          Clear
+          <TrashIcon size={15} /> Clear
         </button>
       </div>
 
@@ -1020,7 +1125,7 @@ function LooperView() {
           className={`btn btn-sm ${rev ? "btn-active-tool" : ""}`}
           onClick={() => sendLoopAction(rev ? "rev off" : "rev on")}
         >
-          Reverse {rev ? "ON" : "OFF"}
+          <RewindIcon size={14} weight={rev ? "fill" : "regular"} /> Reverse {rev ? "ON" : "OFF"}
         </button>
       </div>
 
@@ -1083,7 +1188,15 @@ function DrumsView() {
             className={`btn ${playing ? "btn-active-tool" : "btn-primary"}`}
             onClick={() => setDrums(!playing)}
           >
-            {playing ? "■ Stop" : "▶ Play"}
+            {playing ? (
+              <>
+                <StopIcon size={15} weight="fill" /> Stop
+              </>
+            ) : (
+              <>
+                <PlayIcon size={15} weight="fill" /> Play
+              </>
+            )}
           </button>
         </div>
       </div>
@@ -1268,8 +1381,12 @@ function SettingsView() {
           <span className="card-sub">Hardware encoder, buttons & footswitches</span>
         </div>
         <div className="row">
-          <button className="btn btn-sm" onClick={() => sendUi("ccw")}>↶ CCW</button>
-          <button className="btn btn-sm" onClick={() => sendUi("cw")}>↷ CW</button>
+          <button className="btn btn-sm" onClick={() => sendUi("ccw")}>
+            <ArrowCounterClockwiseIcon size={14} /> CCW
+          </button>
+          <button className="btn btn-sm" onClick={() => sendUi("cw")}>
+            <ArrowClockwiseIcon size={14} /> CW
+          </button>
           <button className="btn btn-sm" onClick={() => sendUi("press")}>Press</button>
           <button className="btn btn-sm" onClick={() => sendUi("back")}>Back</button>
           <button className="btn btn-sm" onClick={() => sendUi("sys")}>Sys</button>
@@ -1326,7 +1443,7 @@ function ConsoleView() {
         <h2 className="card-title">BLE Console</h2>
         <div className="row">
           <button className="btn btn-sm btn-primary" onClick={() => downloadDebugLog()}>
-            Download log (.txt)
+            <DownloadSimpleIcon size={15} /> Download log (.txt)
           </button>
           <button
             className="btn btn-sm"
@@ -1338,7 +1455,8 @@ function ConsoleView() {
               }
             }}
           >
-            {copied ? "Copied ✓" : "Copy log"}
+            {copied ? <CheckIcon size={15} /> : <CopyIcon size={15} />}
+            {copied ? "Copied" : "Copy log"}
           </button>
           <button
             className="btn btn-sm"
@@ -1347,7 +1465,7 @@ function ConsoleView() {
               clearDebugLog();
             }}
           >
-            Clear
+            <TrashIcon size={15} /> Clear
           </button>
         </div>
       </div>
@@ -1382,7 +1500,7 @@ function ConsoleView() {
           onChange={(e) => setCmd(e.target.value)}
         />
         <button className="btn btn-primary" type="submit">
-          Send
+          <PaperPlaneRightIcon size={15} /> Send
         </button>
       </form>
     </div>
@@ -1450,7 +1568,7 @@ export default function App() {
               <span>{error}</span>
               <div className="row">
                 <button className="btn btn-sm" onClick={() => downloadDebugLog()}>
-                  Download log
+                  <DownloadSimpleIcon size={14} /> Download log
                 </button>
                 <button className="btn btn-sm" onClick={clearError}>
                   OK
@@ -1464,14 +1582,14 @@ export default function App() {
       </div>
 
       <nav className="bottomnav" aria-label="Mobile navigation">
-        {TABS.map((t) => (
+        {MOBILE_TABS.map(({ id, label, Icon }) => (
           <button
-            key={t.id}
-            className={`nav-btn ${activeTab === t.id ? "active" : ""}`}
-            onClick={() => setTab(t.id)}
+            key={id}
+            className={`nav-btn ${activeTab === id ? "active" : ""}`}
+            onClick={() => setTab(id)}
           >
-            <span>{t.icon}</span>
-            <span>{t.label}</span>
+            <Icon size={19} weight={activeTab === id ? "fill" : "regular"} />
+            <span>{label}</span>
           </button>
         ))}
       </nav>

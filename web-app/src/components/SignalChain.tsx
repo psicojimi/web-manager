@@ -1,3 +1,4 @@
+import { CaretLeftIcon, CaretRightIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { meterFrac } from "../fw/fwLevels";
 import {
@@ -369,7 +370,7 @@ export default function SignalChain({
               remove(id);
             }}
           >
-            ×
+            <XIcon size={12} weight="bold" />
           </button>
         )}
         {lvPair && (
@@ -424,7 +425,7 @@ export default function SignalChain({
               }
             }}
           >
-            Clear Chain
+            <XCircleIcon size={15} /> Clear Chain
           </button>
         )}
         <p className="chain-hint">
@@ -560,14 +561,14 @@ export default function SignalChain({
             disabled={activeIdx <= 0}
             onClick={() => nudge(activeId, -1)}
           >
-            ← Move left
+            <CaretLeftIcon size={14} weight="bold" /> Move left
           </button>
           <button
             className="btn btn-sm"
             disabled={activeIdx < 0 || activeIdx >= activeList.length - 1}
             onClick={() => nudge(activeId, 1)}
           >
-            Move right →
+            Move right <CaretRightIcon size={14} weight="bold" />
           </button>
           {split && rowOk(activeId) && (
             <>

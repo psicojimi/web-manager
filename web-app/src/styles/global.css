@@ -1,5 +1,13 @@
 /* Open Stomp Web Manager — design tokens & responsive styles matching app/src/styles/global.css */
 
+@font-face {
+  font-family: "Archivo";
+  src: url("../assets/fonts/Archivo.ttf") format("truetype");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  unicode-range: U+0000-0025, U+0027-10FFFF;
+}
+
 :root,
 [data-theme="graphite"] {
   --bg: #1c1d1f;
@@ -166,7 +174,8 @@
   --tile-h: 68px;
   --radius: 10px;
   --radius-sm: 6px;
-  --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --stretch-heading: 106%;
+  --font: "Archivo", system-ui, -apple-system, sans-serif;
 
   --mod-gate: #7fd8c0;
   --mod-odfx: #ff9f43;
@@ -1630,4 +1639,172 @@ html, body, #root {
   margin: 0;
   font-size: 18px;
   font-weight: 700;
+}
+
+/* ---- Redesigned TopBar, Tools & Phosphor Icon Polish (matching TopBar.css & PresetList.css) ---- */
+.topbar {
+  min-height: 52px;
+  padding: 0 12px 0 18px;
+  gap: 20px;
+}
+.brand {
+  font-stretch: 112%;
+  font-weight: 600;
+  gap: 10px;
+}
+.top-nav {
+  gap: 2px;
+}
+.top-nav-btn {
+  height: 32px;
+  padding: 0 11px;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.top-nav-btn.active {
+  background: var(--fill);
+  color: var(--text);
+}
+.top-nav-btn.active svg {
+  color: var(--accent);
+}
+.topbar-end {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.tools {
+  display: none;
+  align-items: center;
+  gap: 2px;
+}
+@media (min-width: 960px) {
+  .tools { display: flex; }
+}
+.tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tool-btn:hover,
+.tool-btn[aria-pressed="true"] {
+  background: var(--hover);
+  color: var(--text);
+}
+.tool-btn-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.tool-btn-dot-rec {
+  background: var(--danger);
+}
+.topbar-divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--line);
+  display: none;
+}
+@media (min-width: 960px) {
+  .topbar-divider { display: block; }
+}
+.fw-topbar-stat {
+  display: none;
+  align-items: baseline;
+  gap: 5px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+@media (min-width: 1120px) {
+  .fw-topbar-stat { display: inline-flex; }
+}
+.fw-topbar-stat b {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.fw-topbar-warn,
+.fw-topbar-warn b {
+  color: var(--danger);
+}
+
+/* Search field with icon (matching PresetList.css) */
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--edge);
+  background: var(--field);
+  color: var(--text-3);
+}
+.search-box:focus-within {
+  border-color: var(--accent);
+}
+.search-box input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 13px;
+}
+.search-box input::placeholder {
+  color: var(--text-3);
+}
+
+/* Card headings use Archivo stretch */
+.card-title,
+.detail-heading,
+.modal-title {
+  font-stretch: var(--stretch-heading);
+}
+.hero-preset-name {
+  font-size: 32px;
+  font-weight: 600;
+}
+
+/* Icon alignment inside buttons and bottom nav */
+.btn svg,
+.nav-btn svg,
+.top-nav-btn svg {
+  flex-shrink: 0;
+}
+.card {
+  border-color: var(--edge);
+  background: var(--surface);
+}
+.main-content {
+  padding: 24px 32px 32px;
+  max-width: 1320px;
+}
+@media (max-width: 820px) {
+  .main-content {
+    padding: 16px 14px 24px;
+  }
+  .topbar {
+    padding: 8px 12px;
+  }
 }
