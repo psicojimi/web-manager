@@ -1,0 +1,11 @@
+{
+  "name": "Open Stomp Web Manager",
+  "short_name": "Open Stomp",
+  "description": "Standalone BLE-MIDI web manager for Open Stomp pedals",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#1c1d1f",
+  "theme_color": "#1c1d1f",
+  "orientation": "any",
+  "icons": []
+}

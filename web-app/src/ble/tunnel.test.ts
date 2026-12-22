@@ -1,0 +1,193 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildCheckedFrame,
+  buildControlFrame,
+  ctlCheck,
+  FLAG_CHECKED,
+  FLAG_CONFIRM,
+  FLAG_CTL_CHECK,
+  FLAG_PICKER,
+  fletcher,
+  FRAME_RAW,
+  isOpenStompName,
+  KIND,
+  pack,
+  unpack,
+  whole,
+} from "./tunnel";
+import { parseNumbered, parseSettings, parseSlots, parseStatus, parseThemes } from "./fwProto";
+import { OpenStompLink } from "./link";
+import type { LinkTransport, MidiPortInfo } from "./webMidi";
+
+class FakeTransport implements LinkTransport {
+  readonly kind = "replay" as const;
+  onSysex: ((data: Uint8Array) => void) | null = null;
+  onStateChange: ((connected: boolean) => void) | null = null;
+  sent: Uint8Array[] = [];
+
+  async listPorts(): Promise<MidiPortInfo[]> {
+    return [{ id: "fake-1", name: "Open Stomp" }];
+  }
+  async connect(): Promise<MidiPortInfo> {
+    this.onStateChange?.(true);
+    return { id: "fake-1", name: "Open Stomp" };
+  }
+  disconnect(): void {
+    this.onStateChange?.(false);
+  }
+  send(sysex: Uint8Array): void {
+    this.sent.push(sysex);
+  }
+  emit(sysex: Uint8Array): void {
+    this.onSysex?.(sysex);
+  }
+}
+
+describe("tunnel pack/unpack", () => {
+  it("round-trips empty and single-byte data", () => {
+    expect(unpack(pack(new Uint8Array([])))).toEqual(new Uint8Array([]));
+    expect(unpack(pack(new Uint8Array([0x00])))).toEqual(new Uint8Array([0x00]));
+    expect(unpack(pack(new Uint8Array([0xff])))).toEqual(new Uint8Array([0xff]));
+  });
+
+  it("round-trips FRAME_RAW bytes with all high-bit combinations", () => {
+    const raw = new Uint8Array(FRAME_RAW);
+    for (let i = 0; i < raw.length; i++) raw[i] = (i * 37) & 0xff;
+    const packed = pack(raw);
+    for (const b of packed) {
+      expect(b & 0x80).toBe(0);
+    }
+    expect(unpack(packed)).toEqual(raw);
+  });
+});
+
+describe("fletcher and whole", () => {
+  it("computes Fletcher mod 127", () => {
+    expect(fletcher([])).toEqual([0, 0]);
+    expect(fletcher([1, 2, 3])).toEqual([6, 10]);
+    expect(fletcher([127])).toEqual([0, 0]);
+  });
+
+  it("validates control messages with whole()", () => {
+    const flags = FLAG_PICKER | FLAG_CHECKED | FLAG_CTL_CHECK | FLAG_CONFIRM;
+    const chk = ctlCheck(KIND.SYNCED, new Uint8Array([5, flags]));
+    const goodSync = new Uint8Array([0xf0, 0x7d, 0x4f, 0x53, KIND.SYNCED, 5, flags, chk, 0xf7]);
+    expect(whole(goodSync, true)).toBe(true);
+
+    // Legacy 1-byte SYNCED
+    const legacySync = new Uint8Array([0xf0, 0x7d, 0x4f, 0x53, KIND.SYNCED, 5, 0xf7]);
+    expect(whole(legacySync, false)).toBe(true);
+
+    // Corrupted/spliced SYNCED
+    const badSync = new Uint8Array([0xf0, 0x7d, 0x4f, 0x53, KIND.SYNCED, 0x25, 0x2e, 0x39, 0xf7]);
+    expect(whole(badSync, true)).toBe(false);
+
+    // Checked TAKEN ACK
+    const takenChk = ctlCheck(KIND.TAKEN, new Uint8Array([3]));
+    const goodTaken = new Uint8Array([0xf0, 0x7d, 0x4f, 0x53, KIND.TAKEN, 3, takenChk, 0xf7]);
+    expect(whole(goodTaken, true)).toBe(true);
+    const badTaken = new Uint8Array([0xf0, 0x7d, 0x4f, 0x53, KIND.TAKEN, 3, (takenChk + 1) & 0x7f, 0xf7]);
+    expect(whole(badTaken, true)).toBe(false);
+  });
+
+  it("recognizes Open Stomp port names", () => {
+    expect(isOpenStompName("Open Stomp")).toBe(true);
+    expect(isOpenStompName("Open Stomp Bluetooth")).toBe(true);
+    expect(isOpenStompName("STOMPBOX")).toBe(false);
+  });
+});
+
+describe("fwProto parsers", () => {
+  it("parses status lines", () => {
+    const s = parseStatus("t=12.3 dsp=41.2 preset=1 amp_on=1 nam=SVT_VR");
+    expect(s).toEqual({
+      t: "12.3",
+      dsp: "41.2",
+      preset: "1",
+      amp_on: "1",
+      nam: "SVT_VR",
+    });
+    expect(parseStatus("ok")).toBeNull();
+  });
+
+  it("parses numbered presets and slots", () => {
+    const presets = parseNumbered(["1 Clean", "2 (empty)", "3 Crunch"], 4);
+    expect(presets).toEqual(["Clean", null, "Crunch", null]);
+    const slots = parseSlots(["1 SVT", "2 (empty)", "4 Twin"]);
+    expect(slots).toEqual(["SVT", null, null, "Twin"]);
+  });
+
+  it("parses settings and themes", () => {
+    const set = parseSettings("settings master=0.800 bright=0.500 (not saved yet)");
+    expect(set?.values.master).toBeCloseTo(0.8);
+    expect(set?.values.bright).toBeCloseTo(0.5);
+    expect(set?.unsaved).toEqual(["bright"]);
+
+    expect(parseThemes(" 0=Midnight,1=Graphite,2=Custom")).toEqual(["Midnight", "Graphite", "Custom"]);
+  });
+});
+
+describe("OpenStompLink handshake and coalescing", () => {
+  it("completes 09 01 -> 0A handshake and coalesces queued commands by key", async () => {
+    const tr = new FakeTransport();
+    const lines: string[] = [];
+    const link = new OpenStompLink(tr, { onLine: (l) => lines.push(l) });
+
+    await link.connect();
+    expect(tr.sent.length).toBe(1);
+    expect(Array.from(tr.sent[0])).toEqual([0xf0, 0x7d, 0x4f, 0x53, KIND.SYNC, 0x01, 0xf7]);
+
+    // Respond with 0A <seq=0> <flags> <check>
+    const flags = FLAG_PICKER | FLAG_CHECKED | FLAG_CTL_CHECK | FLAG_CONFIRM;
+    const chk = ctlCheck(KIND.SYNCED, new Uint8Array([0, flags]));
+    tr.emit(new Uint8Array([0xf0, 0x7d, 0x4f, 0x53, KIND.SYNCED, 0, flags, chk, 0xf7]));
+    expect(link.getStatus()).toBe("connected");
+
+    // Empty presence frame was sent as checked frame (0C)
+    expect(tr.sent[1][4]).toBe(KIND.CHECKED);
+
+    // Queue one in-flight command + two coalesced commands for "amp_gain"
+    const p1 = link.sendCommand("set amp_gain 0.1", "amp_gain");
+    const p2 = link.sendCommand("set amp_gain 0.2", "amp_gain");
+    const p3 = link.sendCommand("set amp_gain 0.5", "amp_gain");
+
+    // Only the first should have been sent right away (1 in-flight)
+    const sentBeforeAck = tr.sent.length;
+    expect(sentBeforeAck).toBe(3); // sync, empty presence, p1
+    void p1;
+    void p2.catch(() => {});
+    void p3.catch(() => {});
+
+    // Emit numbered frame 0: "ok\r\n"
+    const text = new TextEncoder().encode("ok\r\n");
+    const body = new Uint8Array(1 + text.length);
+    body[0] = 0;
+    body.set(text, 1);
+    const [a, b] = fletcher(body);
+    const rx = new Uint8Array(4 + 1 + body.length + 2 + 1);
+    rx.set([0xf0, 0x7d, 0x4f, 0x53, KIND.NUMBERED], 0);
+    rx.set(body, 5);
+    rx[rx.length - 3] = a;
+    rx[rx.length - 2] = b;
+    rx[rx.length - 1] = 0xf7;
+    tr.emit(rx);
+
+    await p1;
+    expect(lines).toContain("ok");
+    // Now only the latest coalesced command (0.5) should have been sent
+    expect(tr.sent.length).toBe(sentBeforeAck + 1);
+
+    // Clean up timers
+    link.disconnect();
+  });
+
+  it("builds valid checked and control frames", () => {
+    const f = buildCheckedFrame(7, new Uint8Array([0x61, 0x62]));
+    expect(f[4]).toBe(KIND.CHECKED);
+    expect(f[5]).toBe(7);
+    expect(f[f.length - 1]).toBe(0xf7);
+
+    const c = buildControlFrame(KIND.CONFIRM, 12);
+    expect(Array.from(c)).toEqual([0xf0, 0x7d, 0x4f, 0x53, KIND.CONFIRM, 12, 0xf7]);
+  });
+});
