@@ -74,16 +74,28 @@ function moveTo(list: InstId[], id: InstId, to: number): InstId[] {
   return out;
 }
 
+import { type FxModuleInfo } from "../fw/fwFx";
+
 function blockSummary(
   id: InstId,
   f: Record<string, string>,
   nam: (string | null)[],
-  ir: (string | null)[]
+  ir: (string | null)[],
+  fxModules: FxModuleInfo[]
 ): string {
   const b = instBlock(id);
   if (b.type) {
     const t = num(f, b.type.key);
-    return t == null ? "—" : (b.type.labels?.[Math.round(t)] ?? "—");
+    if (t == null) return "—";
+    const idx = Math.round(t);
+    const builtIn = b.type.labels?.[idx];
+    if (builtIn) return builtIn;
+    const kind = kindOf(id);
+    const byKind = fxModules.filter(
+      (m) => m.kind && (m.kind === kind || m.kind === b.module)
+    );
+    const match = byKind[idx] ?? fxModules.find((m) => m.index === idx);
+    return match?.name ?? `FX ${idx}`;
   }
   if (isSlotBlock(id)) {
     const loaded = f[SLOT_LOADED[id]];
@@ -131,6 +143,7 @@ export default function SignalChain({
   const f = useFwStatus();
   const nam = useFwStore((s) => s.namSlots);
   const ir = useFwStore((s) => s.irSlots);
+  const fxModules = useFwStore((s) => s.fxModules);
   const selected = useFwStore((s) => s.selectedBlock);
   const connected = useFwStore((s) => s.connected);
 
@@ -324,7 +337,7 @@ export default function SignalChain({
     const text =
       id === "split"
         ? `A: ${lanes.a.length}, B: ${lanes.b.length}`
-        : blockSummary(id, f, nam, ir);
+        : blockSummary(id, f, nam, ir, fxModules);
     const lvPair = lvb?.get(id) ?? null;
 
     return (
