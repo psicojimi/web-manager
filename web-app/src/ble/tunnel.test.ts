@@ -17,6 +17,7 @@ import {
 } from "./tunnel";
 import { parseNumbered, parseSettings, parseSlots, parseStatus, parseThemes } from "./fwProto";
 import { OpenStompLink } from "./link";
+import { decodeBleMidiPacket, encodeBleMidiSysex } from "./webBluetooth";
 import { SysexAssembler, type LinkTransport, type MidiPortInfo } from "./webMidi";
 
 class FakeTransport implements LinkTransport {
@@ -205,5 +206,40 @@ describe("SysexAssembler", () => {
     expect(out.length).toBe(2);
     expect(Array.from(out[0])).toEqual([0xf0, 0x7d, 0x4f, 0x53, 0x0a, 0x01, 0xf7]);
     expect(Array.from(out[1])).toEqual([0xf0, 0x7d, 0x4f, 0x53, 0x0d, 0x02, 0xf7]);
+  });
+});
+
+describe("BLE-MIDI SysEx packetizer", () => {
+  it("encodes and decodes short and multi-packet SysEx messages", () => {
+    const asm = new SysexAssembler();
+    const shortMsg = new Uint8Array([0xf0, 0x7d, 0x4f, 0x53, 0x09, 0x01, 0xf7]);
+    const shortPkts = encodeBleMidiSysex(shortMsg, 20);
+    expect(shortPkts.length).toBe(1);
+
+    const out1: Uint8Array[] = [];
+    for (const pkt of shortPkts) {
+      asm.push(decodeBleMidiPacket(pkt), (m) => out1.push(m));
+    }
+    expect(out1).toEqual([shortMsg]);
+
+    // Multi-packet (50 bytes)
+    const longMsg = new Uint8Array(50);
+    longMsg[0] = 0xf0;
+    longMsg[1] = 0x7d;
+    longMsg[2] = 0x4f;
+    longMsg[3] = 0x53;
+    longMsg[4] = 0x04;
+    for (let i = 5; i < 49; i++) longMsg[i] = i & 0x7f;
+    longMsg[49] = 0xf7;
+
+    const longPkts = encodeBleMidiSysex(longMsg, 20);
+    expect(longPkts.length).toBeGreaterThan(2);
+    for (const p of longPkts) expect(p.length).toBeLessThanOrEqual(20);
+
+    const out2: Uint8Array[] = [];
+    for (const pkt of longPkts) {
+      asm.push(decodeBleMidiPacket(pkt), (m) => out2.push(m));
+    }
+    expect(out2).toEqual([longMsg]);
   });
 });

@@ -32,6 +32,7 @@ import {
   chainOrder,
   clearConsole,
   clearError,
+  connectBluetooth,
   connectPedal,
   deletePreset,
   disconnectPedal,
@@ -166,6 +167,7 @@ function ConnectionBar() {
   const status = useFwStore((s) => s.linkStatus);
   const ports = useFwStore((s) => s.ports);
   const connected = useFwStore((s) => s.connected);
+  const webBt = useFwStore((s) => s.webBluetoothSupported);
   const activeTab = useFwStore((s) => s.activeTab);
   const fields = useFwStatus();
   const tunerOn = fields.tuner === "1";
@@ -235,6 +237,15 @@ function ConnectionBar() {
             )}
           </>
         )}
+        {!connected && webBt && (
+          <button
+            className="btn btn-sm btn-primary"
+            title="Conectar directamente al servicio Bluetooth BLE-MIDI (recomendado en Windows/Android Chrome/Edge)"
+            onClick={() => void connectBluetooth()}
+          >
+            Bluetooth directo
+          </button>
+        )}
         {!connected && ports.length > 0 && (
           <select
             className="select"
@@ -252,13 +263,13 @@ function ConnectionBar() {
         {!connected ? (
           <>
             <button className="btn btn-sm" onClick={() => void scanPorts()}>
-              Buscar
+              Buscar MIDI
             </button>
             <button
-              className="btn btn-sm btn-primary"
+              className={`btn btn-sm ${webBt ? "" : "btn-primary"}`}
               onClick={() => void connectPedal(selectedPort || undefined)}
             >
-              Conectar BLE
+              Web MIDI
             </button>
           </>
         ) : (

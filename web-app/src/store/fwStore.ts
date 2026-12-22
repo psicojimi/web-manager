@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { logDebug } from "../ble/debugLog";
+import { hasWebBluetooth, WebBluetoothTransport } from "../ble/webBluetooth";
 import {
   parseLoopWave,
   parseNumbered,
@@ -10,7 +11,7 @@ import {
   PRESETS,
 } from "../ble/fwProto";
 import { OpenStompLink, type LinkStatus } from "../ble/link";
-import { hasWebMidi, WebMidiTransport, type MidiPortInfo } from "../ble/webMidi";
+import { hasWebMidi, WebMidiTransport, type LinkTransport, type MidiPortInfo } from "../ble/webMidi";
 import { encode, INSTANCES, type InstId } from "../fw/fwParams";
 
 export type FwTab =
@@ -36,6 +37,8 @@ export interface WebFwState {
   portName: string | null;
   ports: MidiPortInfo[];
   webMidiSupported: boolean;
+  webBluetoothSupported: boolean;
+  transportKind: "webmidi" | "webbluetooth";
   connected: boolean;
   presets: (string | null)[];
   namSlots: (string | null)[];
@@ -59,6 +62,8 @@ const INITIAL_STATE: WebFwState = {
   portName: null,
   ports: [],
   webMidiSupported: hasWebMidi(),
+  webBluetoothSupported: hasWebBluetooth(),
+  transportKind: "webmidi",
   connected: false,
   presets: new Array(PRESETS).fill(null),
   namSlots: [],
@@ -97,9 +102,11 @@ function pushConsole(sent: boolean, text: string) {
   updateState({ consoleLog: next });
 }
 
-const transport = new WebMidiTransport();
-const link = new OpenStompLink(transport, {
-  onStatusChange: (linkStatus, detail) => {
+const midiTransport = new WebMidiTransport();
+const btTransport = new WebBluetoothTransport();
+
+const linkCallbacks = {
+  onStatusChange: (linkStatus: LinkStatus, detail?: string) => {
     updateState({
       linkStatus,
       linkDetail: detail ?? null,
@@ -113,7 +120,7 @@ const link = new OpenStompLink(transport, {
       void refreshAll();
     }
   },
-  onLine: (line) => {
+  onLine: (line: string) => {
     const parsed = parseStatus(line);
     if (parsed) {
       statusFields = { ...statusFields, ...parsed };
@@ -140,15 +147,27 @@ const link = new OpenStompLink(transport, {
       updateState({ version: line.trim() });
     }
   },
-  onError: (error) => {
+  onError: (error: string) => {
     logDebug("ERR", error);
     updateState({ error });
   },
-  onDebug: (msg) => {
+  onDebug: (msg: string) => {
     logDebug("BLE", msg);
     pushConsole(false, `[BLE] ${msg}`);
   },
-});
+};
+
+let activeTransport: LinkTransport = midiTransport;
+let link = new OpenStompLink(activeTransport, linkCallbacks);
+
+function useTransport(next: LinkTransport) {
+  if (activeTransport !== next) {
+    link.disconnect();
+    activeTransport = next;
+    link = new OpenStompLink(activeTransport, linkCallbacks);
+    updateState({ transportKind: next.kind === "webbluetooth" ? "webbluetooth" : "webmidi" });
+  }
+}
 
 export function useFwStore<T>(selector: (s: WebFwState) => T): T {
   return useSyncExternalStore(subscribe, () => selector(state));
@@ -184,7 +203,7 @@ export async function scanPorts(): Promise<MidiPortInfo[]> {
     return [];
   }
   try {
-    const ports = await transport.listPorts();
+    const ports = await midiTransport.listPorts();
     updateState({ ports, error: null });
     return ports;
   } catch (err) {
@@ -195,8 +214,19 @@ export async function scanPorts(): Promise<MidiPortInfo[]> {
 
 export async function connectPedal(portId?: string): Promise<void> {
   updateState({ error: null });
+  useTransport(midiTransport);
   try {
     await link.connect(portId);
+  } catch (err) {
+    updateState({ error: err instanceof Error ? err.message : String(err) });
+  }
+}
+
+export async function connectBluetooth(): Promise<void> {
+  updateState({ error: null });
+  useTransport(btTransport);
+  try {
+    await link.connect();
   } catch (err) {
     updateState({ error: err instanceof Error ? err.message : String(err) });
   }
