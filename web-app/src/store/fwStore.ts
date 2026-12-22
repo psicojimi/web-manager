@@ -13,6 +13,12 @@ import {
 import { OpenStompLink, type LinkStatus } from "../ble/link";
 import { hasWebMidi, WebMidiTransport, type LinkTransport, type MidiPortInfo } from "../ble/webMidi";
 import { encode, INSTANCES, type InstId } from "../fw/fwParams";
+import {
+  parseFxInfo,
+  parseFxList,
+  type FxListHeader,
+  type FxModuleInfo,
+} from "../fw/fwFx";
 
 export type FwTab =
   | "sound"
@@ -43,6 +49,8 @@ export interface WebFwState {
   presets: (string | null)[];
   namSlots: (string | null)[];
   irSlots: (string | null)[];
+  fxModules: FxModuleInfo[];
+  fxStore: FxListHeader | null;
   settings: Record<string, number>;
   unsaved: string[];
   themes: string[];
@@ -68,6 +76,8 @@ const INITIAL_STATE: WebFwState = {
   presets: new Array(PRESETS).fill(null),
   namSlots: [],
   irSlots: [],
+  fxModules: [],
+  fxStore: null,
   settings: {},
   unsaved: [],
   themes: [],
@@ -272,6 +282,70 @@ export async function refreshAll(): Promise<void> {
     await link.sendCommand("themes");
   } catch {
     // ignore
+  }
+  await readModules();
+}
+
+const FX_CACHE_PREFIX = "os-web-fx-cache:";
+
+async function readModules(): Promise<void> {
+  if (link.getStatus() !== "connected") return;
+  let header: FxListHeader | null = null;
+  try {
+    const lines = await link.sendCommand("fxlist");
+    for (const l of lines) {
+      if (l.startsWith("?")) return; // older firmware
+      const parsed = parseFxList(l);
+      if (parsed) {
+        header = parsed;
+        break;
+      }
+    }
+  } catch {
+    return;
+  }
+  if (!header) return;
+
+  if (header.sum) {
+    try {
+      const cached = localStorage.getItem(FX_CACHE_PREFIX + header.sum);
+      if (cached) {
+        const parsed = JSON.parse(cached) as FxModuleInfo[];
+        if (Array.isArray(parsed) && parsed.length === header.count) {
+          updateState({ fxModules: parsed, fxStore: header });
+          return;
+        }
+      }
+    } catch {
+      // ignore corrupted cache
+    }
+  }
+
+  const count = Math.min(header.count, 256);
+  const list: FxModuleInfo[] = [];
+  for (let i = 0; i < count; i++) {
+    try {
+      const lines = await link.sendCommand(`fxinfo ${i}`);
+      const infoLine = lines.find((l) => l.trim().startsWith("fxinfo "));
+      if (!infoLine) break;
+      const mod = parseFxInfo(infoLine, i);
+      if (!mod) break;
+      list.push(mod);
+    } catch {
+      break;
+    }
+  }
+  if (list.length === count) {
+    updateState({ fxModules: list, fxStore: header });
+    if (header.sum) {
+      try {
+        localStorage.setItem(FX_CACHE_PREFIX + header.sum, JSON.stringify(list));
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+  } else if (list.length > 0) {
+    updateState({ fxModules: list, fxStore: header });
   }
 }
 
