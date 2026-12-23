@@ -694,8 +694,10 @@ function SlotPicker({ id }: { id: "amp" | "cab" | "amp2" | "cab2" }) {
     );
   }
 
+  const hasVariants = Boolean(group && group.variants.length > 1);
+
   return (
-    <div className="picker-row" style={{ marginBottom: 0 }}>
+    <div className={`picker-row ${hasVariants ? "picker-row-variants" : ""}`} style={{ marginBottom: 0 }}>
       <div className="picker-field">
         <span className="picker-label">{isAmp ? "NAM Model" : "Cab / IR"}</span>
         <select
@@ -713,7 +715,7 @@ function SlotPicker({ id }: { id: "amp" | "cab" | "amp2" | "cab2" }) {
           ))}
         </select>
       </div>
-      {group && group.variants.length > 1 && (
+      {hasVariants && group && (
         <div className="picker-field">
           <span className="picker-label">Variant</span>
           <select
@@ -801,16 +803,16 @@ function SoundView() {
           )}
         </div>
 
-        <div className="params-area" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <div className="params-area" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           {blockLevels && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <div className="block-meters">
               <div className="meter-row">
-                <span className="meter-label">Block In</span>
+                <span className="meter-label">In</span>
                 <LevelMeter db={blockLevels[0]} horizontal />
                 <span className="meter-val">{meterText(blockLevels[0])}</span>
               </div>
               <div className="meter-row">
-                <span className="meter-label">Block Out</span>
+                <span className="meter-label">Out</span>
                 <LevelMeter db={blockLevels[1]} horizontal />
                 <span className="meter-val">{meterText(blockLevels[1])}</span>
               </div>
@@ -846,7 +848,7 @@ function SoundView() {
           </div>
 
           {extras.length > 0 && (
-            <div>
+            <div className="detail-extras">
               {extras.map((p) => (
                 <ParamControl
                   key={p.key}

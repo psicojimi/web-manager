@@ -1123,20 +1123,47 @@ html, body, #root {
 /* Slot / Model pickers */
 .picker-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin-bottom: 14px;
+}
+.picker-row-variants {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
 }
 .picker-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+}
+.picker-field .select {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 .picker-label {
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
+  letter-spacing: 0.04em;
   color: var(--text-3);
+}
+.block-meters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.block-meters .meter-row {
+  grid-template-columns: 28px minmax(0, 1fr) 52px;
+  gap: 6px;
+  min-height: 20px;
+}
+.detail-extras {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--edge);
 }
 
 /* Type pills */
@@ -2619,7 +2646,7 @@ html, body, #root {
     left: 0;
     right: 0;
     bottom: calc(52px + env(safe-area-inset-bottom, 0px));
-    max-height: 36vh;
+    max-height: 40vh;
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
@@ -2627,8 +2654,8 @@ html, body, #root {
     flex-direction: column;
     z-index: 40;
     margin: 0;
-    gap: 6px;
-    padding: 8px 12px 8px;
+    gap: 8px;
+    padding: 10px 12px 10px;
     border-radius: 12px 12px 0 0;
     border-bottom: none;
     box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35);
@@ -2664,22 +2691,34 @@ html, body, #root {
   }
   section[aria-label="Signal chain"] + .detail-card .switch {
     flex: 0 0 auto;
-    transform: scale(0.85);
+    transform: scale(0.88);
     transform-origin: right center;
   }
   section[aria-label="Signal chain"] + .detail-card .params-area {
     flex: 0 0 auto;
     gap: 10px !important;
   }
+  section[aria-label="Signal chain"] + .detail-card .block-meters {
+    gap: 8px;
+  }
+  section[aria-label="Signal chain"] + .detail-card .block-meters .meter-row {
+    grid-template-columns: 22px minmax(0, 1fr) 44px;
+    gap: 4px;
+    min-height: 18px;
+    font-size: 10px;
+  }
   section[aria-label="Signal chain"] + .detail-card .picker-row {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
     margin: 0 !important;
   }
+  section[aria-label="Signal chain"] + .detail-card .picker-row-variants {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
   section[aria-label="Signal chain"] + .detail-card .picker-field {
     min-width: 0;
-    gap: 3px;
+    gap: 4px;
   }
   section[aria-label="Signal chain"] + .detail-card .picker-label {
     font-size: 9.5px;
@@ -2689,11 +2728,15 @@ html, body, #root {
   section[aria-label="Signal chain"] + .detail-card .picker-field .select {
     width: 100%;
     min-width: 0;
-    min-height: 32px;
-    height: 32px;
-    padding: 0 24px 0 8px;
-    font-size: 12px;
+    min-height: 36px;
+    height: 36px;
+    padding: 0 24px 0 9px;
+    font-size: 12.5px;
     line-height: 1.2;
+  }
+  section[aria-label="Signal chain"] + .detail-card .detail-extras {
+    gap: 6px;
+    padding-top: 8px;
   }
   section[aria-label="Signal chain"] + .detail-card .type-strip {
     flex: 0 0 auto;
@@ -2707,7 +2750,7 @@ html, body, #root {
     flex: 0 0 auto;
     padding: 4px 10px;
     font-size: 11px;
-    min-height: 26px;
+    min-height: 28px;
     line-height: 1.2;
   }
   section[aria-label="Signal chain"] + .detail-card .grid-knobs {
@@ -2758,7 +2801,7 @@ html, body, #root {
     line-height: 1.2;
   }
   .main-content:has(section[aria-label="Signal chain"]) {
-    padding-bottom: calc(38vh + 60px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(40vh + 60px + env(safe-area-inset-bottom, 0px));
   }
 }
 
