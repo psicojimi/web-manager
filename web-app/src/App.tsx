@@ -62,6 +62,7 @@ import {
   typeChoicesForBlock,
 } from "./fw/fwFx";
 import { locate, models, switchModel } from "./fw/fwSlots";
+import { applyPwaUpdate, usePwaState } from "./pwa";
 import {
   chainOrder,
   clearConsole,
@@ -1583,6 +1584,7 @@ export default function App() {
   const webMidiSupported = useFwStore((s) => s.webMidiSupported);
   const webBtSupported = useFwStore((s) => s.webBluetoothSupported);
   const error = useFwStore((s) => s.error);
+  const { isOffline, updateReady } = usePwaState();
 
   useEffect(() => {
     const saved = localStorage.getItem("os-web-theme");
@@ -1634,6 +1636,19 @@ export default function App() {
         <PresetSidebar />
 
         <main className="main-content">
+          {updateReady && (
+            <div className="pwa-banner pwa-banner-update" role="status">
+              <span>A new version of Open Stomp Web Manager is ready.</span>
+              <button className="btn btn-sm btn-primary" onClick={applyPwaUpdate}>
+                Reload
+              </button>
+            </div>
+          )}
+          {isOffline && (
+            <div className="pwa-banner pwa-banner-offline" role="status">
+              <span>Offline mode — app loaded from local cache.</span>
+            </div>
+          )}
           {error && (
             <div className="banner-err">
               <span>{error}</span>

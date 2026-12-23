@@ -2805,5 +2805,108 @@ html, body, #root {
   }
 }
 
+/* ===== PWA banners & modern UI polish ===== */
+.pwa-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--surface) 88%, var(--text) 12%);
+  color: var(--text);
+}
+.pwa-banner-update {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--edge));
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+.pwa-banner-offline {
+  border-color: color-mix(in srgb, #f5b73b 50%, var(--edge));
+  background: color-mix(in srgb, #f5b73b 12%, var(--surface));
+  color: var(--text);
+}
+
+/* Refined glass topbar and mobile bottom navigation */
+.topbar {
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 4px 18px rgba(0, 0, 0, 0.16);
+}
+.bottomnav {
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.bottomnav .nav-btn {
+  transition: color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+}
+.bottomnav .nav-btn:active {
+  transform: scale(0.94);
+}
+
+/* Crisp elevated cards and tactile controls */
+.card {
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14), 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+.detail-card {
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16), 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+.btn {
+  border-radius: 9px;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.08s ease, filter 0.14s ease;
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.type-pill {
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.08s ease;
+}
+.type-pill:active {
+  transform: scale(0.96);
+}
+.select:focus-visible,
+.input:focus-visible,
+.btn:focus-visible,
+.nav-btn:focus-visible,
+.top-nav-btn:focus-visible,
+.type-pill:focus-visible,
+.switch:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 85%, transparent);
+  outline-offset: 2px;
+}
+
+/* Subtle modern scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text) 20%, transparent) transparent;
+}
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text) 20%, transparent);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text) 32%, transparent);
+}
+
+
 
 
