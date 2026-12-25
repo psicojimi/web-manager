@@ -1,19 +1,19 @@
 import { ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, SlidersHorizontalIcon, TrashIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import BlockIcon from "../components/BlockIcon";
-import EqEditor from "../components/EqEditor";
+import EqEditor, { EqPresetPicker } from "../components/EqEditor";
 import Knob from "../components/Knob";
 import { LevelMeter } from "../components/LevelMeter";
 import SignalChain from "../components/SignalChain";
-import Slider from "../components/Slider";
+import Stepper from "../components/Stepper";
 import { findInstalledModule, isInstalledNum, knobKey, knobParam, typeChoicesForBlock } from "../fw/fwFx";
 import { meterText, parseLvb } from "../fw/fwLevels";
-import { EQ_PRESETS, instBlock, isSlotBlock, rowOk, SCENE_NAMES, sceneNameKey, SCENES, SLOT_PICKERS, type InstId, type SlotBlock } from "../fw/fwParams";
+import { EQ_PRESETS, instBlock, isSlotBlock, rowOk, SCENE_NAMES, sceneNameKey, SCENES, SLOT_PICKERS, type InstId, type FwParam, type SlotBlock } from "../fw/fwParams";
 import { locate, models, switchModel } from "../fw/fwSlots";
 import { fwSet, loadPreset, num, savePreset, setBlockOn, setBlockOpen, setScene, setSelectedBlock, setTab, useFwStatus, useFwStore } from "../store/fwStore";
 import { laneList, laneOf, useChain, type Chain } from "../ui/chain";
-import { PHONE, useMedia, useTouchLayout } from "../ui/hooks";
-import { ParamControl, Switch } from "./Controls";
+import { PHONE, SIDEWAYS, useMedia } from "../ui/hooks";
+import { Switch } from "./Controls";
 import { PresetOptionsSheet } from "./PresetOptions";
 import { SaveAsSheet, slotText, useActivePreset, useEdited } from "./Presets";
 
@@ -108,32 +108,6 @@ function PresetBar() {
   );
 }
 
-/** A list with arrows to try the next one. */
-function Stepper({ what, value, options, blank, onPick }: { what: string; value: number; options: string[]; blank?: string; onPick: (i: number) => void }) {
-  const n = options.length;
-  return (
-    <label className="field">
-      <span className="field-label">{what}</span>
-      <span className="stepper">
-        <button className="icon-btn" aria-label={`Previous ${what}`} onClick={() => onPick((Math.max(value, 0) - 1 + n) % n)}>
-          <CaretLeftIcon size={18} weight="bold" />
-        </button>
-        <select className="select" value={value < 0 ? "" : value} onChange={(e) => onPick(Number(e.target.value))}>
-          {value < 0 && <option value="">{blank}</option>}
-          {options.map((o, i) => (
-            <option key={o + i} value={i}>
-              {o}
-            </option>
-          ))}
-        </select>
-        <button className="icon-btn" aria-label={`Next ${what}`} onClick={() => onPick((value + 1) % n)}>
-          <CaretRightIcon size={18} weight="bold" />
-        </button>
-      </span>
-    </label>
-  );
-}
-
 /** An Amp's model or a Cab's IR, with arrows to try the next one. */
 function SlotPicker({ id }: { id: SlotBlock }) {
   const fields = useFwStatus();
@@ -149,7 +123,7 @@ function SlotPicker({ id }: { id: SlotBlock }) {
   if (list.length === 0) return <p className="empty">The pedal hasn't sent its list of {isAmp ? "NAM models" : "IRs"} yet.</p>;
 
   return (
-    <div className="picker">
+    <>
       <Stepper
         what={what}
         value={at?.[0] ?? -1}
@@ -158,29 +132,34 @@ function SlotPicker({ id }: { id: SlotBlock }) {
         onPick={(g) => fwSet(key, switchModel(list, entry, g))}
       />
       {group && group.variants.length > 1 && (
-        <div className="field">
-          <span className="field-label">Variant</span>
-          <div className="scroller">
-            {group.variants.map((v) => (
-              <button key={v.entry} className="pill" aria-pressed={v.entry === entry} onClick={() => fwSet(key, v.entry)}>
-                {v.variant}
-              </button>
-            ))}
-          </div>
-        </div>
+        <Stepper
+          what="Variant"
+          value={group.variants.findIndex((v) => v.entry === entry)}
+          options={group.variants.map((v) => v.variant)}
+          onPick={(i) => fwSet(key, group.variants[i].entry)}
+        />
       )}
-    </div>
+    </>
   );
 }
 
 /** Moving a block without dragging, and taking it out. */
-function BlockTools({ chain, id }: { chain: Chain; id: InstId }) {
+function BlockTools({ chain, id, phone }: { chain: Chain; id: InstId; phone: boolean }) {
   const lane = laneOf(chain.lanes, id);
   const list = laneList(chain.lanes, lane);
   const at = list.indexOf(id);
   return (
     <div className="block-tools">
-      {chain.split && rowOk(id) && (
+      {chain.split && rowOk(id) && phone && (
+        <select className="select" aria-label="Path" value={lane} onChange={(e) => chain.toLane(id, Number(e.target.value) as 0 | 1 | 2)}>
+          {(["Main", "A", "B"] as const).map((name, i) => (
+            <option key={name} value={i} disabled={lane !== i && !chain.canEnter(id, i as 0 | 1 | 2)}>
+              {name}
+            </option>
+          ))}
+        </select>
+      )}
+      {chain.split && rowOk(id) && !phone && (
         <div className="segmented" role="radiogroup" aria-label="Path">
           {(["Main", "A", "B"] as const).map((name, i) => {
             const to = i as 0 | 1 | 2;
@@ -205,17 +184,37 @@ function BlockTools({ chain, id }: { chain: Chain; id: InstId }) {
   );
 }
 
-/** More types than this and the pills become a list. */
-const PILLS_MAX = 14;
-/** On a phone they would run off the side. */
-const PHONE_PILLS_MAX = 3;
+/** One of the block's switches or lists, as small as a knob. */
+function Choice({ param, value, onChange }: { param: FwParam; value: number | null; onChange: (v: number) => void }) {
+  const cur = value ?? param.def ?? param.lo;
+  return (
+    <div className="choice">
+      <span className="field-label">{param.label}</span>
+      {param.fmt === "onoff" ? (
+        <Switch on={cur > 0.5} label={param.label} onChange={(on) => onChange(on ? 1 : 0)} />
+      ) : (
+        <select className="select" aria-label={param.label} value={Math.round(cur)} onChange={(e) => onChange(Number(e.target.value))}>
+          {(param.labels ?? []).map((l, i) => (
+            <option key={l} value={param.lo + i}>
+              {l}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+}
+
+/** Knobs side by side on a phone, by how many there are: upright, and where the screen is short. */
+const columns = (n: number): [number, number] => [n < 4 ? n : n === 4 ? 2 : n === 8 ? 4 : 3, n < 6 ? n : Math.ceil(n / 2)];
 
 function BlockPanel({ chain, id, levels }: { chain: Chain; id: InstId; levels: [number, number] | null }) {
   const fields = chain.f;
   const fxModules = useFwStore((s) => s.fxModules);
   const fxLoaded = useFwStore((s) => s.fxLoaded);
-  const touch = useTouchLayout();
   const phone = useMedia(PHONE);
+  const sideways = useMedia(SIDEWAYS);
+  const pickersBelow = phone && !sideways;
   const block = instBlock(id);
   const on = block.on ? (num(fields, block.on) ?? 1) > 0.5 : true;
   const type = block.type;
@@ -230,7 +229,25 @@ function BlockPanel({ chain, id, levels }: { chain: Chain; id: InstId; levels: [
   const isChoice = (fmt: string) => fmt === "onoff" || fmt === "list";
   const dials = params.filter((p) => !isChoice(p.fmt));
   const extras = params.filter((p) => isChoice(p.fmt));
-  const Dial = touch ? Slider : Knob;
+  const eqPresets = block.kind === "eq" ? EQ_PRESETS[typeIdx] : undefined;
+  const get = (k: string) => num(fields, k);
+  const [cols, colsShort] = columns(dials.length);
+
+  const pickers = (isSlotBlock(id) || choices.length > 0) && (
+    <div className={`pickers ${eqPresets ? "pickers-eq" : ""}`}>
+      {isSlotBlock(id) && <SlotPicker id={id} />}
+      {type && choices.length > 0 && (
+        <Stepper
+          what={type.label}
+          value={choices.findIndex((c) => c.value === typeIdx)}
+          options={choices.map((c) => c.label)}
+          blank="Missing"
+          onPick={(i) => fwSet(type.key, choices[i].value)}
+        />
+      )}
+      {eqPresets && <EqPresetPicker params={params} get={get} presets={eqPresets} onSet={fwSet} />}
+    </div>
+  );
 
   return (
     <section className={`panel block-panel ${on ? "" : "block-off"}`} data-module={block.module} aria-label={chain.names[id]}>
@@ -239,55 +256,32 @@ function BlockPanel({ chain, id, levels }: { chain: Chain; id: InstId; levels: [
           <BlockIcon module={block.module} />
         </span>
         <h2>{chain.names[id]}</h2>
-        {chain.free && !phone && <BlockTools chain={chain} id={id} />}
+        {!pickersBelow && pickers}
+        {chain.free && <BlockTools chain={chain} id={id} phone={phone} />}
         {block.on && <Switch on={on} label={`${chain.names[id]} on`} onChange={(v) => setBlockOn(block.on, v)} />}
       </header>
 
       <div className="block-body">
-        {isSlotBlock(id) && <SlotPicker id={id} />}
-
-        {type && choices.length > 0 && (
-          choices.length > (phone ? PHONE_PILLS_MAX : PILLS_MAX) ? (
-            <Stepper
-              what={type.label}
-              value={choices.findIndex((c) => c.value === typeIdx)}
-              options={choices.map((c) => c.label)}
-              blank="Missing"
-              onPick={(i) => fwSet(type.key, choices[i].value)}
-            />
-          ) : (
-            <div className="field">
-              <span className="field-label">{type.label}</span>
-              <div className="scroller">
-                {choices.map((c) => (
-                  <button key={`${c.value}-${c.label}`} className="pill" aria-pressed={typeIdx === c.value} onClick={() => fwSet(type.key, c.value)}>
-                    {c.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )
-        )}
-
-        {block.kind === "eq" && EQ_PRESETS[typeIdx] ? (
-          <EqEditor type={typeIdx} params={params} get={(k) => num(fields, k)} presets={EQ_PRESETS[typeIdx]} onSet={fwSet} />
+        {pickersBelow && pickers}
+        {eqPresets ? (
+          <EqEditor type={typeIdx} params={params} get={get} flat={eqPresets[0]} onSet={fwSet} />
         ) : (
-          <>
+          <div className="controls">
             {dials.length > 0 && (
-              <div className={touch ? "slider-list" : "knob-grid"}>
+              <div className="knob-grid" style={{ "--cols": cols, "--cols-short": sideways ? dials.length : colsShort } as React.CSSProperties}>
                 {dials.map((p) => (
-                  <Dial key={p.key} param={p} value={num(fields, p.key)} onChange={(v) => fwSet(p.key, v)} />
+                  <Knob key={p.key} param={p} value={get(p.key)} onChange={(v) => fwSet(p.key, v)} />
                 ))}
               </div>
             )}
             {extras.length > 0 && (
-              <div className="settings">
+              <div className="choices">
                 {extras.map((p) => (
-                  <ParamControl key={p.key} param={p} value={num(fields, p.key)} onChange={(v) => fwSet(p.key, v)} />
+                  <Choice key={p.key} param={p} value={get(p.key)} onChange={(v) => fwSet(p.key, v)} />
                 ))}
               </div>
             )}
-          </>
+          </div>
         )}
 
         {levels && (
@@ -302,7 +296,6 @@ function BlockPanel({ chain, id, levels }: { chain: Chain; id: InstId; levels: [
           </div>
         )}
       </div>
-      {chain.free && phone && <BlockTools chain={chain} id={id} />}
     </section>
   );
 }
@@ -357,10 +350,10 @@ export function SoundView() {
 
   if (phone && open && panel)
     return (
-      <>
+      <div className="block-page">
         <BlockStrip chain={chain} />
         {panel}
-      </>
+      </div>
     );
   return (
     <>

@@ -1,10 +1,10 @@
 import { CaretLeftIcon, CaretRightIcon, CheckIcon, CopyIcon, DownloadSimpleIcon, MagnifyingGlassIcon, PaperPlaneRightIcon, TrashIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { clearDebugLog, copyDebugLog, downloadDebugLog } from "../ble/debugLog";
-import EqEditor from "../components/EqEditor";
+import EqEditor, { EqPresetPicker } from "../components/EqEditor";
 import { footswitchJobs, GEQ_PRESETS, groupShown, parametric, SETTING_DEFAULTS, SETTING_HINTS, SETTINGS_GROUPS, type FwSetting, type SettingsGroup } from "../fw/fwParams";
 import { clearConsole, fwSet, num, sendCommand, sendUi, setSettingsSection, useFwStatus, useFwStore, type SettingsSection } from "../store/fwStore";
-import { useMedia } from "../ui/hooks";
+import { useMedia, WIDE } from "../ui/hooks";
 import { currentTheme, saveTheme, THEMES } from "../ui/theme";
 import { SettingControl, shownSettings, Switch } from "./Controls";
 
@@ -27,6 +27,7 @@ const GEQ = parametric("geq");
 
 function GlobalEq() {
   const settings = useFwStore((s) => s.settings);
+  const get = (k: string) => settings[k] ?? SETTING_DEFAULTS[k] ?? null;
   return (
     <>
       <div className="setting">
@@ -36,7 +37,8 @@ function GlobalEq() {
         </div>
         <Switch on={(settings.geq ?? 0) > 0.5} label="Global EQ" onChange={(on) => fwSet("geq", on ? 1 : 0)} />
       </div>
-      <EqEditor type={0} params={GEQ} get={(k) => settings[k] ?? SETTING_DEFAULTS[k] ?? null} presets={GEQ_PRESETS} onSet={fwSet} />
+      <EqPresetPicker params={GEQ} get={get} presets={GEQ_PRESETS} onSet={fwSet} />
+      <EqEditor type={0} params={GEQ} get={get} flat={GEQ_PRESETS[0]} onSet={fwSet} />
     </>
   );
 }
@@ -233,7 +235,7 @@ function useGroups(): { id: number; group: SettingsGroup; settings: FwSetting[] 
 }
 
 export function SettingsView() {
-  const wide = useMedia("(min-width: 820px)");
+  const wide = useMedia(WIDE);
   const section = useFwStore((s) => s.settingsSection);
   const [filter, setFilter] = useState("");
   const groups = useGroups();
