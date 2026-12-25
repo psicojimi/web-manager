@@ -375,10 +375,10 @@ async function setChainMode(f: Record<string, string>, toFree: boolean, wahFixed
 }
 
 /** A free chain's Add list (chain.h add_label): "Delay", "Delay (2 of 3)", "Amp (in the chain)"; a row's: what may go in it. */
-function addItems(order: InstId[], row = false, build = Infinity) {
+function addItems(order: InstId[], row = false, build = Infinity, tenOd = false) {
   return ADD_KINDS.map((b, i) => {
     const n = order.filter((x) => kindOf(x) === b.kind).length;
-    const m = kindMax(b.kind, build);
+    const m = kindMax(b.kind, build, tenOd);
     const label = n === 0 ? b.name : m === 1 ? `${b.name} (in the chain)` : `${b.name} (${n} of ${m})`;
     return { value: i, label, disabled: n >= m || (row && !rowOk(b.id, build)) };
   }).filter((x) => !row || rowOk(ADD_KINDS[x.value].id, build));
@@ -466,7 +466,7 @@ function Chain() {
   };
   // as the pedal's Add (chain.h chain_add): the kind's next block, at the end (of the chain or a row), switched on
   const add = (kind: KindId, to: 0 | 1 | 2 = 0) => {
-    const id = nextOfKind(kind, order, build);
+    const id = nextOfKind(kind, order, build, "pos_drive4" in f);
     if (!id || order.length >= CHAIN_MAX) return;
     commit(withLane(lanes, to, [...lane(lanes, to), id]), { id, lane: to, added: true });
     fwSet(instBlock(id).on, 1);
@@ -584,7 +584,7 @@ function Chain() {
         {modes && (
           <span
             className="fw-chain-count"
-            title={free ? `Up to ${CHAIN_MAX} blocks: one Gate, Wah and Split, up to two Amps, Cabs and Reverbs (one Amp and Cab before firmware 1.2.0), up to three OD/FX, EQ, Mod and Delay` : undefined}
+            title={free ? `Up to ${CHAIN_MAX} blocks: one Gate, Wah and Split, up to two NAMs, IRs and Reverbs (one NAM and IR before firmware 1.2.0), up to ${"pos_drive4" in f ? "ten" : "three"} OD/FX and three EQ, Mod and Delay` : undefined}
           >
             {free ? `${order.length} of ${CHAIN_MAX} blocks` : "The eight blocks in their places"}
           </span>
@@ -603,7 +603,7 @@ function Chain() {
           {free
             ? "Free chain: blocks in any order. Click a block to edit it, or its light to switch it on or off. Drag to reorder."
             : `Fixed chain: the eight blocks${wahFixed ? " and the Wah" : ""} in their places. Click a block to edit it, or its light to switch it on or off.`}
-          {split && " The Split's rows play side by side: drag blocks into them (not the Gate, Amp or Cab), up to four each."}
+          {split && " The Split's rows play side by side: drag blocks into them (not the Gate, NAM or IR), up to four each."}
         </p>
       </div>
       <div className="chain fw-chain" ref={ref}>
@@ -639,7 +639,7 @@ function Chain() {
                           <div className="fw-split-add">
                             <FwPicker
                               small
-                              items={addItems(order, true, build)}
+                              items={addItems(order, true, build, "pos_drive4" in f)}
                               value={null}
                               text={list.length ? "+" : `+ Add to row ${l === 1 ? "A" : "B"}`}
                               disabled={busy || order.length >= CHAIN_MAX}
@@ -659,7 +659,7 @@ function Chain() {
           <div className="chain-slot fw-chain-add">
             <FwPicker
               small
-              items={addItems(order, false, build)}
+              items={addItems(order, false, build, "pos_drive4" in f)}
               value={null}
               text={order.length >= CHAIN_MAX ? `Full (${CHAIN_MAX})` : "Add Block"}
               disabled={busy || order.length >= CHAIN_MAX}

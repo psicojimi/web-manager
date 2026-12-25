@@ -493,9 +493,13 @@ export const FOOTSWITCH_ACTIONS = [
   // firmware build 115 (#48): the copies (the block Home shows by that name) and the Wah; build 117 (#57): Per Preset
   ...["OD/FX 2", "OD/FX 3", "EQ 2", "EQ 3", "Mod 2", "Mod 3", "Delay 2", "Delay 3", "Reverb 2", "Wah"].map((n) => `${n} on/off`),
   "Per Preset",
+  // OD/FX 4..10 (after Per Preset, so the older numbers stay)
+  ...[4, 5, 6, 7, 8, 9, 10].map((n) => `OD/FX ${n} on/off`),
 ];
 /** Build 117: the Stomp job whose setting the loaded preset says (FwSettings: Per Preset footswitches). */
 export const FS_PER_PRESET = FOOTSWITCH_ACTIONS.indexOf("Per Preset");
+/** The jobs the pedal has: OD/FX 4..10 only where it reports their `pos_` keys. */
+export const footswitchJobs = (tenOd: boolean) => (tenOd ? FOOTSWITCH_ACTIONS : FOOTSWITCH_ACTIONS.slice(0, FS_PER_PRESET + 1));
 /** Firmware build 124 (#66): a pedal's footswitch's Action (pedals.h lab_pact; settings pj / pk): Next State, Toggle
  * Controls, the footswitch jobs before Per Preset, then Tuner, Footswitch mode. */
 export const PEDAL_ACTIONS = ["Next State", "Toggle Controls", ...FOOTSWITCH_ACTIONS.slice(0, FS_PER_PRESET), "Tuner", "Footswitch mode"];

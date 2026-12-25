@@ -64,7 +64,7 @@ function FittedFilter({ i, name, busy }: { i: number; name: string; busy: boolea
   if (has == null) return null;
   if (has)
     return (
-      <span className="fw-fitted" title={`${name} has a fitted filter: the Amp's Fitted Filter engine can play it`}>
+      <span className="fw-fitted" title={`${name} has a fitted filter: the NAM block's Fitted Filter engine can play it`}>
         <CheckIcon size={13} weight="bold" /> Fitted filter
       </span>
     );
@@ -224,11 +224,11 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
   const list = models(slots);
   const empty = slots.map((s, i) => (s ? -1 : i)).filter((i) => i >= 0);
   return (
-    <section className="slots" aria-label={kind === "nam" ? "Amp models" : "Cabinet IRs"}>
+    <section className="slots" aria-label={kind === "nam" ? "NAM models" : "IRs"}>
       <header className="slots-head">
         <div>
-          <h2 className="section-title">{kind === "nam" ? "Amp Models" : "Cabinet IRs"}</h2>
-          <p className="slots-sub">{kind === "nam" ? "NAM captures for the Amp block" : "Impulse responses (up to 85 ms) for the Cab block"}</p>
+          <h2 className="section-title">{kind === "nam" ? "NAM Models" : "IRs"}</h2>
+          <p className="slots-sub">{kind === "nam" ? "NAM captures for the NAM block" : "Impulse responses (up to 85 ms) for the IR block"}</p>
         </div>
         <span className="slots-count">
           {slots.length ? used : "–"} of {slots.length || "–"} slots used · {list.length} {kind === "nam" ? "models" : "IRs"}
@@ -304,7 +304,7 @@ function FittedFilterNote() {
     <div className="fw-fitted-note">
       <p
         className="slots-sub"
-        title="A fitted filter is a lighter version of a model, fitted to it on this computer and saved in its slot: the Amp's Fitted Filter engine plays it."
+        title="A fitted filter is a lighter version of a model, fitted to it on this computer and saved in its slot: the NAM block's Fitted Filter engine plays it."
       >
         Fitted filters play a model with about a quarter of the DSP. {bluetooth ? "Making one needs the USB cable." : light.length > 0 ? `Making one takes ${time}.` : ""}
       </p>

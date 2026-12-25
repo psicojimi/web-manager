@@ -128,7 +128,7 @@ function FwStatusPill() {
         <span
           className={`fw-topbar-stat ${dsp >= 90 || near ? "fw-topbar-warn" : ""}`}
           title={near
-            ? "Near the DSP's limit: the preset's peak load stays above 92%. A little more and the pedal drops out: try the Amp's Fitted Filter, a shorter Cab or fewer blocks."
+            ? "Near the DSP's limit: the preset's peak load stays above 92%. A little more and the pedal drops out: try the NAM's Fitted Filter, a shorter IR or fewer blocks."
             : "DSP load: how much of the pedal's processing the preset uses"}
           aria-label={`DSP load ${Math.round(dsp)}%${near ? ", near the limit" : ""}`}
         >

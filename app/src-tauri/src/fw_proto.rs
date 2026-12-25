@@ -27,7 +27,7 @@ pub const LINE_MAX: usize = 95;
 pub const CHAIN_NAMES: [&str; 8] = ["gate", "drive", "amp", "cab", "eq", "mod", "delay", "rev"];
 /// The extra copies a free chain may hold (v58, main.c chain_name after the eight; os_dsp.h DSP_XKIND order); firmware
 /// build 139: the second Amp and Cab (named after the Split).
-pub const CHAIN_COPIES: [&str; 11] = ["drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "amp2", "cab2"];
+pub const CHAIN_COPIES: [&str; 18] = ["drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "amp2", "cab2", "drive4", "drive5", "drive6", "drive7", "drive8", "drive9", "drive10"];
 /// The Wah block (v60e, main.c chain_name after the copies): one per free chain, and in a fixed chain too while
 /// Settings > Chain > Wah in fixed chains is on (the pedal's `chain` order for a fixed chain still names the eight).
 pub const CHAIN_WAH: &str = "wah";

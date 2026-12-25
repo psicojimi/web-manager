@@ -46,12 +46,12 @@ function SlotList({ kind }: { kind: SlotKind }) {
   const editable = useEditable();
   const used = slots?.filter((s) => s.inUse).length ?? 0;
   return (
-    <section className="slots" aria-label={kind === "amp" ? "Amp models" : "Cabinet IRs"}>
+    <section className="slots" aria-label={kind === "amp" ? "NAM models" : "IRs"}>
       <header className="slots-head">
         <div>
-          <h2 className="section-title">{kind === "amp" ? "Amp Models" : "Cabinet IRs"}</h2>
+          <h2 className="section-title">{kind === "amp" ? "NAM Models" : "IRs"}</h2>
           <p className="slots-sub">
-            {kind === "amp" ? "NAM captures, played by the Amp block's User Amp models" : "Impulse responses, played by the Cab block's User IR models"}
+            {kind === "amp" ? "NAM captures, played by the NAM block's User Amp models" : "Impulse responses, played by the IR block's User IR models"}
           </p>
         </div>
         {slots && <span className="slots-count">{used} of 10 slots used</span>}

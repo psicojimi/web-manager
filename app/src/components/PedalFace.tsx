@@ -13,7 +13,7 @@ export type PedalModel = "full" | "lite" | "tiny";
 const send = (action: string, count: number | null = null) => fwJob({ type: "ui", action, count });
 
 // the module buttons (stage units, as the demo): label, and the block whose light it is
-const MODS = ["GATE", "OD/FX", "AMP", "CAB", "EQ", "MOD", "DEL", "REV"].map((label, i) => ({ label, x: 58 + i * 70, block: BLOCKS[i] }));
+const MODS = ["GATE", "OD/FX", "NAM", "IR", "EQ", "MOD", "DEL", "REV"].map((label, i) => ({ label, x: 58 + i * 70, block: BLOCKS[i] }));
 const SMALL = [
   { action: "geqbtn", label: "G-EQ", title: "The Global EQ button" },
   { action: "sys", label: "SYS", title: "The System (Settings) button" },

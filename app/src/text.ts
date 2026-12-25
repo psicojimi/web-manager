@@ -6,8 +6,8 @@ import type { ModuleKey } from "./types";
 export const MODULE_NAMES: Record<ModuleKey, string> = {
   gate: "Gate",
   odfx: "OD/FX",
-  amp: "Amp",
-  cab: "Cab",
+  amp: "NAM",
+  cab: "IR",
   eq: "EQ",
   mod: "Mod",
   delay: "Delay",

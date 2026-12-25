@@ -43,8 +43,8 @@ const GROUPS: { title: string; vars: [string, string][] }[] = [
     vars: [
       ["--mod-gate", "Gate"],
       ["--mod-odfx", "OD/FX"],
-      ["--mod-amp", "Amp"],
-      ["--mod-cab", "Cab"],
+      ["--mod-amp", "NAM"],
+      ["--mod-cab", "IR"],
       ["--mod-eq", "EQ"],
       ["--mod-mod", "Mod"],
       ["--mod-delay", "Delay"],

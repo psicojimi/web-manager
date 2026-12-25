@@ -47,7 +47,8 @@ const pan = (key: string, label: string, def: number): FwParam => ({ ...p(key, l
 export type BlockId = "gate" | "drive" | "amp" | "cab" | "eq" | "mod" | "delay" | "rev";
 /** v58: the extra copies a free chain may hold (main.c chain_name after the eight, os_dsp.h DSP_XKIND order); firmware
  * build 139: a second Amp and Cab. */
-export type CopyId = "drive2" | "drive3" | "eq2" | "eq3" | "mod2" | "mod3" | "delay2" | "delay3" | "rev2" | "amp2" | "cab2";
+export type CopyId = "drive2" | "drive3" | "eq2" | "eq3" | "mod2" | "mod3" | "delay2" | "delay3" | "rev2" | "amp2" | "cab2"
+  | "drive4" | "drive5" | "drive6" | "drive7" | "drive8" | "drive9" | "drive10";
 /** v60e: the Wah block: its own kind, no main block among the eight (one, instance 17); build 83: the Split (18). */
 export type KindId = BlockId | "wah" | "split";
 /** A block in the chain: one of the eight, a copy, the Wah or the Split. */
@@ -171,7 +172,7 @@ export const BLOCKS: (FwBlock & { id: BlockId })[] = [
   {
     id: "amp",
     kind: "amp",
-    name: "Amp",
+    name: "NAM",
     module: "amp",
     on: "amp",
     // v73: Engine (the pedal shows it only when the model has a fitted filter: FwSound)
@@ -180,7 +181,7 @@ export const BLOCKS: (FwBlock & { id: BlockId })[] = [
   {
     id: "cab",
     kind: "cab",
-    name: "Cab",
+    name: "IR",
     module: "cab",
     on: "cab",
     // v39: the IR's own low / high cut (12 dB/oct, Off at the ends), apart from the EQ block
@@ -202,7 +203,7 @@ export const BLOCKS: (FwBlock & { id: BlockId })[] = [
 
 /** Every block the chain may hold, by the pedal's instance number: the eight, then the copies (build 139: amp2, cab2
  * after the Split). */
-export const INSTANCES: InstId[] = [...BLOCKS.map((b) => b.id), "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "wah", "split", "amp2", "cab2"];
+export const INSTANCES: InstId[] = [...BLOCKS.map((b) => b.id), "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "wah", "split", "amp2", "cab2", "drive4", "drive5", "drive6", "drive7", "drive8", "drive9", "drive10"];
 /** Firmware build 139: the second Amp and Cab, and Amps and Cabs in the Split's rows. */
 export const TWO_AMPS_BUILD = 139;
 const newIn139 = (id: InstId) => id === "amp2" || id === "cab2";
@@ -210,7 +211,7 @@ const newIn139 = (id: InstId) => id === "amp2" || id === "cab2";
 const AMP2_BLOCK: FwBlock = {
   id: "amp2",
   kind: "amp",
-  name: "Amp 2",
+  name: "NAM 2",
   module: "amp",
   on: "amp2",
   params: () => [list("amp2_mode", "Engine", AMP_ENGINES), db("amp2_in", "Input", -24, 24), db("amp2_out", "Output", -36, 12)],
@@ -218,7 +219,7 @@ const AMP2_BLOCK: FwBlock = {
 const CAB2_BLOCK: FwBlock = {
   id: "cab2",
   kind: "cab",
-  name: "Cab 2",
+  name: "IR 2",
   module: "cab",
   on: "cab2",
   params: () => [
@@ -268,10 +269,13 @@ export const stereoKinds: KindId[] = ["drive", "mod", "delay", "rev"];
 export const ADD_KINDS: FwBlock[] = [...BLOCKS, WAH_BLOCK, SPLIT_BLOCK];
 /** Blocks in a free chain at most (DSP_CHAIN). */
 export const CHAIN_MAX = 12;
-export const kindOf = (id: InstId): KindId => id.replace(/\d$/, "") as KindId;
+export const kindOf = (id: InstId): KindId => id.replace(/\d+$/, "") as KindId;
+/** OD/FX 4..10: only a firmware that reports their `pos_` keys has them. */
+const isExtraOd = (id: InstId) => /^drive(?:[4-9]|10)$/.test(id);
 /** How many of a kind a free chain may hold: one Gate and Wah; three OD/FX, EQ, Mod and Delay; two Reverbs; two Amps
  * and Cabs from firmware build 139 (one before). build: the pedal's (unknown: as the newest). */
-export const kindMax = (kind: KindId, build = Infinity) => INSTANCES.filter((i) => kindOf(i) === kind && (build >= TWO_AMPS_BUILD || !newIn139(i))).length;
+export const kindMax = (kind: KindId, build = Infinity, tenOd = false) =>
+  INSTANCES.filter((i) => kindOf(i) === kind && (build >= TWO_AMPS_BUILD || !newIn139(i)) && (tenOd || !isExtraOd(i))).length;
 
 /**
  * A copy's slot for its type's control i (chain.h xslot): the main block's values in order (OD/FX type 0: Gain,
@@ -290,7 +294,7 @@ function copyBlock(id: CopyId): FwBlock {
   return {
     id,
     kind: base.kind,
-    name: `${base.name} ${id.slice(-1)}`,
+    name: `${base.name} ${id.match(/\d+$/)![0]}`,
     module: base.module,
     on: id,
     type: { ...base.type!, key: `${id}_type` },
@@ -322,10 +326,10 @@ export function fsMapTargets(typeOf: (key: string) => number): FsTarget[] {
   for (const id of INSTANCES) {
     const b = instBlock(id);
     add(b.on, `${b.name}: On / Off`, onoff(b.on, "On / Off"));
-    if (id === "amp") add("amp_model", "Amp: Model", null);
-    if (id === "cab") add("cab_ir", "Cab: IR", null);
-    if (id === "amp2") add("amp2_model", "Amp 2: Model", null);   // (firmware build 139)
-    if (id === "cab2") add("cab2_ir", "Cab 2: IR", null);
+    if (id === "amp") add("amp_model", "NAM: Model", null);
+    if (id === "cab") add("cab_ir", "IR: Slot", null);
+    if (id === "amp2") add("amp2_model", "NAM 2: Model", null);   // (firmware build 139)
+    if (id === "cab2") add("cab2_ir", "IR 2: Slot", null);
     if (b.type) add(b.type.key, `${b.name}: ${b.type.label}`, b.type);
     const copy = id !== b.kind && id !== "wah" && id !== "split";
     const types = copy ? [typeOf(b.type?.key ?? "")] : (b.type?.labels ?? [""]).map((_, i) => i);
@@ -350,14 +354,14 @@ export function instNames(inChain: InstId[]): Record<InstId, string> {
     const copy = b >= BLOCKS.length && kind !== "wah" && kind !== "split";   // (v60e: the Wah is no copy: one, never numbered)
     if (same.length <= 1 && !copy) out[id] = name;
     else if (same.length > 1 && inChain.includes(id)) out[id] = `${name} ${same.indexOf(id) + 1}`;
-    else out[id] = copy ? `${name} ${id.slice(-1)}` : `${name} 1`;
+    else out[id] = copy ? `${name} ${id.match(/\d+$/)![0]}` : `${name} 1`;
   });
   return out;
 }
 
 /** The block a free chain's Add takes for a kind (chain.h chain_add): the kind's own block, else its first copy out. */
-export function nextOfKind(kind: KindId, inChain: InstId[], build = Infinity): InstId | null {
-  return INSTANCES.find((x) => kindOf(x) === kind && !inChain.includes(x) && (build >= TWO_AMPS_BUILD || !newIn139(x))) ?? null;
+export function nextOfKind(kind: KindId, inChain: InstId[], build = Infinity, tenOd = false): InstId | null {
+  return INSTANCES.find((x) => kindOf(x) === kind && !inChain.includes(x) && (build >= TWO_AMPS_BUILD || !newIn139(x)) && (tenOd || !isExtraOd(x))) ?? null;
 }
 
 /**
@@ -489,9 +493,13 @@ export const FOOTSWITCH_ACTIONS = [
   // firmware build 115 (#48): the copies (the block Home shows by that name) and the Wah; build 117 (#57): Per Preset
   ...["OD/FX 2", "OD/FX 3", "EQ 2", "EQ 3", "Mod 2", "Mod 3", "Delay 2", "Delay 3", "Reverb 2", "Wah"].map((n) => `${n} on/off`),
   "Per Preset",
+  // OD/FX 4..10 (after Per Preset, so the older numbers stay)
+  ...[4, 5, 6, 7, 8, 9, 10].map((n) => `OD/FX ${n} on/off`),
 ];
 /** Build 117: the Stomp job whose setting the loaded preset says (FwSettings: Per Preset footswitches). */
 export const FS_PER_PRESET = FOOTSWITCH_ACTIONS.indexOf("Per Preset");
+/** The jobs the pedal has: OD/FX 4..10 only where it reports their `pos_` keys. */
+export const footswitchJobs = (tenOd: boolean) => (tenOd ? FOOTSWITCH_ACTIONS : FOOTSWITCH_ACTIONS.slice(0, FS_PER_PRESET + 1));
 /** Firmware build 124 (#66): a pedal's footswitch's Action (pedals.h lab_pact; settings pj / pk): Next State, Toggle
  * Controls, the footswitch jobs before Per Preset, then Tuner, Footswitch mode. */
 export const PEDAL_ACTIONS = ["Next State", "Toggle Controls", ...FOOTSWITCH_ACTIONS.slice(0, FS_PER_PRESET), "Tuner", "Footswitch mode"];
@@ -537,6 +545,8 @@ const bitOf = (key: string, bit: number, label: string): FwSetting => ({ ...onof
  * firmware's user guide, Settings page).
  */
 export const SETTING_HINTS: Record<string, string> = {
+  ui_style: "The look of the pedal's screens",
+  scheme: "Auto: the colours of Theme. Original uses Theme",
   fs_mode: "What the footswitches do now: step presets, switch scenes, switch blocks (Stomp) or run the looper",
   fs_both_tap: "What tapping both footswitches together does",
   fs_both_hold: "What holding both footswitches together does",
@@ -561,7 +571,7 @@ export const SETTING_HINTS: Record<string, string> = {
   module_btn: "What a block's button on the pedal does",
   ovl_guard: "A block you switch on stays off if the processor would pass 92%",
   ovl_grace: "For 1.5 s after a preset change, the first overload only mutes briefly",
-  ovl_auto: "After an overload: make the Amp and Cab lighter first, switch blocks off, or only say so",
+  ovl_auto: "After an overload: make the NAM and IR lighter first, switch blocks off, or only say so",
   ovl_warn: "A message when the load stays above 92%, before the pedal starts dropping out",
   ovl_limit: "The load the Overload guard keeps a block off at; lower keeps more headroom",
   ovl_grace_t: "How long after a preset change the first overload only mutes briefly",
@@ -681,11 +691,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   },
   // v73: what a new preset's Amp and Cab, or one added to a free chain, start with
   {
-    title: "Amp and Cab",
+    title: "NAM and IR",
     needs: "def_amp_mode",
     settings: [
-      list("def_amp_mode", "New Amp: Engine", AMP_ENGINES),
-      list("def_cab_len", "New Cab: Length", CAB_LENGTHS),
+      list("def_amp_mode", "New NAM: Engine", AMP_ENGINES),
+      list("def_cab_len", "New IR: Length", CAB_LENGTHS),
       // firmware #98 (build 163): how loud Learn Normalize sets models; changed, every normalized model moves with it
       { ...p("nz_level", "Normalize level", -12, 12, "db", 0.5), newer: true },
     ],
@@ -762,6 +772,9 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     title: "Display",
     settings: [
       { ...list("theme", "Theme", []), themes: true },
+      // the custom UI (main.c: ui_style as enum UI_CSTYLE_*, scheme 0 Auto, then ui_home_custom.c custom_themes)
+      { ...list("ui_style", "Style", ["AEON", "LOFI", "Original", "BRUTAL", "SOFT", "GLASS"]), newer: true },
+      { ...list("scheme", "Colours", ["Auto", "Obsidian Cyan", "Studio Amber", "OLED Mono", "Emerald Stage", "Midnight Violet", "Cozy CRT", "Abyssal Gold", "Tokyo Neon", "Tokyo Night", "Cyber Lime", "Daylight Pure", "Tweed Paper", "E-Ink Mono", "Studio Mint", "Lavender Mist", "Rose Quartz", "Porcelain", "Solarized Light", "Braun Lab", "Retro LCD"]), newer: true },
       list("name_size", "Preset name size", ["Auto", "Large", "Medium"]),
       list("tiles", "Chain tiles show", ["Setting", "On / Off", "Name only"]),
       onoff("fs_bar", "Footswitch bar"),
@@ -855,7 +868,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
 ];
 
 /** The pedal's buttons (Settings > Buttons, v56): bit i of an action's mask (buttons.h BB_*). */
-export const PEDAL_BUTTONS = ["Home", "Sys", "Save", "G-EQ", "Gate", "OD/FX", "Amp", "Cab", "EQ", "Mod", "Delay", "Reverb"] as const;
+export const PEDAL_BUTTONS = ["Home", "Sys", "Save", "G-EQ", "Gate", "OD/FX", "NAM", "IR", "EQ", "Mod", "Delay", "Reverb"] as const;
 export interface ButtonAction {
   key: string;
   label: string;
@@ -888,7 +901,7 @@ export const BUTTON_ACTIONS: ButtonAction[] = [
   ...BLOCK_KEYS.map((k, i) => ({ key: `btn_${k}`, label: `${BLOCK_NAMES[i]} page`, def: MB(i) })),
   ...BLOCK_KEYS.map((k, i) => ({ key: `btn_on_${k}`, label: `${BLOCK_NAMES[i]} on/off`, def: 0 })),
 ];
-/** "EQ + Mod", "Gate + Amp + Cab", "None" */
+/** "EQ + Mod", "Gate + NAM + IR", "None" */
 export function buttonsText(mask: number): string {
   const on = PEDAL_BUTTONS.filter((_, i) => (mask >> i) & 1);
   return on.length ? on.join(" + ") : "None";

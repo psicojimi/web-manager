@@ -65,8 +65,8 @@ export function InfoRows() {
       <Info label="Overloads" value={f.ovl ?? ""} tone={ovl ? "warn" : "dim"} />
       <Info label="Input peak" value={input == null ? "" : input === "-inf" ? "Silent" : `${parseFloat(input).toFixed(1)} dB`} tone={input && input !== "-inf" && parseFloat(input) > -1 ? "warn" : ""} />
       <Info label="Presets saved" value={presets.length ? `${presets.filter(Boolean).length} of ${presets.length}` : ""} />
-      <Info label="Amp model" value={name("nam")} tone={f.nam === "LOADFAIL" ? "warn" : ""} />
-      <Info label="Cab IR" value={name("ir")} tone={f.ir === "LOADFAIL" ? "warn" : ""} />
+      <Info label="NAM model" value={name("nam")} tone={f.nam === "LOADFAIL" ? "warn" : ""} />
+      <Info label="IR" value={name("ir")} tone={f.ir === "LOADFAIL" ? "warn" : ""} />
       {f.loop != null && (
         <Info
           label="Looper"

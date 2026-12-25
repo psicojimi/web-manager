@@ -49,6 +49,7 @@ import {
   SETTING_DEFAULTS,
   SETTING_HINTS,
   SETTINGS_GROUPS,
+  footswitchJobs,
   SLOT_PICKERS,
   type FwParam,
   type InstId,
@@ -1375,7 +1376,7 @@ function SettingsView() {
             {group.settings.filter((s) => !s.newer || s.key in settings || !Object.keys(settings).length).map((s) => (
               <ParamControl
                 key={s.key}
-                param={s}
+                param={s.key === "fs_left" || s.key === "fs_right" ? { ...s, labels: footswitchJobs("pos_drive4" in fields) } : s}
                 value={settings[s.key] ?? SETTING_DEFAULTS[s.key] ?? null}
                 onChange={(v) => fwSet(s.key, v)}
               />

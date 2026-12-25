@@ -19,6 +19,7 @@ import {
   PEDAL_BUTTONS,
   SETTING_DEFAULTS,
   SETTINGS_GROUPS,
+  footswitchJobs,
   THEME_ROLES,
   type ButtonAction,
   type FwSetting,
@@ -43,13 +44,14 @@ export function Row({ s: given }: { s: FwSetting }) {
   const themes = useFw((st) => st.themes);
   const busy = useFw((st) => st.busy != null);
   const has = s.key in settings;
+  const tenOd = useFwField((f) => ("pos_drive4" in f ? 1 : 0)) > 0;
   if (s.newer && !has) return null;
   // build 104: a switch packed in a setting with others (bit s.bit of its value)
   const packed = has ? Math.round(settings[s.key]) : 0;
   const value = !has ? null : s.bit != null ? (packed >> s.bit) & 1 : settings[s.key];
   return (
     <FwSettingRow
-      param={s}
+      param={s.key === "fs_left" || s.key === "fs_right" ? { ...s, labels: footswitchJobs(tenOd) } : s}
       value={value}
       labels={s.themes ? themes : undefined}
       unsaved={unsaved.includes(s.key)}
@@ -1137,7 +1139,7 @@ export default function FwSettings() {
                 {g.page === "cc" && <p>Any CC number to any control: one map for the whole pedal, and per preset.</p>}
                 {g.page === "buttons" && <p>What each of the pedal's buttons does, or several pressed together (the footswitches: Footswitches).</p>}
                 {g.needs === "mix_gtr" && <p>The levels as on the pedal's Mixer; the Mixer (top bar) also has this preset's level and the meters.</p>}
-                {g.needs === "def_amp_mode" && <p>What a new Amp and Cab start with: in a new preset, or when you add one to a free chain. Saved presets keep their own.</p>}
+                {g.needs === "def_amp_mode" && <p>What a new NAM and IR start with: in a new preset, or when you add one to a free chain. Saved presets keep their own.</p>}
               </div>
               {g.page === "geq" ? (
                 <GlobalEq settings={g.settings} />
