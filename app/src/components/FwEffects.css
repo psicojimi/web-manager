@@ -215,6 +215,7 @@
 
 /* the name opens the effect's page (so does a click anywhere on its row) */
 .fx-row {
+  height: 47px; /* the same with or without a button */
   cursor: pointer;
 }
 
