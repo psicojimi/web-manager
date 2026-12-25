@@ -799,7 +799,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     settings: [
       { ...list("theme", "Theme", []), themes: true },
       // the custom UI (main.c: ui_style as enum UI_CSTYLE_*, scheme 0 Auto, then ui_home_custom.c custom_themes)
-      { ...list("ui_style", "Style", ["AEON", "LOFI", "Original", "BRUTAL", "SOFT", "GLASS"]), newer: true },
+      { ...list("ui_style", "Style", ["AEON", "LOFI", "Original", "BRUTAL", "SOFT", "GLASS", "BOARD", "METRO", "TERMINAL", "VINTAGE", "NEON", "INK", "RACK", "PADS", "BLUEPRINT", "STAGE"]), newer: true },
       { ...list("scheme", "Colours", ["Auto", "Obsidian Cyan", "Studio Amber", "OLED Mono", "Emerald Stage", "Midnight Violet", "Cozy CRT", "Abyssal Gold", "Tokyo Neon", "Tokyo Night", "Cyber Lime", "Daylight Pure", "Tweed Paper", "E-Ink Mono", "Studio Mint", "Lavender Mist", "Rose Quartz", "Porcelain", "Solarized Light", "Braun Lab", "Retro LCD"]), newer: true },
       list("name_size", "Preset name size", ["Auto", "Large", "Medium"]),
       list("tiles", "Chain tiles show", ["Setting", "On / Off", "Name only"]),
