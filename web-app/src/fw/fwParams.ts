@@ -780,6 +780,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       // the custom UI (main.c: ui_style as enum UI_CSTYLE_*, scheme 0 Auto, then ui_home_custom.c custom_themes)
       { ...list("ui_style", "Style", ["AEON", "LOFI", "Original", "BRUTAL", "SOFT", "GLASS"]), newer: true },
       { ...list("scheme", "Colours", ["Auto", "Obsidian Cyan", "Studio Amber", "OLED Mono", "Emerald Stage", "Midnight Violet", "Cozy CRT", "Abyssal Gold", "Tokyo Neon", "Tokyo Night", "Cyber Lime", "Daylight Pure", "Tweed Paper", "E-Ink Mono", "Studio Mint", "Lavender Mist", "Rose Quartz", "Porcelain", "Solarized Light", "Braun Lab", "Retro LCD"]), newer: true },
+      // the screen's light (fs_bright: the footswitches'); older builds have it on the pedal only
+      { ...p("bright", "Screen brightness", 0.1, 1, "pct", 0.05), newer: true },
       list("name_size", "Preset name size", ["Auto", "Large", "Medium"]),
       list("tiles", "Chain tiles show", ["Setting", "On / Off", "Name only"]),
       onoff("fs_bar", "Footswitch bar"),
@@ -1019,6 +1021,7 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   fs_to_scenes: 0,
   list_hold: 0,
   show_scenes: 0,
+  bright: 1,
   home_view: 0,
   tile_names: 0,
   turn_load: 0,

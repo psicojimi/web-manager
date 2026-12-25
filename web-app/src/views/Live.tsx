@@ -1,5 +1,5 @@
 import { CaretLeftIcon, CaretRightIcon, XIcon } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SCENE_NAMES, sceneNameKey, SCENES } from "../fw/fwParams";
 import { num, sendCommand, setLive, setScene, setTuner, stepPreset, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
 import { slotText, useActivePreset, useEdited } from "./Presets";
@@ -45,6 +45,40 @@ function LiveTuner() {
   );
 }
 
+const NAME_MIN = 24;
+const NAME_MAX = 190;
+
+/** The preset's name as large as its space allows, on as many lines as that takes. */
+function BigName({ name }: { name: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const text = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const [b, t] = [box.current!, text.current!];
+      t.style.overflowWrap = "";
+      let [low, high] = [NAME_MIN, NAME_MAX];
+      while (low < high) {
+        const size = Math.ceil((low + high) / 2);
+        t.style.fontSize = `${size}px`;
+        if (t.scrollWidth <= b.clientWidth && t.offsetHeight <= b.clientHeight) low = size;
+        else high = size - 1;
+      }
+      t.style.fontSize = `${low}px`;
+      if (t.scrollWidth > b.clientWidth) t.style.overflowWrap = "anywhere"; // (one very long word)
+    };
+    fit();
+    void document.fonts.ready.then(() => box.current && fit());
+    const seen = new ResizeObserver(fit);
+    seen.observe(box.current!);
+    return () => seen.disconnect();
+  }, [name]);
+  return (
+    <div className="live-name" ref={box}>
+      <span ref={text}>{name}</span>
+    </div>
+  );
+}
+
 /** For playing: only what is needed on stage, big enough to hit without looking. */
 export function LiveView() {
   const f = useFwStatus();
@@ -63,22 +97,17 @@ export function LiveView() {
 
   return (
     <main className="live" aria-label="Live">
-      <header className="live-preset">
-        <button className="live-step" aria-label="Previous preset" disabled={!connected} onClick={() => stepPreset(-1)}>
-          <CaretLeftIcon weight="bold" />
-        </button>
-        <h1>
-          <small>
-            {slotText(active.id)}
-            {edited && " · Not saved"}
-            {!connected && " · Not connected"}
-          </small>
-          {active.name}
-        </h1>
-        <button className="live-step" aria-label="Next preset" disabled={!connected} onClick={() => stepPreset(1)}>
-          <CaretRightIcon weight="bold" />
-        </button>
-      </header>
+      <h1 className="live-preset">
+        <small>{!connected ? "Not connected" : edited ? "Not saved" : ""}</small>
+        <b>{slotText(active.id)}</b>
+        <BigName name={active.name} />
+      </h1>
+      <button className="live-step live-prev" aria-label="Previous preset" disabled={!connected} onClick={() => stepPreset(-1)}>
+        <CaretLeftIcon weight="bold" />
+      </button>
+      <button className="live-step live-next" aria-label="Next preset" disabled={!connected} onClick={() => stepPreset(1)}>
+        <CaretRightIcon weight="bold" />
+      </button>
       <div className="live-scenes" role="radiogroup" aria-label="Scene">
         {Array.from({ length: SCENES }, (_, i) => i + 1).map((s) => {
           const name = Math.round(num(f, sceneNameKey(s)) ?? 0);

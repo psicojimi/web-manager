@@ -1,9 +1,9 @@
 import { DownloadSimpleIcon, FolderOpenIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
 import Sheet from "../components/Sheet";
-import type { PresetPack } from "../fw/presetFile";
-import { Cancelled, importPresets, keepBackup, keptBackups, openFile, planImport, readPresets, saveFile, type ImportResult, type Job, type Placed } from "../store/backup";
-import { leavePreset, presetTitle, useFwStore } from "../store/fwStore";
+import { placeModels, type Heads, type PresetPack } from "../fw/presetFile";
+import { Cancelled, importPresets, keptBackups, noRoom, openFile, planImport, readHeads, readPresets, saveFile, type ImportResult, type Job, type Placed } from "../store/backup";
+import { presetTitle, useFwStore } from "../store/fwStore";
 import { slotText } from "./Presets";
 
 const says = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -16,16 +16,31 @@ const day = (iso: string) => {
 type Step =
   | { at: "menu"; error?: string }
   | { at: "working"; title: string; done: number; label: string }
-  | { at: "ready"; pack: PresetPack; kept: boolean | null }
-  | { at: "choose"; pack: PresetPack; list: Placed[]; off: Set<number> }
+  | { at: "ready"; pack: PresetPack }
+  | { at: "choose"; pack: PresetPack; heads: Heads; list: Placed[]; off: Set<number> }
   | { at: "result"; result: ImportResult };
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+const contents = (images: PresetPack["images"]) => {
+  const files = [...(images?.keys() ?? [])];
+  const nam = files.filter((f) => /^(slots\/)?nam/.test(f)).length;
+  return [nam && plural(nam, "NAM model"), files.length - nam && plural(files.length - nam, "IR")].filter(Boolean).join(" and ");
+};
+
+/** On the cable, or looking around: over Bluetooth there are no copies. */
+export function useBackups(): boolean {
+  const connected = useFwStore((s) => s.connected);
+  const usb = useFwStore((s) => s.transportKind === "webserial");
+  const [kept] = useState(() => keptBackups().length > 0);
+  return connected ? usb : kept;
+}
 
 /** Copies of the presets. `only`: a copy of that preset, right away. */
 export function BackupSheet({ only, onClose }: { only?: number; onClose: () => void }) {
   const presets = useFwStore((s) => s.presets);
   const connected = useFwStore((s) => s.connected);
   const [step, setStep] = useState<Step>({ at: "menu" });
-  const [kept, setKept] = useState(keptBackups);
+  const [kept] = useState(keptBackups);
   const stop = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const numbers = only != null ? [only] : presets.flatMap((n, i) => (n ? [i + 1] : []));
@@ -40,27 +55,22 @@ export function BackupSheet({ only, onClose }: { only?: number; onClose: () => v
     }
   };
 
-  const copy = () =>
-    run("Reading the presets", async (job) => {
-      const pack = await readPresets(numbers, job);
-      const fits = only != null ? null : keepBackup(pack);
-      setKept(keptBackups());
-      return { at: "ready", pack, kept: fits };
+  const copy = () => run("Reading the presets", async (job) => ({ at: "ready", pack: await readPresets(numbers, job) }));
+
+  const choose = (open: () => PresetPack | Promise<PresetPack>) =>
+    run("Reading the pedal's slots", async () => {
+      const pack = await open();
+      return { at: "choose", pack, heads: await readHeads(pack), list: planImport(pack.presets), off: new Set() };
     });
 
-  const choose = (pack: PresetPack) => {
-    const list = planImport(pack.presets);
-    setStep({ at: "choose", pack, list, off: new Set() });
-  };
-
-  const open = async (file: File | undefined) => {
-    if (!file) return;
-    try {
-      choose(await openFile(file));
-    } catch (err) {
-      setStep({ at: "menu", error: `That file can't be opened. ${says(err)}` });
-    }
-  };
+  const open = (file: File) =>
+    choose(async () => {
+      try {
+        return await openFile(file);
+      } catch (err) {
+        throw new Error(`That file can't be opened. ${says(err)}`);
+      }
+    });
 
   if (step.at === "working")
     return (
@@ -68,7 +78,7 @@ export function BackupSheet({ only, onClose }: { only?: number; onClose: () => v
         <div className="job">
           <progress max={1} value={step.done} aria-label={step.title} />
           <p className="sheet-text">{step.label || "Starting…"}</p>
-          <p className="setting-hint">Keep this page open. Over Bluetooth each preset takes 10 to 30 seconds.</p>
+          <p className="setting-hint">Keep this page open and the cable connected.</p>
         </div>
         <div className="sheet-actions">
           <button className="btn" onClick={() => (stop.current = true)}>
@@ -82,10 +92,15 @@ export function BackupSheet({ only, onClose }: { only?: number; onClose: () => v
     return (
       <Sheet title={`${count(step.pack.presets.length)} copied`} onClose={onClose}>
         <p className="sheet-text">
-          {step.kept === true && "The copy is kept in this browser. Save it as a file too: the browser can lose it, and a file can be shared. "}
-          {step.kept === false && "There is no room to keep the copy in this browser: save it as a file. "}
-          NAM models and IRs aren't in it, only their names.
+          {contents(step.pack.images) ? `With ${contents(step.pack.images)}. If you share the file, check that their licences allow it.` : "Without NAM models or IRs."}
         </p>
+        {step.pack.presets.flatMap((p) =>
+          (p.notes ?? []).map((n) => (
+            <p key={`${p.number}${n}`} className="notice">
+              {p.number} · {presetTitle(p.name)}: {n}
+            </p>
+          ))
+        )}
         <div className="sheet-actions">
           <button className="btn btn-primary" onClick={() => void saveFile(step.pack)}>
             <DownloadSimpleIcon size={18} /> Save file
@@ -95,9 +110,11 @@ export function BackupSheet({ only, onClose }: { only?: number; onClose: () => v
     );
 
   if (step.at === "choose") {
-    const { list, off } = step;
+    const { pack, heads, list, off } = step;
     const chosen = list.filter((p, i) => p.to != null && !off.has(i));
-    const noRoom = list.filter((p) => p.to == null).length;
+    const out = list.filter((p) => p.to == null).length;
+    const { models, left } = placeModels(chosen.map((p) => p.from), pack.images ?? new Map(), heads);
+    const there = [...models.values()].filter((m) => m.there).length;
     const toggle = (i: number) => {
       const next = new Set(off);
       if (!next.delete(i)) next.add(i);
@@ -122,15 +139,21 @@ export function BackupSheet({ only, onClose }: { only?: number; onClose: () => v
             </li>
           ))}
         </ul>
-        {noRoom > 0 && <p className="notice">There are no empty slots for {count(noRoom)}. Delete some on the pedal first.</p>}
+        {models.size > 0 && (
+          <p className="setting-hint">
+            Models and IRs: {models.size - there} to save in empty slots, {there} already on the pedal.
+          </p>
+        )}
+        {left.length > 0 && <p className="notice">{noRoom(left)}</p>}
+        {out > 0 && <p className="notice">There are no empty slots for {count(out)}. Delete some on the pedal first.</p>}
         <div className="sheet-actions">
           <button className="btn" onClick={() => setStep({ at: "menu" })}>
             Back
           </button>
           <button
             className="btn btn-primary"
-            disabled={!connected || !chosen.length}
-            onClick={() => leavePreset(() => void run("Importing", async (job) => ({ at: "result", result: await importPresets(chosen, job) })))}
+            disabled={!connected || !chosen.length || left.length > 0}
+            onClick={() => void run("Importing", async (job) => ({ at: "result", result: await importPresets(pack, chosen, heads, job) }))}
           >
             Import {chosen.length}
           </button>
@@ -158,12 +181,13 @@ export function BackupSheet({ only, onClose }: { only?: number; onClose: () => v
   return (
     <Sheet title={only != null ? `Export ${slotText(only)}` : "Backups"} onClose={onClose}>
       {step.error && <p className="notice">{step.error}</p>}
+      {!connected && <p className="notice">To copy or import presets, connect the pedal with a USB cable.</p>}
       <div className="menu">
         <button disabled={!connected || !numbers.length} onClick={() => void copy()}>
           <DownloadSimpleIcon size={18} /> {only != null ? `Copy “${presetTitle(presets[only - 1] ?? "")}”` : `Back up all ${count(numbers.length)}`}
         </button>
         {only == null && (
-          <button onClick={() => input.current?.click()}>
+          <button disabled={!connected} onClick={() => input.current?.click()}>
             <FolderOpenIcon size={18} /> Open a preset file
           </button>
         )}
@@ -175,13 +199,15 @@ export function BackupSheet({ only, onClose }: { only?: number; onClose: () => v
         hidden
         aria-label="Preset file"
         onChange={(e) => {
-          void open(e.target.files?.[0]);
+          const file = e.target.files?.[0];
+          if (file) void open(file);
           e.target.value = "";
         }}
       />
       {only == null && kept.length > 0 && (
         <section className="kept">
           <h3>Kept in this browser</h3>
+          <p className="setting-hint">Older copies, without NAM models or IRs.</p>
           <ul>
             {kept.map((pack) => (
               <li key={pack.exported}>
@@ -192,7 +218,7 @@ export function BackupSheet({ only, onClose }: { only?: number; onClose: () => v
                 <button className="icon-btn" aria-label="Save as a file" title="Save as a file" onClick={() => void saveFile(pack)}>
                   <DownloadSimpleIcon size={18} />
                 </button>
-                <button className="btn" onClick={() => choose(pack)}>
+                <button className="btn" disabled={!connected} onClick={() => void choose(() => pack)}>
                   <UploadSimpleIcon size={16} /> Restore
                 </button>
               </li>
