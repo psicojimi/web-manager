@@ -9,6 +9,7 @@ export const LINE_MAX = 95;
 export const CHAIN_NAMES = ["gate", "drive", "amp", "cab", "eq", "mod", "delay", "rev"] as const;
 export const CHAIN_COPIES = [
   "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "amp2", "cab2",
+  "drive4", "drive5", "drive6", "drive7", "drive8", "drive9", "drive10",
 ] as const;
 export const CHAIN_WAH = "wah";
 export const CHAIN_SPLIT = "split";

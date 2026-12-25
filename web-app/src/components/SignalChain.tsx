@@ -110,10 +110,10 @@ function blockSummary(
   return "";
 }
 
-function addOptions(order: InstId[], inRow: boolean) {
+function addOptions(order: InstId[], inRow: boolean, tenOd: boolean) {
   return ADD_KINDS.map((b) => {
     const n = order.filter((x) => kindOf(x) === b.kind).length;
-    const m = kindMax(b.kind);
+    const m = kindMax(b.kind, Infinity, tenOd);
     const label =
       n === 0
         ? b.name
@@ -141,6 +141,7 @@ export default function SignalChain({
   const selected = useFwStore((s) => s.selectedBlock);
   const connected = useFwStore((s) => s.connected);
 
+  const tenOd = "pos_drive4" in f;   // the firmware with up to 10 OD/FX
   const liveOrder = chainOrder(f);
   const live = lanesOf(liveOrder, chainRows(f, liveOrder));
   const free = isFreeChain(f);
@@ -191,7 +192,7 @@ export default function SignalChain({
   };
 
   const add = (kind: KindId, to: 0 | 1 | 2 = 0) => {
-    const id = nextOfKind(kind, order);
+    const id = nextOfKind(kind, order, Infinity, tenOd);
     if (!id || order.length >= CHAIN_MAX) return;
     commit(withLane(lanes, to, [...laneList(lanes, to), id]), {
       id,
@@ -533,7 +534,7 @@ export default function SignalChain({
                                 <option value="" disabled>
                                   Add to row {l === 1 ? "A" : "B"}
                                 </option>
-                                {addOptions(order, true).map((opt) => (
+                                {addOptions(order, true, tenOd).map((opt) => (
                                   <option key={opt.kind} value={opt.kind} disabled={opt.disabled}>
                                     {opt.label}
                                   </option>
@@ -579,7 +580,7 @@ export default function SignalChain({
                   <option value="" disabled>
                     Add block
                   </option>
-                  {addOptions(order, false).map((opt) => (
+                  {addOptions(order, false, tenOd).map((opt) => (
                     <option key={opt.kind} value={opt.kind} disabled={opt.disabled}>
                       {opt.label}
                     </option>

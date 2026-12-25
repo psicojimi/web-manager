@@ -700,7 +700,7 @@ function SlotPicker({ id }: { id: "amp" | "cab" | "amp2" | "cab2" }) {
   return (
     <div className={`picker-row ${hasVariants ? "picker-row-variants" : ""}`} style={{ marginBottom: 0 }}>
       <div className="picker-field">
-        <span className="picker-label">{isAmp ? "NAM Model" : "Cab / IR"}</span>
+        <span className="picker-label">{isAmp ? "NAM Model" : "IR"}</span>
         <select
           className="select"
           value={gIdx}
@@ -1372,7 +1372,7 @@ function SettingsView() {
             ))}
           </div>
           <div>
-            {group.settings.map((s) => (
+            {group.settings.filter((s) => !s.newer || s.key in settings || !Object.keys(settings).length).map((s) => (
               <ParamControl
                 key={s.key}
                 param={s}
