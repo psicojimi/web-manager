@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Sheet from "../components/Sheet";
 import { FOOTSWITCH_MODES } from "../fw/fwParams";
 import { connectBluetooth, connectPedal, connectUsb, disconnectPedal, num, refreshAll, scanPorts, setBrowsing, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
+import { nativeApp } from "../nativeApp";
 import type { LinkStatus } from "../ble/link";
 
 export const STATUS_LABELS: Record<LinkStatus, string> = {
@@ -84,6 +85,11 @@ export function Welcome() {
             Try again
           </button>
         </>
+      )}
+      {nativeApp && !busy && (
+        <button className="btn" onClick={nativeApp.showDevices}>
+          MIDI bridge
+        </button>
       )}
       {!busy && (
         <button className="btn btn-quiet" onClick={() => setBrowsing(true)}>

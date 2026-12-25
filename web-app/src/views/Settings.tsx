@@ -5,6 +5,7 @@ import EqEditor, { EqPresetPicker } from "../components/EqEditor";
 import { footswitchJobs, GEQ_PRESETS, groupShown, parametric, SETTING_DEFAULTS, SETTING_HINTS, SETTINGS_GROUPS, type FwSetting, type SettingsGroup } from "../fw/fwParams";
 import { clearConsole, fwSet, num, sendCommand, sendUi, setSettingsSection, useFwField, useFwStatus, useFwStore, type SettingsSection } from "../store/fwStore";
 import { MidiPage } from "../midi/Midi";
+import { nativeApp } from "../nativeApp";
 import { useMedia, WIDE } from "../ui/hooks";
 import { currentTheme, saveTheme, THEMES } from "../ui/theme";
 import { SettingControl, shownSettings, Switch } from "./Controls";
@@ -281,6 +282,12 @@ export function SettingsView() {
           <h3>Pedal</h3>
           {groups.map((g) => link(g.id, g.group.title))}
           <h3>App and tools</h3>
+          {nativeApp && (
+            <button className="nav-row" onClick={nativeApp.showDevices}>
+              MIDI bridge
+              <CaretRightIcon size={15} aria-hidden="true" />
+            </button>
+          )}
           {APP_SECTIONS.map((s) => link(s.id, s.title))}
         </>
       )}

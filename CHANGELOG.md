@@ -11,6 +11,8 @@ For Open Stomp firmware 1.2.2-beta.1.
 
 ### Added
 
+- **App for iPhone and iPad** ([ios-app](ios-app/README.md)), to install from Xcode: the web Manager over Bluetooth, and a
+  MIDI bridge that passes a Bluetooth MIDI controller's messages to the pedal, also with the screen locked.
 - **MIDI assignments from the app**, for firmware with the `ma` command: right click a knob, a block's switch, a scene
   or an action (hold it on a touch screen) and move the control on your controller. The **MIDI** button does several in
   a row. Pedal Settings › MIDI assignments lists them by block, with the actions.
