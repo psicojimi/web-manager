@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, SlidersHorizontalIcon, TrashIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, SlidersHorizontalIcon, TrashIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import BlockIcon from "../components/BlockIcon";
 import EqEditor, { EqPresetPicker } from "../components/EqEditor";
@@ -10,20 +10,73 @@ import { findInstalledModule, isInstalledNum, knobKey, knobParam, typeChoicesFor
 import { meterText, parseLvb } from "../fw/fwLevels";
 import { EQ_PRESETS, instBlock, isSlotBlock, rowOk, SCENE_NAMES, sceneNameKey, SCENES, SLOT_PICKERS, type InstId, type FwParam, type SlotBlock } from "../fw/fwParams";
 import { locate, models, switchModel } from "../fw/fwSlots";
-import { fwSet, loadPreset, num, savePreset, setBlockOn, setBlockOpen, setScene, setSelectedBlock, setTab, useFwStatus, useFwStore } from "../store/fwStore";
+import { fwSet, leavePreset, loadPreset, num, savePreset, setBlockOn, setBlockOpen, setScene, setSelectedBlock, setTab, undo, useFwStatus, useFwStore } from "../store/fwStore";
 import { laneList, laneOf, useChain, type Chain } from "../ui/chain";
 import { PHONE, SIDEWAYS, useMedia } from "../ui/hooks";
 import { Switch } from "./Controls";
 import { PresetOptionsSheet } from "./PresetOptions";
 import { SaveAsSheet, slotText, useActivePreset, useEdited } from "./Presets";
 
-function PresetBar() {
+function Scenes() {
   const fields = useFwStatus();
-  const presets = useFwStore((s) => s.presets);
+  const connected = useFwStore((s) => s.connected);
+  const scene = Math.round(num(fields, "scene") ?? 1);
+  const sceneName = (s: number) => {
+    const at = Math.round(num(fields, sceneNameKey(s)) ?? 0);
+    return at > 0 ? SCENE_NAMES[at] : undefined;
+  };
+  return (
+    <div className="segmented scenes" role="radiogroup" aria-label="Scene">
+      <span className="segmented-label">Scene</span>
+      {Array.from({ length: SCENES }, (_, i) => i + 1).map((s) => (
+        <button key={s} role="radio" aria-checked={scene === s} aria-label={`Scene ${s}${sceneName(s) ? `, ${sceneName(s)}` : ""}`} disabled={!connected} onClick={() => setScene(s)}>
+          {s}
+          {sceneName(s) && <small>{sceneName(s)}</small>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function SaveButton() {
   const dirty = useEdited();
   const connected = useFwStore((s) => s.connected);
   const active = useActivePreset();
-  const scene = Math.round(num(fields, "scene") ?? 1);
+  return (
+    <button
+      className={`btn ${dirty ? "btn-primary" : ""}`}
+      disabled={!connected}
+      title={dirty ? "Unsaved changes (Ctrl+S)" : "Nothing has changed here since the last save"}
+      onClick={() => savePreset(active.id, active.name)}
+    >
+      Save
+    </button>
+  );
+}
+
+function UndoButton() {
+  const undoable = useFwStore((s) => s.undoable);
+  return (
+    <button className="icon-btn" aria-label="Undo" title="Undo the last change (Ctrl+Z)" disabled={!undoable} onClick={undo}>
+      <ArrowCounterClockwiseIcon size={20} />
+    </button>
+  );
+}
+
+/** Phones, over a block's page: the scenes and Save, in the place of the app's name. */
+export function BlockBar() {
+  return (
+    <div className="block-bar">
+      <Scenes />
+      <SaveButton />
+    </div>
+  );
+}
+
+function PresetBar() {
+  const presets = useFwStore((s) => s.presets);
+  const connected = useFwStore((s) => s.connected);
+  const active = useActivePreset();
   const [saveAs, setSaveAs] = useState(false);
   const [options, setOptions] = useState(false);
 
@@ -32,23 +85,21 @@ function PresetBar() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         if (connected) savePreset(active.id, active.name);
+      } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !(e.target instanceof HTMLInputElement)) {
+        e.preventDefault();
+        undo();
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [connected, active.id, active.name]);
 
-  const sceneName = (s: number) => {
-    const at = Math.round(num(fields, sceneNameKey(s)) ?? 0);
-    return at > 0 ? SCENE_NAMES[at] : undefined;
-  };
-
   /** The next preset that holds something, round the end. */
   const step = (by: 1 | -1) => {
     const n = presets.length;
     for (let i = 1; i <= n; i++) {
       const at = (((active.id - 1 + by * i) % n) + n) % n;
-      if (presets[at]) return loadPreset(at + 1);
+      if (presets[at]) return leavePreset(() => loadPreset(at + 1));
     }
   };
 
@@ -68,31 +119,17 @@ function PresetBar() {
         </button>
       </div>
 
-      <div className="segmented scenes" role="radiogroup" aria-label="Scene">
-        <span className="segmented-label">Scene</span>
-        {Array.from({ length: SCENES }, (_, i) => i + 1).map((s) => (
-          <button key={s} role="radio" aria-checked={scene === s} aria-label={`Scene ${s}${sceneName(s) ? `, ${sceneName(s)}` : ""}`} disabled={!connected} onClick={() => setScene(s)}>
-            {s}
-            {sceneName(s) && <small>{sceneName(s)}</small>}
-          </button>
-        ))}
-      </div>
+      <Scenes />
 
       <div className="preset-save">
+        <UndoButton />
         <button className="icon-btn" aria-label="Preset options" title="Preset options" disabled={!connected} onClick={() => setOptions(true)}>
           <SlidersHorizontalIcon size={20} />
         </button>
         <button className="btn btn-quiet save-as" disabled={!connected} onClick={() => setSaveAs(true)}>
           Save as
         </button>
-        <button
-          className={`btn ${dirty ? "btn-primary" : ""}`}
-          disabled={!connected}
-          title={dirty ? "Unsaved changes (Ctrl+S)" : "Nothing has changed here since the last save"}
-          onClick={() => savePreset(active.id, active.name)}
-        >
-          Save
-        </button>
+        <SaveButton />
       </div>
       {options && (
         <PresetOptionsSheet
@@ -336,6 +373,7 @@ function BlockStrip({ chain }: { chain: Chain }) {
         )}
         {lanes.main.slice(at + 1).map(stop)}
       </nav>
+      <UndoButton />
     </header>
   );
 }

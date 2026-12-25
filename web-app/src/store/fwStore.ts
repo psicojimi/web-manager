@@ -69,6 +69,10 @@ export interface WebFwState {
   consoleLog: ConsoleEntry[];
   dirty: boolean;
   browsing: boolean;
+  /** Changes that can be undone. */
+  undoable: number;
+  /** What waits for the person to say what happens to the unsaved changes. */
+  leaving: (() => void) | null;
 }
 
 const INITIAL_STATE: WebFwState = {
@@ -99,6 +103,8 @@ const INITIAL_STATE: WebFwState = {
   consoleLog: [],
   dirty: false,
   browsing: false,
+  undoable: 0,
+  leaving: null,
 };
 
 let state: WebFwState = INITIAL_STATE;
@@ -115,6 +121,72 @@ const subscribe = (l: () => void) => {
 function updateState(patch: Partial<WebFwState>) {
   state = { ...state, ...patch };
   notify();
+}
+
+/**
+ * Values set here and still on their way to the pedal. What it reports meanwhile is older than what the person sees,
+ * so it waits until the pedal has replied and had time to report the new value.
+ */
+const holds = new Map<string, { replied: boolean; late?: string }>();
+/** From the reply on: the pedal reports a change within 200 ms, and the line takes its time over the air. */
+const SETTLE_MS = 700;
+
+function hold(key: string, value: string, sent: Promise<unknown> | undefined) {
+  statusFields = { ...statusFields, [key]: value };
+  const h: { replied: boolean; late?: string } = { replied: false };
+  holds.set(key, h);
+  void Promise.resolve(sent).then(() => {
+    h.replied = true;
+    setTimeout(() => {
+      if (holds.get(key) !== h) return;
+      holds.delete(key);
+      if (h.late == null || h.late === statusFields[key]) return;
+      statusFields = { ...statusFields, [key]: h.late };
+      notify();
+    }, SETTLE_MS);
+  });
+}
+
+/** A change to the sound: what each key was before it. */
+interface Change {
+  at: number;
+  before: Map<string, number>;
+}
+let changes: Change[] = [];
+/** One turn of a knob is one change, and so is a preset of the EQ. */
+const SAME_TURN_MS = 700;
+const SAME_TAP_MS = 30;
+
+function noteChange(key: string) {
+  const was = num(statusFields, key);
+  if (was == null) return;
+  const at = Date.now();
+  const last = changes.at(-1);
+  if (last && at - last.at < (last.before.has(key) ? SAME_TURN_MS : SAME_TAP_MS)) {
+    last.at = at;
+    if (!last.before.has(key)) last.before.set(key, was);
+  } else {
+    changes = [...changes.slice(-49), { at, before: new Map([[key, was]]) }];
+  }
+}
+
+export function undo() {
+  const last = changes.pop();
+  if (!last) return;
+  last.before.forEach((value, key) => fwSet(key, value, false));
+  updateState({ undoable: changes.length });
+}
+
+/** The chain changed: what came before it can't be put back value by value. */
+export function clearUndo() {
+  changes = [];
+  if (state.undoable) updateState({ undoable: 0 });
+}
+
+/** Another preset or scene: the values on their way were for the last one. */
+function forgetEdits() {
+  holds.clear();
+  clearUndo();
 }
 
 function pushConsole(sent: boolean, text: string) {
@@ -138,7 +210,10 @@ const linkCallbacks = {
           ? (detail ?? state.portName)
           : state.portName,
     });
-    if (linkStatus === "connecting") reported = {};
+    if (linkStatus === "connecting") {
+      reported = {};
+      forgetEdits();
+    }
     if (linkStatus === "connected") {
       void refreshAll();
     }
@@ -149,7 +224,14 @@ const linkCallbacks = {
       // (not on the first line: an old message)
       if (parsed.note && reported.t && parsed.note !== reported.note) updateState({ error: parseNote(parsed.note) });
       reported = { ...reported, ...parsed };
-      statusFields = { ...statusFields, ...parsed };
+      if (["preset", "scene"].some((k) => parsed[k] != null && statusFields[k] != null && !holds.has(k) && parsed[k] !== statusFields[k])) forgetEdits();
+      const shown = { ...statusFields };
+      for (const k in parsed) {
+        const h = holds.get(k);
+        if (!h) shown[k] = parsed[k];
+        else if (h.replied) h.late = parsed[k];
+      }
+      statusFields = shown;
       notify();
       return;
     }
@@ -277,6 +359,11 @@ export async function connectBluetooth(): Promise<void> {
     updateState({ error: err instanceof Error ? err.message : String(err) });
   }
 }
+
+if (typeof document !== "undefined")
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") link.retryNow();
+  });
 
 export function disconnectPedal(): void {
   link.disconnect();
@@ -411,18 +498,27 @@ export function sendCommand(line: string) {
   });
 }
 
-/** Set a preset parameter or global setting using exact single-precision encoding (`fwParams.encode`). */
-export function fwSet(key: string, value: number) {
+/**
+ * Set a preset parameter or global setting using exact single-precision encoding (`fwParams.encode`).
+ * `undoable`: Undo puts it back.
+ */
+export function fwSet(key: string, value: number, undoable = true) {
   const enc = encode(value);
-  statusFields = { ...statusFields, [key]: enc };
+  if (undoable && !(key in state.settings)) noteChange(key);
+  const sent = sendValue(key, enc);
+  hold(key, enc, sent);
   if (key in state.settings) {
     updateState({
       settings: { ...state.settings, [key]: value },
       unsaved: state.unsaved.includes(key) ? state.unsaved : [...state.unsaved, key],
     });
   } else {
-    updateState({ dirty: true });
+    updateState({ dirty: true, undoable: changes.length });
   }
+  return sent;
+}
+
+function sendValue(key: string, enc: string): Promise<unknown> | undefined {
   if (link.getStatus() === "disconnected") return; // looking around
   pushConsole(true, `${key} ${enc}`);
   return link.sendCommand(`${key} ${enc}`, `set:${key}`).catch((err) => {
@@ -448,17 +544,38 @@ export async function setBlockOn(key: string, on: boolean) {
 }
 
 export function loadPreset(preset: number) {
-  statusFields = { ...statusFields, preset: String(preset) };
+  forgetEdits();
+  const sent = sendCommand(`preset ${preset}`);
+  hold("preset", String(preset), sent);
+  holdUnedited(sent);
   updateState({ dirty: false });
-  void sendCommand(`preset ${preset}`);
+}
+
+/** Loaded or saved: no unsaved changes, though the pedal hasn't said so yet. */
+function holdUnedited(sent: Promise<unknown>) {
+  if (statusFields.edited != null) hold("edited", "0", sent);
+}
+
+/** Changes not saved in the preset: as the pedal says, or older firmware, what was changed here. */
+export const isEdited = (fields: Record<string, string>, dirty: boolean) => (fields.edited == null ? dirty : fields.edited === "1");
+
+/** Do something that loses the unsaved changes: at once if there are none, else once the person has decided. */
+export function leavePreset(go: () => void) {
+  if (state.connected && isEdited(statusFields, state.dirty)) updateState({ leaving: go });
+  else go();
+}
+
+export function closeLeaving() {
+  updateState({ leaving: null });
 }
 
 export function savePreset(preset: number, name: string) {
   const clean = name.trim().replace(/\s+/g, "_").slice(0, 23);
   const next = [...state.presets];
   next[preset - 1] = clean || `Preset_${preset}`;
+  const sent = sendCommand(clean ? `preset_save ${preset} ${clean}` : `preset_save ${preset}`);
+  holdUnedited(sent);
   updateState({ presets: next, dirty: false });
-  void sendCommand(clean ? `preset_save ${preset} ${clean}` : `preset_save ${preset}`);
 }
 
 export function renamePreset(preset: number, name: string) {
@@ -482,9 +599,9 @@ export function newPreset(preset: number, free: boolean) {
 }
 
 export function setScene(scene: number) {
-  statusFields = { ...statusFields, scene: String(scene) };
+  forgetEdits();
+  hold("scene", String(scene), sendCommand(`scene ${scene}`));
   notify();
-  void sendCommand(`scene ${scene}`);
 }
 
 export function sendLoopAction(action: string) {
@@ -496,15 +613,13 @@ export function requestLoopWave() {
 }
 
 export function setDrums(on: boolean) {
-  statusFields = { ...statusFields, drums: on ? "1" : "0" };
+  hold("drums", on ? "1" : "0", sendCommand(`drums ${on ? "on" : "off"}`));
   notify();
-  void sendCommand(`drums ${on ? "on" : "off"}`);
 }
 
 export function setTuner(on: boolean) {
-  statusFields = { ...statusFields, tuner: on ? "1" : "0" };
+  hold("tuner", on ? "1" : "0", sendCommand(`tuner ${on ? "on" : "off"}`));
   notify();
-  void sendCommand(`tuner ${on ? "on" : "off"}`);
 }
 
 export function sendUi(action: string) {

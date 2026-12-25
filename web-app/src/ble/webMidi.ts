@@ -15,6 +15,8 @@ export interface LinkTransport {
   listPorts(): Promise<MidiPortInfo[]>;
   connect(portId?: string): Promise<MidiPortInfo>;
   disconnect(): void;
+  /** Opens the pedal of the last connection again, without asking which; throws while it is out of reach. */
+  reconnect?(): Promise<void>;
   send(sysex: Uint8Array): void;
   /** Send through the next port that may be the pedal's (a phone can list it twice, one of them dead). */
   nextOutput?(): void;
@@ -81,6 +83,7 @@ export class WebMidiTransport implements LinkTransport {
   private input: MIDIInput | null = null;
   private output: MIDIOutput | null = null;
   private outputs: MIDIOutput[] = [];
+  private last: MidiPortInfo | null = null;
   private assembler = new SysexAssembler();
   private rawRxCount = 0;
 
@@ -189,11 +192,20 @@ export class WebMidiTransport implements LinkTransport {
     logDebug("MIDI", msg);
     this.onDebug?.(msg);
     this.onStateChange?.(true);
-    return {
+    this.last = {
       id: input.id,
       name: input.name || input.id,
       manufacturer: input.manufacturer || undefined,
     };
+    return this.last;
+  }
+
+  async reconnect(): Promise<void> {
+    const { last } = this;
+    const inputs = last ? Array.from((await this.ensureAccess()).inputs.values()).filter((i) => i.state === "connected") : [];
+    const input = inputs.find((i) => i.id === last?.id) ?? inputs.find((i) => i.name === last?.name);
+    if (!input) throw new Error("The pedal's MIDI port isn't back yet");
+    await this.connect(input.id);
   }
 
   disconnect(): void {

@@ -4,6 +4,8 @@ import { SysexAssembler, type LinkTransport, type MidiPortInfo } from "./webMidi
 
 /** How long a write may take. */
 const WRITE_MS = 1500;
+/** How long one attempt to connect again may take. */
+const RECONNECT_MS = 10000;
 
 export function hasWebBluetooth(): boolean {
   return typeof navigator !== "undefined" && typeof (navigator as any).bluetooth?.requestDevice === "function";
@@ -106,8 +108,6 @@ export class WebBluetoothTransport implements LinkTransport {
       throw new Error("Web Bluetooth no está disponible en este navegador.");
     }
     this.disconnect();
-    this.assembler.reset();
-    this.rxCount = 0;
 
     logDebug("BT", "Requesting BLE-MIDI device...");
     const device = await (navigator as any).bluetooth.requestDevice({
@@ -115,53 +115,74 @@ export class WebBluetoothTransport implements LinkTransport {
     });
     this.device = device;
     device.addEventListener("gattserverdisconnected", () => {
+      if (this.device !== device) return;
       logDebug("BT", "GATT server disconnected");
       this.onDebug?.("Bluetooth disconnected");
+      this.characteristic = null;
       this.onStateChange?.(false);
     });
+    await this.open(device);
+    return { id: device.id, name: device.name || "Open Stomp (BLE)" };
+  }
 
+  async reconnect(): Promise<void> {
+    const { device } = this;
+    if (!device) throw new Error("No pedal to go back to");
+    let timer: ReturnType<typeof setTimeout>;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        device.gatt.disconnect(); // (gives up the attempt)
+        reject(new Error("The pedal is out of reach"));
+      }, RECONNECT_MS);
+    });
+    await Promise.race([this.open(device), late]).finally(() => clearTimeout(timer));
+  }
+
+  private async open(device: any): Promise<void> {
+    this.assembler.reset();
+    this.rxCount = 0;
     logDebug("BT", `Connecting GATT to "${device.name || device.id}"...`);
     const server = await device.gatt.connect();
     const service = await server.getPrimaryService(BLE_MIDI_SERVICE_UUID);
     const char = await service.getCharacteristic(BLE_MIDI_CHAR_UUID);
-    this.characteristic = char;
-
-    char.addEventListener("characteristicvaluechanged", (ev: any) => {
-      const view: DataView | undefined = ev?.target?.value;
-      if (!view || view.byteLength === 0) return;
-      const raw = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
-      this.rxCount += 1;
-      if (this.rxCount <= 50) {
-        logDebug("BT-RX", `#${this.rxCount} (${raw.length}B): ${hexBytes(raw, 48)}`);
-      }
-      const midi = decodeBleMidiPacket(raw);
-      this.assembler.push(midi, (msg) => {
-        if (this.rxCount <= 50) {
-          logDebug("RX-SYSEX", `(${msg.length}B): ${hexBytes(msg, 48)}`);
-        }
-        this.onSysex?.(msg);
-      });
-    });
-
+    char.addEventListener("characteristicvaluechanged", this.onValue);
     await char.startNotifications();
+    if (this.device !== device) throw new Error("Disconnected");
+    this.characteristic = char;
     const info = `BLE-MIDI ready: "${device.name || device.id}"`;
     logDebug("BT", info);
     this.onDebug?.(info);
     this.onStateChange?.(true);
-    return { id: device.id, name: device.name || "Open Stomp (BLE)" };
   }
+
+  /** (one function for every connection: adding it to the same characteristic again changes nothing) */
+  private onValue = (ev: any) => {
+    const view: DataView | undefined = ev?.target?.value;
+    if (!view || view.byteLength === 0) return;
+    const raw = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+    this.rxCount += 1;
+    if (this.rxCount <= 50) {
+      logDebug("BT-RX", `#${this.rxCount} (${raw.length}B): ${hexBytes(raw, 48)}`);
+    }
+    const midi = decodeBleMidiPacket(raw);
+    this.assembler.push(midi, (msg) => {
+      if (this.rxCount <= 50) {
+        logDebug("RX-SYSEX", `(${msg.length}B): ${hexBytes(msg, 48)}`);
+      }
+      this.onSysex?.(msg);
+    });
+  };
 
   disconnect(): void {
     this.assembler.reset();
-    if (this.device?.gatt?.connected) {
-      try {
-        this.device.gatt.disconnect();
-      } catch {
-        // ignore
-      }
-    }
+    const { device } = this;
     this.characteristic = null;
     this.device = null;
+    try {
+      device?.gatt?.disconnect(); // (also an attempt under way)
+    } catch {
+      // ignore
+    }
   }
 
   send(sysex: Uint8Array): void {

@@ -2361,6 +2361,15 @@ svg {
   .save-as {
     display: none;
   }
+  .preset-save .icon-btn {
+    width: 36px;
+  }
+  .scenes button {
+    padding: 0 2px;
+  }
+  .scenes small {
+    font-stretch: 75%;
+  }
   .chain-split {
     --tile: 60px;
   }
@@ -2374,6 +2383,33 @@ svg {
     color: var(--text-3);
     font-size: 13px;
     text-align: center;
+  }
+  /* over a block's page: the scenes and Save, by the battery and DSP */
+  .topbar:has(.block-bar) {
+    gap: 4px;
+    padding: 0 2px 0 12px;
+  }
+  .topbar:has(.block-bar) .status {
+    gap: 8px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .block-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .block-bar .scenes button {
+    min-width: 32px;
+    min-height: 32px;
+  }
+  .block-bar .segmented-label,
+  .block-bar .scenes small {
+    display: none;
+  }
+  .block-bar .btn {
+    min-height: 36px;
+    padding: 0 12px;
   }
   .block-strip {
     position: sticky;

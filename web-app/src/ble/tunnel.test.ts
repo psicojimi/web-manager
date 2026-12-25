@@ -345,4 +345,59 @@ describe("OpenStompLink: what the person does reaches the pedal", () => {
     expect(link.getStatus()).toBe("reconnecting");
     link.disconnect();
   });
+
+  describe("after the connection breaks off", () => {
+    const dropped = async (reach: () => boolean, keyed = "amp 0") => {
+      vi.useFakeTimers();
+      const tr = new FakeTransport() as FakeTransport & { reconnect: () => Promise<void> };
+      tr.reconnect = vi.fn(async () => {
+        if (!reach()) throw new Error("out of reach");
+        tr.onStateChange?.(true);
+      });
+      const link = new OpenStompLink(tr);
+      await link.connect();
+      tr.emit(synced());
+      void link.sendCommand(keyed, "set:amp").catch(() => {});
+      const action = link.sendCommand("loop rec").catch((e: Error) => e.message);
+      tr.sent = [];
+      tr.onStateChange?.(false);
+      return { tr, link, action };
+    };
+
+    it("goes back to the pedal, and sends the values set meanwhile", async () => {
+      let near = false;
+      const { tr, link } = await dropped(() => near);
+      void link.sendCommand("amp_in 3", "set:amp_in").catch(() => {});
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(link.getStatus()).toBe("reconnecting");
+      expect(tr.reconnect).toHaveBeenCalledTimes(3);
+      near = true;
+      link.retryNow();
+      await vi.advanceTimersByTimeAsync(0);
+      tr.emit(synced(4));
+      expect(link.getStatus()).toBe("connected");
+      expect(commands(tr).map(([, c]) => c)).toContain("amp 0");
+      link.disconnect();
+    });
+
+    it("gives up in the end, and stops at once when the person disconnects", async () => {
+      const a = await dropped(() => false);
+      await vi.advanceTimersByTimeAsync(200000);
+      expect(a.link.getStatus()).toBe("disconnected");
+      const b = await dropped(() => false);
+      b.link.disconnect();
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(b.link.getStatus()).toBe("disconnected");
+      expect(b.tr.reconnect).not.toHaveBeenCalled();
+    });
+  });
+
+  it("settles a value a newer one takes the place of", async () => {
+    const link = new OpenStompLink(new FakeTransport());
+    await link.connect();
+    const old = link.sendCommand("amp_in 1", "set:amp_in");
+    void link.sendCommand("amp_in 2", "set:amp_in").catch(() => {});
+    await expect(old).resolves.toEqual([]);
+    link.disconnect();
+  });
 });
