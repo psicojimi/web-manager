@@ -10,6 +10,7 @@ struct WebPage: UIViewRepresentable {
     func updateUIView(_ web: WKWebView, context: Context) {}
 }
 
+@MainActor
 final class PageModel: NSObject, ObservableObject {
     enum Panel: Identifiable {
         case devices, choosePedal
@@ -21,7 +22,7 @@ final class PageModel: NSObject, ObservableObject {
     private static let scheme = "openstomp"
     private(set) var web: WKWebView!
     private let hub = Hub.shared
-    private var requests: [(Any?, String?) -> Void] = []
+    private var requests: [@MainActor (Any?, String?) -> Void] = []
     private var downloads: [ObjectIdentifier: URL] = [:]
 
     override init() {
@@ -69,7 +70,7 @@ final class PageModel: NSObject, ObservableObject {
 }
 
 extension PageModel: WKScriptMessageHandlerWithReply {
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
         let body = message.body as? [String: Any] ?? [:]
         let done = { (error: Error?) in replyHandler(error == nil ? true : nil, error?.localizedDescription) }
         switch body["op"] as? String {
@@ -115,7 +116,7 @@ extension PageModel: WKURLSchemeHandler {
 }
 
 extension PageModel: WKNavigationDelegate, WKDownloadDelegate {
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
         if action.shouldPerformDownload { return decisionHandler(.download) }
         guard let url = action.request.url, ["http", "https", "mailto"].contains(url.scheme) else { return decisionHandler(.allow) }
         UIApplication.shared.open(url)
@@ -134,7 +135,7 @@ extension PageModel: WKNavigationDelegate, WKDownloadDelegate {
         download.delegate = self
     }
 
-    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping @MainActor @Sendable (URL?) -> Void) {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appendingPathComponent(suggestedFilename)

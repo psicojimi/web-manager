@@ -21,7 +21,7 @@ expect(d.feed([0x80]), [], "an empty packet")
 expect(d.feed([0x80, 0x80, 7, 8]), [], "data with no status")
 
 let p = [UInt8](BleMidi.packet([0xB0, 20, 127], ms: 0x1FFF + 5))
-expect(p, [0x80 | (0x2004 >> 7 & 0x3F), 0x80 | (0x2004 & 0x7F), 0xB0, 20, 127], "encoding")
+expect(p, [0x80, 0x84, 0xB0, 20, 127], "encoding")
 expect(d.feed(p), [[0xB0, 20, 127]], "there and back")
 
 expect(BleMidi.sysexOpen(after: Data([0x80, 0x80, 0xF0, 0x7D]), was: false), true, "open")
