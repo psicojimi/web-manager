@@ -11,6 +11,8 @@ For Open Stomp firmware 1.2.2-beta.1.
 
 ### Added
 
+- **Ten more screen styles** in Pedal Settings, for firmware build 184: BOARD, METRO, TERMINAL, VINTAGE, NEON, INK,
+  RACK, PADS, BLUEPRINT and STAGE.
 - **MIDI assignments from the app**, for firmware with the `ma` command: right click a knob, a block's switch, a scene
   or an action (hold it on a touch screen) and move the control on your controller. The **MIDI** button does several in
   a row. Pedal Settings › MIDI assignments lists them by block, with the actions.
