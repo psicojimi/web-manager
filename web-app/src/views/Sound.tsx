@@ -13,10 +13,22 @@ import { EQ_PRESETS, instBlock, isSlotBlock, rowOk, SCENE_NAMES, sceneNameKey, S
 import { locate, models, switchModel } from "../fw/fwSlots";
 import { fwSet, num, savePreset, setBlockOn, setBlockOpen, setLive, setScene, setSelectedBlock, setTab, stepPreset, toggleCompare, undo, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
 import { laneList, laneOf, useChain, type Chain } from "../ui/chain";
+import { blockTarget } from "../fw/midi";
+import { ACT, MidiButton, useMidiTarget } from "../midi/Midi";
 import { PHONE, SIDEWAYS, useMedia } from "../ui/hooks";
 import { Switch } from "./Controls";
 import { PresetOptionsSheet } from "./PresetOptions";
 import { SaveAsSheet, slotText, useActivePreset, useEdited } from "./Presets";
+
+function SceneButton({ scene, name, on, disabled }: { scene: number; name?: string; on: boolean; disabled: boolean }) {
+  const midi = useMidiTarget({ act: ACT.scene(scene) });
+  return (
+    <button {...midi} role="radio" aria-checked={on} aria-label={`Scene ${scene}${name ? `, ${name}` : ""}`} disabled={disabled} onClick={() => setScene(scene)}>
+      {scene}
+      {name && <small>{name}</small>}
+    </button>
+  );
+}
 
 function Scenes() {
   const fields = useFwStatus();
@@ -30,10 +42,7 @@ function Scenes() {
     <div className="segmented scenes" role="radiogroup" aria-label="Scene">
       <span className="segmented-label">Scene</span>
       {Array.from({ length: SCENES }, (_, i) => i + 1).map((s) => (
-        <button key={s} role="radio" aria-checked={scene === s} aria-label={`Scene ${s}${sceneName(s) ? `, ${sceneName(s)}` : ""}`} disabled={!connected} onClick={() => setScene(s)}>
-          {s}
-          {sceneName(s) && <small>{sceneName(s)}</small>}
-        </button>
+        <SceneButton key={s} scene={s} name={sceneName(s)} on={scene === s} disabled={!connected} />
       ))}
     </div>
   );
@@ -95,6 +104,8 @@ export function BlockBar() {
 }
 
 function PresetBar() {
+  const prev = useMidiTarget({ act: ACT.prevPreset });
+  const next = useMidiTarget({ act: ACT.nextPreset });
   const connected = useFwStore((s) => s.connected);
   const active = useActivePreset();
   const [saveAs, setSaveAs] = useState(false);
@@ -117,7 +128,7 @@ function PresetBar() {
   return (
     <section className="preset-bar" aria-label="Current preset">
       <div className="preset-now">
-        <button className="icon-btn" aria-label="Previous preset" disabled={!connected} onClick={() => stepPreset(-1)}>
+        <button {...prev} className="icon-btn" aria-label="Previous preset" disabled={!connected} onClick={() => stepPreset(-1)}>
           <CaretLeftIcon size={20} weight="bold" />
         </button>
         <button className="preset-title" title="All presets" onClick={() => setTab("presets")}>
@@ -125,7 +136,7 @@ function PresetBar() {
           <span className="preset-title-name">{active.name}</span>
           <CaretDownIcon className="for-touch" size={14} weight="bold" aria-hidden="true" />
         </button>
-        <button className="icon-btn" aria-label="Next preset" disabled={!connected} onClick={() => stepPreset(1)}>
+        <button {...next} className="icon-btn" aria-label="Next preset" disabled={!connected} onClick={() => stepPreset(1)}>
           <CaretRightIcon size={20} weight="bold" />
         </button>
       </div>
@@ -136,6 +147,7 @@ function PresetBar() {
         <button className="btn live-open" title="Large buttons for playing" onClick={() => setLive(true)}>
           Live
         </button>
+        <MidiButton className="btn" />
         <UndoButton />
         <CompareButton />
         <button className="icon-btn" aria-label="Preset options" title="Preset options" disabled={!connected} onClick={() => setOptions(true)}>
@@ -239,8 +251,9 @@ function BlockTools({ chain, id, phone }: { chain: Chain; id: InstId; phone: boo
 /** One of the block's switches or lists, as small as a knob. */
 function Choice({ param, value, onChange }: { param: FwParam; value: number | null; onChange: (v: number) => void }) {
   const cur = value ?? param.def ?? param.lo;
+  const midi = useMidiTarget({ key: param.key });
   return (
-    <div className="choice">
+    <div className="choice" {...midi}>
       <span className="field-label">{param.label}</span>
       {param.fmt === "onoff" ? (
         <Switch on={cur > 0.5} label={param.label} onChange={(on) => onChange(on ? 1 : 0)} />
@@ -286,6 +299,7 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
   const sideways = useMedia(SIDEWAYS);
   const pickersBelow = phone && !sideways;
   const block = instBlock(id);
+  const midi = useMidiTarget(block.on ? blockTarget(id, chain.names[id]) : null);
   const on = block.on ? (num(fields, block.on) ?? 1) > 0.5 : true;
   const type = block.type;
   const typeIdx = type ? Math.round(num(fields, type.key) ?? type.def ?? 0) : 0;
@@ -329,7 +343,11 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
         <h2>{chain.names[id]}</h2>
         {!pickersBelow && pickers}
         {chain.free && <BlockTools chain={chain} id={id} phone={phone} />}
-        {block.on && <Switch on={on} label={`${chain.names[id]} on`} onChange={(v) => setBlockOn(block.on, v)} />}
+        {block.on && (
+          <span {...midi} className="midi-switch">
+            <Switch on={on} label={`${chain.names[id]} on`} onChange={(v) => setBlockOn(block.on, v)} />
+          </span>
+        )}
       </header>
 
       <div className="block-body">
@@ -419,6 +437,7 @@ const BlockStrip = memo(function BlockStrip({ chain }: { chain: Chain }) {
         )}
         {lanes.main.slice(at + 1).map(stop)}
       </nav>
+      <MidiButton className="btn" />
       <UndoButton />
       <DragGhost drag={drag} name={drag ? names[drag.id] : ""} />
     </header>

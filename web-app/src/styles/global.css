@@ -3511,3 +3511,20 @@ svg {
     flex: 1.4;
   }
 }
+
+/* ---- assigning MIDI (src/midi) ---- */
+.midi-switch {
+  display: inline-flex;
+  flex: none;
+}
+[data-midi-mode] .main {
+  padding-bottom: 130px;
+}
+@media (max-width: 819px), (max-height: 500px) {
+  .app:has(.bottom-nav) .midi-bar {
+    --midi-bar-bottom: 68px;
+  }
+  .preset-save {
+    gap: 7px;
+  }
+}

@@ -4,6 +4,7 @@ import { clearDebugLog, copyDebugLog, downloadDebugLog } from "../ble/debugLog";
 import EqEditor, { EqPresetPicker } from "../components/EqEditor";
 import { footswitchJobs, GEQ_PRESETS, groupShown, parametric, SETTING_DEFAULTS, SETTING_HINTS, SETTINGS_GROUPS, type FwSetting, type SettingsGroup } from "../fw/fwParams";
 import { clearConsole, fwSet, num, sendCommand, sendUi, setSettingsSection, useFwField, useFwStatus, useFwStore, type SettingsSection } from "../store/fwStore";
+import { MidiPage } from "../midi/Midi";
 import { useMedia, WIDE } from "../ui/hooks";
 import { currentTheme, saveTheme, THEMES } from "../ui/theme";
 import { SettingControl, shownSettings, Switch } from "./Controls";
@@ -315,11 +316,14 @@ export function SettingsView() {
       {group?.group.page === "geq" ? (
         <GlobalEq />
       ) : group ? (
-        <div className="settings">
-          {group.settings.map((s) => (
-            <PedalSetting key={settingId(s)} setting={s} />
-          ))}
-        </div>
+        <>
+          {group.group.page === "cc" && <MidiPage />}
+          <div className="settings">
+            {group.settings.map((s) => (
+              <PedalSetting key={settingId(s)} setting={s} />
+            ))}
+          </div>
+        </>
       ) : open === "look" ? (
         <Look />
       ) : open === "remote" ? (
