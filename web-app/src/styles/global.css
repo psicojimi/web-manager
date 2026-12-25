@@ -1366,8 +1366,7 @@ svg {
   color: var(--text);
 }
 .block-body,
-.eq,
-.picker {
+.eq {
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -1414,61 +1413,126 @@ svg {
   white-space: nowrap;
 }
 
-/* knobs */
-.knob-grid {
+.pickers {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
+.pickers .stepper {
+  flex: 1 1 210px;
+  min-width: 0;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: center;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+/* knobs */
+.knob-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .knob {
+  --knob: 80px;
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 116px;
-  padding: 12px 6px 10px;
+  justify-content: center;
+  width: 112px;
+  min-width: 0;
+  padding: 8px 4px;
   border-radius: var(--radius);
   cursor: ns-resize;
   touch-action: none;
   user-select: none;
+  -webkit-user-select: none;
 }
 .knob:hover,
 .knob-active {
   background: var(--fill);
 }
 .knob svg {
-  width: 76px;
-  height: 76px;
+  width: 100%;
+  height: var(--knob);
+  overflow: visible;
 }
 .knob-track,
 .knob-value {
   fill: none;
   stroke-linecap: round;
-  stroke-width: 5;
+  stroke-width: 4.5;
 }
 .knob-track {
-  stroke: var(--hover);
+  stroke: color-mix(in srgb, var(--text) 13%, transparent);
 }
 .knob-value {
   stroke: var(--mod);
 }
+.knob-active .knob-value {
+  filter: drop-shadow(0 0 4px var(--mod));
+}
 .knob-cap {
-  fill: var(--raised);
-  stroke: var(--line);
+  stroke: color-mix(in srgb, var(--text) 12%, transparent);
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.35));
+}
+.knob-cap-top {
+  stop-color: color-mix(in srgb, var(--text) 20%, var(--raised));
+}
+.knob-cap-bottom {
+  stop-color: var(--raised);
 }
 .knob-pointer {
-  stroke: var(--text);
+  stroke: var(--mod-ink, var(--mod));
   stroke-linecap: round;
-  stroke-width: 3;
+  stroke-width: 3.5;
 }
 .knob-text {
-  margin-top: 4px;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 .knob-label {
+  max-width: 100%;
+  overflow: hidden;
   color: var(--text-3);
   font-size: 13px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (pointer: coarse) {
+  .knob:hover:not(.knob-active) {
+    background: none;
+  }
+  /* the value, clear of the finger */
+  .knob-active .knob-text {
+    position: absolute;
+    bottom: calc(100% + 14px);
+    z-index: 10;
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--text);
+    color: var(--bg);
+    font-size: 18px;
+    pointer-events: none;
+  }
 }
 
 /* sliders: the whole row is the control */
@@ -1627,6 +1691,7 @@ svg {
 .eq-curve {
   display: block;
   width: 100%;
+  height: 170px;
   border-radius: 11px;
   background: var(--fill);
   user-select: none;
@@ -1664,6 +1729,24 @@ svg {
 }
 .eq-handle-on .eq-handle-dot {
   fill: var(--text);
+}
+/* the Parametric EQ's sixteen, a band to a column */
+.eq-knobs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.eq-knobs .knob {
+  --knob: 46px;
+  width: auto;
+  padding: 3px 0;
+}
+.eq-knobs .knob-text {
+  font-size: 12.5px;
+  font-stretch: 85%;
+}
+.eq-knobs .knob-label {
+  font-size: 11.5px;
+  font-stretch: 78%;
 }
 .eq-faders {
   display: flex;
@@ -2250,7 +2333,7 @@ svg {
 
 /* ---- phones ---- */
 
-@media (max-width: 819px) {
+@media (max-width: 819px), (max-height: 500px) {
   /* 16px: iOS zooms the page into smaller fields */
   .input,
   .select,
@@ -2391,22 +2474,244 @@ svg {
   .block-strip nav [aria-current] {
     box-shadow: 0 0 0 2px var(--text);
   }
-  .block-tools {
-    justify-content: flex-end;
-    margin-top: 16px;
-    padding-top: 10px;
-    border-top: 1px solid var(--line);
+  /* a block and all its controls, on one screen: the knobs take the room that is left */
+  .main:has(> .block-page) {
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
   }
-  .block-tools .segmented {
-    margin-right: auto;
+  .block-page,
+  .block-page .block-panel,
+  .block-page .block-body,
+  .block-page .controls,
+  .block-page .eq {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
   }
-  .block-tools .icon-btn {
-    width: 44px;
+  .block-page {
+    gap: 6px;
+  }
+  .block-page .block-panel {
+    padding: 12px;
+  }
+  .block-page .block-body,
+  .block-page .controls,
+  .block-page .eq {
+    gap: 10px;
+  }
+  .block-page .block-body {
+    margin-top: 10px;
+  }
+  .block-page .block-head {
+    flex-wrap: nowrap;
+    gap: 10px;
+  }
+  .block-page .block-head h2 {
+    order: 1;
+    overflow: hidden;
+    min-width: 0;
+    font-size: 18px;
+    text-overflow: ellipsis;
+  }
+  .block-page .badge {
+    display: none;
+  }
+  .block-page .block-tools {
+    order: 2;
+  }
+  .block-page .block-tools .select {
+    margin-right: 4px;
+    min-height: 38px;
+    padding: 0 6px;
+  }
+  .block-page .block-tools .icon-btn {
+    width: 38px;
+  }
+  .block-page .knob-grid {
+    display: grid;
+    flex: 1 0 auto;
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    grid-auto-rows: minmax(min-content, 1fr);
+    gap: 2px;
+  }
+  .block-page .knob {
+    width: auto;
+    padding: 2px 0;
+  }
+  .block-page .knob svg {
+    flex: 1 1 44px;
+    height: auto;
+    min-height: 44px;
+    max-height: 116px;
+  }
+  .block-page .choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  }
+  .block-page .eq-curve {
+    flex: 1 1 64px;
+    height: auto;
+    min-height: 64px;
+    max-height: 220px;
+  }
+  .block-page .eq-knobs {
+    flex: 1 0 auto;
+    grid-auto-rows: minmax(min-content, 1fr);
+  }
+  .block-page .eq-knobs .knob svg {
+    flex-basis: 34px;
+    min-height: 34px;
+    max-height: 60px;
+  }
+  .block-page .eq-faders {
+    flex: 2 0 auto;
+  }
+  .block-page .eq-fader,
+  .block-page .vfader {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    align-items: center;
+  }
+  .block-page .eq-fader {
+    flex: 1 1 0;
+  }
+  .block-page .vfader-track {
+    flex: 1 0 90px;
+    height: auto;
+  }
+  .pickers-eq .icon-btn {
+    display: none;
+  }
+  .pickers-eq .stepper {
+    flex-basis: 0;
+  }
+}
+@media (max-width: 819px) and (max-height: 620px), (max-height: 500px) {
+  .block-page .knob-grid {
+    grid-template-columns: repeat(var(--cols-short), minmax(0, 1fr));
+  }
+  .block-page .knob-label {
+    font-size: 11.5px;
+    font-stretch: 85%;
+  }
+  .block-page .choice {
+    gap: 2px;
+  }
+  .block-page .block-panel {
+    padding: 8px 12px;
+  }
+  .block-page .block-body,
+  .block-page .eq {
+    gap: 7px;
+  }
+  .block-page .block-body {
+    margin-top: 7px;
+  }
+  .block-page .block-head h2 {
+    font-size: 16px;
+    font-stretch: 88%;
+  }
+  .block-page .eq-curve {
+    flex-basis: 52px;
+    min-height: 52px;
+  }
+  .block-page .eq-knobs .knob {
+    padding: 0;
+  }
+  .block-page .eq-knobs .knob svg {
+    flex-basis: 28px;
+    min-height: 28px;
+  }
+  .block-strip {
+    padding-block: 2px;
+  }
+  .block-strip nav button,
+  .strip-row {
+    height: 34px;
+  }
+  .strip-lanes {
+    gap: 4px;
+  }
+  .strip-lanes::before,
+  .strip-lanes::after {
+    top: 16px;
+    bottom: 16px;
+  }
+}
+/* on its side: the type goes up with the name, the curve beside its knobs */
+@media (max-height: 500px) and (min-width: 560px) {
+  .block-page .block-head h2 {
+    flex: none;
+  }
+  .block-page .pickers {
+    flex: 1;
+    flex-wrap: nowrap;
+    order: 1;
+  }
+  .block-page .block-levels {
+    display: none;
+  }
+  .block-page .controls,
+  .block-page .eq {
+    flex-direction: row;
+    align-items: stretch;
+  }
+  .block-page .choices {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .block-page .eq > * {
+    flex: 1 1 0;
+    max-height: none;
+  }
+  .block-page .knob-grid {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .block-page {
+    gap: 2px;
+  }
+  .block-page .block-panel {
+    padding-block: 5px;
+  }
+  .block-page .choice .select,
+  .block-page .pickers .select,
+  .block-page .pickers .icon-btn {
+    min-height: 36px;
+    height: 36px;
+  }
+  .block-page .vfader-track {
+    flex-basis: 60px;
+  }
+  .block-page .eq-knobs .knob svg {
+    flex-basis: 24px;
+    min-height: 24px;
+  }
+  .topbar {
+    height: 38px;
+  }
+  .main {
+    padding-top: 0;
+  }
+  .block-strip {
+    top: 0;
+  }
+  .block-strip nav button,
+  .strip-row {
+    height: 29px;
+  }
+  .strip-lanes::before,
+  .strip-lanes::after {
+    top: 14px;
+    bottom: 14px;
   }
 }
 /* ---- wide ---- */
 
-@media (min-width: 820px) {
+@media (min-width: 820px) and (min-height: 501px) {
   :root {
     --tile: 76px;
   }
@@ -2535,7 +2840,7 @@ svg {
     padding-left: 10px;
   }
 }
-@media (min-width: 820px) and (max-width: 1199px) {
+@media (min-width: 820px) and (min-height: 501px) and (max-width: 1199px) {
   .preset-bar {
     grid-template-columns: 1fr auto;
     gap: 8px 16px;
@@ -2547,7 +2852,7 @@ svg {
     justify-self: start;
   }
 }
-@media (min-width: 1000px) {
+@media (min-width: 1000px) and (min-height: 501px) {
   .sidebar {
     display: flex;
     flex: none;
@@ -2573,16 +2878,127 @@ svg {
     opacity: 1;
   }
 }
-@media (min-width: 1000px) and (pointer: coarse) {
+@media (min-width: 1000px) and (min-height: 501px) and (pointer: coarse) {
   .sidebar .preset-more {
     opacity: 1;
   }
 }
-@media (min-width: 820px) and (max-width: 999px) {
+@media (min-width: 820px) and (min-height: 501px) and (max-width: 999px) {
   .brand > span:last-child {
     display: none;
   }
   .top-nav button {
     padding: 0 9px;
+  }
+}
+/* a wide window with little height: the chain and the whole block still fit */
+@media (min-width: 820px) and (min-height: 501px) {
+  .block-head {
+    flex-wrap: nowrap;
+  }
+  .block-head h2 {
+    flex: none;
+  }
+  .pickers {
+    flex: 1;
+    max-width: 620px;
+    margin-right: auto;
+  }
+  .block-tools {
+    margin-left: auto;
+  }
+  .block-panel .eq {
+    flex-direction: row;
+  }
+  .block-panel .eq-curve {
+    flex: 1;
+    width: 0;
+    height: auto;
+    min-height: 200px;
+  }
+  .block-panel .eq-knobs {
+    flex: 0 1 480px;
+  }
+  .block-panel .eq-faders {
+    flex: 0 1 520px;
+  }
+}
+@media (min-width: 820px) and (max-width: 1199px) and (min-height: 501px) {
+  .block-head {
+    flex-wrap: wrap;
+  }
+  .block-head h2 {
+    flex: 1;
+  }
+  .pickers {
+    flex: 1 0 100%;
+    order: 1;
+    max-width: none;
+  }
+}
+@media (min-width: 820px) and (min-height: 501px) and (max-height: 880px) {
+  .main {
+    gap: 8px;
+    padding-block: 8px;
+  }
+  .main:has(.block-panel) {
+    --tile: 60px;
+  }
+  .main:has(.block-panel) .tile {
+    gap: 2px;
+  }
+  .main:has(.block-panel) .tile-name {
+    font-size: 11.5px;
+  }
+  .main:has(.block-panel) .chain-row {
+    padding-block: 6px 8px;
+  }
+  .preset-title-name {
+    font-size: 24px;
+  }
+  .block-panel {
+    padding-block: 12px;
+  }
+  .block-panel .block-body {
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .block-panel .knob {
+    --knob: 64px;
+    width: 96px;
+    padding-block: 4px;
+  }
+  .block-panel .eq-curve {
+    min-height: 0;
+  }
+  .block-panel .eq-knobs .knob {
+    --knob: 33px;
+    width: auto;
+    padding-block: 1px;
+  }
+  .block-panel .eq-fader .vfader-track {
+    height: 110px;
+  }
+}
+@media (min-width: 820px) and (max-width: 1199px) and (min-height: 501px) and (max-height: 880px) {
+  .block-panel .knob-grid {
+    gap: 0;
+  }
+  .block-panel .knob-grid .knob {
+    width: 78px;
+  }
+  .block-panel .controls {
+    column-gap: 12px;
+  }
+}
+@media (min-width: 820px) and (min-height: 501px) and (max-height: 700px) {
+  .main:has(.block-panel) {
+    --tile: 52px;
+  }
+  .block-panel .eq-knobs .knob {
+    --knob: 28px;
+  }
+  .block-panel .eq-fader .vfader-track {
+    height: 90px;
   }
 }

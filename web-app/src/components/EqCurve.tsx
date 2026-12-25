@@ -38,12 +38,11 @@ const snap = (p: FwParam, v: number) =>
 
 export default function EqCurve({ type, params, values, band, onBand, onSet }: EqCurveProps) {
   const svg = useRef<SVGSVGElement>(null);
-  const [w, setW] = useState(600);
+  const [{ w, h }, setSize] = useState({ w: 600, h: 220 });
   const [drag, setDrag] = useState<number | null>(null);
-  const h = w < 500 ? 170 : 220;
 
   useEffect(() => {
-    const ob = new ResizeObserver(([e]) => setW(Math.max(200, Math.round(e.contentRect.width))));
+    const ob = new ResizeObserver(([{ contentRect: r }]) => setSize({ w: Math.max(200, Math.round(r.width)), h: Math.max(60, Math.round(r.height)) }));
     ob.observe(svg.current!);
     return () => ob.disconnect();
   }, []);
@@ -75,7 +74,7 @@ export default function EqCurve({ type, params, values, band, onBand, onSet }: E
   };
 
   return (
-    <svg ref={svg} className="eq-curve" height={h} role="group" aria-label="EQ frequency response">
+    <svg ref={svg} className="eq-curve" role="group" aria-label="EQ frequency response">
       {grid.map((hz) => (
         <g key={hz}>
           <line x1={xOf(hz)} y1={PAD_T} x2={xOf(hz)} y2={h - PAD_B} className="eq-grid-line" />

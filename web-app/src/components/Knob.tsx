@@ -1,11 +1,13 @@
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { resetValue, toPosition, type FwParam } from "../fw/fwParams";
-import { isCentred, usePosition } from "../ui/hooks";
+import { isCentred, useDoubleTap, usePosition } from "../ui/hooks";
 
 interface KnobProps {
   param: FwParam;
   value: number | null;
   onChange: (value: number) => void;
+  /** A finger, the mouse or the keyboard is on it. */
+  onGrab?: () => void;
 }
 
 const SWEEP = 270;
@@ -25,9 +27,16 @@ function arc(from: number, to: number): string {
   return `M ${x0} ${y0} A ${R} ${R} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1} ${y1}`;
 }
 
-export default function Knob({ param, value, onChange }: KnobProps) {
+/** How far a drag goes from end to end, in pixels. */
+const TRAVEL = 160;
+
+/** Up or right turns it up. A second tap or a double-click puts it back to its default. */
+export default function Knob({ param, value, onChange, onGrab }: KnobProps) {
   const c = usePosition(param, value, onChange, resetValue(param));
-  const drag = useRef<{ y: number; pos: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; pos: number; touch: boolean; moved: boolean } | null>(null);
+  const tap = useDoubleTap(c.reset);
+  const touched = useRef(false);
+  const cap = useId();
   const angle = START + c.frac * SWEEP;
   const origin = isCentred(param) ? START + (toPosition(param, 0) / c.max) * SWEEP : START;
 
@@ -37,32 +46,49 @@ export default function Knob({ param, value, onChange }: KnobProps) {
       tabIndex={0}
       {...c.aria}
       title="Drag up or down · Shift for fine steps · Double-click to reset"
+      onFocus={onGrab}
       onKeyDown={c.onKeyDown}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current = { y: e.clientY, pos: c.pos };
-        c.hold();
+        drag.current = { x: e.clientX, y: e.clientY, pos: c.pos, touch: e.pointerType !== "mouse", moved: false };
+        touched.current = drag.current.touch;
+        onGrab?.();
       }}
       onPointerMove={(e) => {
         const d = drag.current;
-        if (d) c.move(d.pos + (d.y - e.clientY) * (c.max / 100) * (e.shiftKey ? 0.15 : 0.65));
+        if (!d) return;
+        const by = e.clientX - d.x + (d.y - e.clientY);
+        if (!d.moved) {
+          if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < (d.touch ? 5 : 2)) return;
+          d.moved = true;
+          c.hold();
+        }
+        c.move(d.pos + by * (c.max / TRAVEL) * (e.shiftKey ? 0.2 : 1));
       }}
       onPointerUp={() => {
+        const d = drag.current;
         drag.current = null;
         c.release();
+        if (d?.touch && !d.moved) tap();
       }}
       onPointerCancel={() => {
         drag.current = null;
         c.release();
       }}
-      onDoubleClick={c.reset}
+      onDoubleClick={() => {
+        if (!touched.current) c.reset();
+      }}
     >
-      <svg viewBox="0 0 64 64" aria-hidden="true">
+      <svg viewBox="0 0 64 60" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+        <linearGradient id={cap} x1="0" y1="0" x2="0" y2="1">
+          <stop className="knob-cap-top" offset="0" />
+          <stop className="knob-cap-bottom" offset="1" />
+        </linearGradient>
         <path className="knob-track" d={arc(START, START + SWEEP)} />
         <path className="knob-value" d={arc(origin, angle)} />
-        <circle className="knob-cap" cx={C} cy={C} r={19} />
-        <line className="knob-pointer" x1={C} y1={C - 8} x2={C} y2={C - 16} transform={`rotate(${angle} ${C} ${C})`} />
+        <circle className="knob-cap" cx={C} cy={C} r={20} fill={`url(#${cap})`} />
+        <line className="knob-pointer" x1={C} y1={C - 9} x2={C} y2={C - 16} transform={`rotate(${angle} ${C} ${C})`} />
       </svg>
       <div className="knob-text">{c.text}</div>
       <div className="knob-label">{param.label}</div>

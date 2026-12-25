@@ -157,7 +157,7 @@ export default function App() {
   const browsing = useFwStore((s) => s.browsing);
   const error = useFwStore((s) => s.error);
   const { isOffline, updateReady } = usePwaState();
-  const sidebar = useMedia("(min-width: 1000px)");
+  const sidebar = useMedia("(min-width: 1000px) and (min-height: 501px)");
   const main = useRef<HTMLElement>(null);
 
   useEffect(() => {

@@ -13,10 +13,11 @@ export function useMedia(query: string): boolean {
   );
 }
 
-export const PHONE = "(max-width: 819px)";
-
-/** Phones, and anything driven by a finger: sliders instead of knobs, no hover-only controls. */
-export const useTouchLayout = () => useMedia("(max-width: 819px), (pointer: coarse)");
+/** A phone, upright or on its side. The same queries as in global.css. */
+export const PHONE = "(max-width: 819px), (max-height: 500px)";
+/** The phone on its side. */
+export const SIDEWAYS = "(max-height: 500px) and (min-width: 560px)";
+export const WIDE = "(min-width: 820px) and (min-height: 501px)";
 
 /**
  * A control's position while it is being moved. The position is held locally during the gesture (so status lines
