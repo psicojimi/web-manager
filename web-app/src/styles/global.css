@@ -1731,23 +1731,57 @@ svg {
 .eq-handle-on .eq-handle-dot {
   fill: var(--text);
 }
-/* the Parametric EQ's sixteen, a band to a column */
-.eq-knobs {
+/* the Parametric EQ: its bands as buttons, and the knobs of the one chosen */
+.eq-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.eq-bands {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
 }
-.eq-knobs .knob {
-  --knob: 46px;
-  width: auto;
-  padding: 3px 0;
+.eq-bands button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 56px;
+  padding: 4px 2px;
+  border-radius: var(--radius-sm);
+  line-height: 1.25;
+  white-space: nowrap;
 }
-.eq-knobs .knob-text {
-  font-size: 12.5px;
+.eq-bands button:hover {
+  background: var(--fill);
+}
+.eq-bands span,
+.eq-bands small {
+  color: var(--text-2);
+  font-size: 11.5px;
   font-stretch: 85%;
 }
-.eq-knobs .knob-label {
-  font-size: 11.5px;
-  font-stretch: 78%;
+.eq-bands small {
+  font-stretch: 75%;
+}
+.eq-bands small:empty {
+  display: none;
+}
+.eq-bands b {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.eq-bands [aria-selected="true"] {
+  background: color-mix(in srgb, var(--mod) 24%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--mod);
+}
+.eq-dials {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
 }
 .eq-faders {
   display: flex;
@@ -2587,19 +2621,25 @@ svg {
     grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
   }
   .block-page .eq-curve {
-    flex: 1 1 64px;
+    flex: 2 1 90px;
     height: auto;
-    min-height: 64px;
-    max-height: 220px;
+    min-height: 90px;
+    max-height: 260px;
   }
-  .block-page .eq-knobs {
-    flex: 1 0 auto;
-    grid-auto-rows: minmax(min-content, 1fr);
+  .block-page .eq-side {
+    flex: none;
+    gap: 8px;
   }
-  .block-page .eq-knobs .knob svg {
-    flex-basis: 34px;
-    min-height: 34px;
-    max-height: 60px;
+  .block-page .eq-bands button {
+    min-height: 50px;
+    padding: 2px;
+  }
+  .block-page .eq-dials .knob {
+    flex: 0 1 33%;
+  }
+  .block-page .eq-dials .knob svg {
+    flex: none;
+    height: 60px;
   }
   .block-page .eq-faders {
     flex: 2 0 auto;
@@ -2651,15 +2691,22 @@ svg {
     font-stretch: 88%;
   }
   .block-page .eq-curve {
-    flex-basis: 52px;
-    min-height: 52px;
+    flex-basis: 70px;
+    min-height: 70px;
   }
-  .block-page .eq-knobs .knob {
-    padding: 0;
+  .block-page .eq-side {
+    gap: 4px;
   }
-  .block-page .eq-knobs .knob svg {
-    flex-basis: 28px;
-    min-height: 28px;
+  .block-page .eq-bands {
+    gap: 4px;
+  }
+  .block-page .eq-bands button {
+    min-height: 44px;
+    padding: 0 2px;
+    line-height: 1.12;
+  }
+  .block-page .eq-dials .knob svg {
+    height: 46px;
   }
   .block-strip {
     padding-block: 2px;
@@ -2704,6 +2751,20 @@ svg {
     flex: 1 1 0;
     max-height: none;
   }
+  .block-page .eq-side {
+    justify-content: space-between;
+    gap: 0;
+  }
+  .block-page .eq-bands {
+    gap: 0 4px;
+  }
+  .block-page .eq-bands button {
+    min-height: 42px;
+  }
+  .block-page .eq-dials .knob svg {
+    height: 40px;
+    min-height: 40px;
+  }
   .block-page .knob-grid {
     flex: 1 1 0;
     min-width: 0;
@@ -2722,10 +2783,6 @@ svg {
   }
   .block-page .vfader-track {
     flex-basis: 60px;
-  }
-  .block-page .eq-knobs .knob svg {
-    flex-basis: 24px;
-    min-height: 24px;
   }
   .topbar {
     height: 38px;
@@ -2953,8 +3010,8 @@ svg {
     height: auto;
     min-height: 200px;
   }
-  .block-panel .eq-knobs {
-    flex: 0 1 480px;
+  .block-panel .eq-side {
+    flex: 0 1 440px;
   }
   .block-panel .eq-faders {
     flex: 0 1 520px;
@@ -3008,10 +3065,17 @@ svg {
   .block-panel .eq-curve {
     min-height: 0;
   }
-  .block-panel .eq-knobs .knob {
-    --knob: 33px;
-    width: auto;
-    padding-block: 1px;
+  .block-panel .eq-side {
+    gap: 4px;
+  }
+  .block-panel .eq-bands button {
+    min-height: 46px;
+    padding: 0 2px;
+    line-height: 1.15;
+  }
+  .block-panel .eq-dials .knob {
+    --knob: 54px;
+    padding-block: 2px;
   }
   .block-panel .eq-fader .vfader-track {
     height: 110px;
@@ -3032,8 +3096,9 @@ svg {
   .main:has(.block-panel) {
     --tile: 52px;
   }
-  .block-panel .eq-knobs .knob {
-    --knob: 28px;
+  .block-panel .eq-dials .knob {
+    --knob: 44px;
+    padding-block: 0;
   }
   .block-panel .eq-fader .vfader-track {
     height: 90px;
