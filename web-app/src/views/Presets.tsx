@@ -8,12 +8,11 @@ import {
   leavePreset,
   loadPreset,
   newPreset,
-  num,
   presetTitle,
   renamePreset,
   savePreset,
   setTab,
-  useFwStatus,
+  useFwField,
   useFwStore,
 } from "../store/fwStore";
 import { NameForm } from "./Controls";
@@ -21,15 +20,13 @@ import { NameForm } from "./Controls";
 export const slotText = (n: number) => String(n).padStart(2, "0");
 
 export function useActivePreset() {
-  const fields = useFwStatus();
-  const presets = useFwStore((s) => s.presets);
-  const id = Math.round(num(fields, "preset") ?? 1);
-  const stored = presets[id - 1];
+  const id = Math.round(Number.parseFloat(useFwField("preset") ?? "") || 1);
+  const stored = useFwStore((s) => s.presets[id - 1]);
   return { id, name: stored ? presetTitle(stored) : `Preset ${id}` };
 }
 
 export function useEdited(): boolean {
-  return isEdited(useFwStatus(), useFwStore((s) => s.dirty));
+  return isEdited(useFwField("edited"), useFwStore((s) => s.dirty));
 }
 
 /** Asks what happens to the unsaved changes before another preset takes their place. */

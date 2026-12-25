@@ -2,7 +2,7 @@ import { ArrowsClockwiseIcon, BluetoothConnectedIcon } from "@phosphor-icons/rea
 import { useEffect, useState } from "react";
 import Sheet from "../components/Sheet";
 import { FOOTSWITCH_MODES } from "../fw/fwParams";
-import { connectBluetooth, connectPedal, disconnectPedal, num, refreshAll, scanPorts, setBrowsing, useFwStatus, useFwStore } from "../store/fwStore";
+import { connectBluetooth, connectPedal, disconnectPedal, num, refreshAll, scanPorts, setBrowsing, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
 import type { LinkStatus } from "../ble/link";
 
 export const STATUS_LABELS: Record<LinkStatus, string> = {
@@ -91,15 +91,18 @@ export function Welcome() {
 /** The connected pedal: how it is doing, reading it again, disconnecting. */
 export function PedalSheet({ onClose }: { onClose: () => void }) {
   const f = useFwStatus();
+  const bat = useFwField("bat");
+  const dsp = useFwField("dsp");
+  const inp = useFwField("in");
   const version = useFwStore((s) => s.version);
   const status = useFwStore((s) => s.linkStatus);
   const level = num(f, "level");
   const mode = num(f, "fs_mode");
-  const input = f.in == null ? null : f.in === "-inf" ? "Silent" : `${parseFloat(f.in).toFixed(1)} dB`;
+  const input = inp == null ? null : inp === "-inf" ? "Silent" : `${parseFloat(inp).toFixed(1)} dB`;
   const facts = [
     ["Firmware", version],
-    ["Battery", f.bat && f.bat !== "?" ? `${f.bat}%` : null],
-    ["Processor", f.dsp ? `${Math.round(Number(f.dsp))}%` : null],
+    ["Battery", bat && bat !== "?" ? `${bat}%` : null],
+    ["Processor", dsp ? `${Math.round(Number(dsp))}%` : null],
     ["Input", input],
     ["Master knob", level == null ? null : `${Math.round(level * 100)}%`],
     ["Footswitches", mode == null ? null : FOOTSWITCH_MODES[Math.round(mode)]],

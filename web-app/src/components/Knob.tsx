@@ -1,4 +1,4 @@
-import { useId, useRef } from "react";
+import { memo, useId, useRef } from "react";
 import { resetValue, toPosition, type FwParam } from "../fw/fwParams";
 import { isCentred, useDoubleTap, usePosition } from "../ui/hooks";
 
@@ -31,7 +31,10 @@ function arc(from: number, to: number): string {
 const TRAVEL = 160;
 
 /** Up or right turns it up. A second tap or a double-click puts it back to its default. */
-export default function Knob({ param, value, onChange, onGrab }: KnobProps) {
+const sameParam = (a: FwParam, b: FwParam) =>
+  a === b || (a.key === b.key && a.label === b.label && a.lo === b.lo && a.hi === b.hi && a.fmt === b.fmt && a.step === b.step && a.unit === b.unit && a.log === b.log && a.def === b.def);
+
+function Knob({ param, value, onChange, onGrab }: KnobProps) {
   const c = usePosition(param, value, onChange, resetValue(param));
   const drag = useRef<{ x: number; y: number; pos: number; touch: boolean; moved: boolean } | null>(null);
   const tap = useDoubleTap(c.reset);
@@ -95,3 +98,6 @@ export default function Knob({ param, value, onChange, onGrab }: KnobProps) {
     </div>
   );
 }
+
+/** Drawn again only for a new value: what its callbacks do depends on its param alone. */
+export default memo(Knob, (a, b) => a.value === b.value && sameParam(a.param, b.param));

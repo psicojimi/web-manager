@@ -49,7 +49,13 @@ export function registerPwa(): void {
 
   window.addEventListener("load", () => {
     let refreshing = false;
+    // (the first visit: the worker takes over a page that is already the newest)
+    let first = !navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (first) {
+        first = false;
+        return;
+      }
       if (refreshing) return;
       refreshing = true;
       window.location.reload();

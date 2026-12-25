@@ -1,5 +1,5 @@
 import { ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, SlidersHorizontalIcon, TrashIcon } from "@phosphor-icons/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import BlockIcon from "../components/BlockIcon";
 import EqEditor, { EqPresetPicker } from "../components/EqEditor";
 import Knob from "../components/Knob";
@@ -10,7 +10,7 @@ import { findInstalledModule, isInstalledNum, knobKey, knobParam, typeChoicesFor
 import { meterText, parseLvb } from "../fw/fwLevels";
 import { EQ_PRESETS, instBlock, isSlotBlock, rowOk, SCENE_NAMES, sceneNameKey, SCENES, SLOT_PICKERS, type InstId, type FwParam, type SlotBlock } from "../fw/fwParams";
 import { locate, models, switchModel } from "../fw/fwSlots";
-import { fwSet, leavePreset, loadPreset, num, savePreset, setBlockOn, setBlockOpen, setScene, setSelectedBlock, setTab, undo, useFwStatus, useFwStore } from "../store/fwStore";
+import { fwSet, leavePreset, loadPreset, num, savePreset, setBlockOn, setBlockOpen, setScene, setSelectedBlock, setTab, undo, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
 import { laneList, laneOf, useChain, type Chain } from "../ui/chain";
 import { PHONE, SIDEWAYS, useMedia } from "../ui/hooks";
 import { Switch } from "./Controls";
@@ -245,7 +245,25 @@ function Choice({ param, value, onChange }: { param: FwParam; value: number | nu
 /** Knobs side by side on a phone, by how many there are: upright, and where the screen is short. */
 const columns = (n: number): [number, number] => [n < 4 ? n : n === 4 ? 2 : n === 8 ? 4 : 3, n < 6 ? n : Math.ceil(n / 2)];
 
-function BlockPanel({ chain, id, levels }: { chain: Chain; id: InstId; levels: [number, number] | null }) {
+function BlockLevels({ id }: { id: InstId }) {
+  const text = useFwField("lvb");
+  useFwField("t"); // (every line: the peaks fall while the levels stay put)
+  const levels = useMemo(() => parseLvb(text)?.get(id), [text, id]);
+  if (!levels) return null;
+  return (
+    <div className="block-levels">
+      {(["In", "Out"] as const).map((name, i) => (
+        <div key={name}>
+          <span>{name}</span>
+          <LevelMeter db={levels[i]} horizontal label={name} />
+          <span>{meterText(levels[i])}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
   const fields = chain.f;
   const fxModules = useFwStore((s) => s.fxModules);
   const fxLoaded = useFwStore((s) => s.fxLoaded);
@@ -321,25 +339,22 @@ function BlockPanel({ chain, id, levels }: { chain: Chain; id: InstId; levels: [
           </div>
         )}
 
-        {levels && (
-          <div className="block-levels">
-            {(["In", "Out"] as const).map((name, i) => (
-              <div key={name}>
-                <span>{name}</span>
-                <LevelMeter db={levels[i]} horizontal label={name} />
-                <span>{meterText(levels[i])}</span>
-              </div>
-            ))}
-          </div>
-        )}
+        <BlockLevels id={id} />
       </div>
     </section>
   );
 }
 
+const isOn = (chain: Chain, id: InstId) => {
+  const { on } = instBlock(id);
+  return on ? (num(chain.f, on) ?? 1) > 0.5 : true;
+};
+/** All that the strip shows. */
+const stripKey = (c: Chain) => JSON.stringify([c.lanes, c.activeId, c.order.map((id) => [c.names[id], isOn(c, id)])]);
+
 /** Phones: the way back to the chain, and every block one tap away. */
-function BlockStrip({ chain }: { chain: Chain }) {
-  const { f, lanes, names, activeId } = chain;
+const BlockStrip = memo(function BlockStrip({ chain }: { chain: Chain }) {
+  const { lanes, names, activeId } = chain;
   const row = useRef<HTMLElement>(null);
   useEffect(() => {
     row.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
@@ -347,7 +362,7 @@ function BlockStrip({ chain }: { chain: Chain }) {
 
   const stop = (id: InstId) => {
     const b = instBlock(id);
-    const on = b.on ? (num(f, b.on) ?? 1) > 0.5 : true;
+    const on = isOn(chain, id);
     return (
       <button key={id} className={on ? "strip-on" : ""} data-module={b.module} aria-label={names[id]} aria-current={id === activeId || undefined} onClick={() => setSelectedBlock(id)}>
         <BlockIcon module={b.module} />
@@ -376,15 +391,14 @@ function BlockStrip({ chain }: { chain: Chain }) {
       <UndoButton />
     </header>
   );
-}
+}, (a, b) => stripKey(a.chain) === stripKey(b.chain));
 
 export function SoundView() {
   const chain = useChain();
   const phone = useMedia(PHONE);
   const open = useFwStore((s) => s.blockOpen);
-  const lvb = useMemo(() => parseLvb(chain.f.lvb), [chain.f.lvb]);
   const id = chain.activeId;
-  const panel = id && <BlockPanel key={id} chain={chain} id={id} levels={lvb?.get(id) ?? null} />;
+  const panel = id && <BlockPanel key={id} chain={chain} id={id} />;
 
   if (phone && open && panel)
     return (
@@ -396,7 +410,7 @@ export function SoundView() {
   return (
     <>
       <PresetBar />
-      <SignalChain chain={chain} lvb={lvb} />
+      <SignalChain chain={chain} />
       {!panel ? (
         <section className="panel empty">This chain has no blocks yet. Add one with the + button.</section>
       ) : phone ? (

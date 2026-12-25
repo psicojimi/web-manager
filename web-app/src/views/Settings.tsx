@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { clearDebugLog, copyDebugLog, downloadDebugLog } from "../ble/debugLog";
 import EqEditor, { EqPresetPicker } from "../components/EqEditor";
 import { footswitchJobs, GEQ_PRESETS, groupShown, parametric, SETTING_DEFAULTS, SETTING_HINTS, SETTINGS_GROUPS, type FwSetting, type SettingsGroup } from "../fw/fwParams";
-import { clearConsole, fwSet, num, sendCommand, sendUi, setSettingsSection, useFwStatus, useFwStore, type SettingsSection } from "../store/fwStore";
+import { clearConsole, fwSet, num, sendCommand, sendUi, setSettingsSection, useFwField, useFwStatus, useFwStore, type SettingsSection } from "../store/fwStore";
 import { useMedia, WIDE } from "../ui/hooks";
 import { currentTheme, saveTheme, THEMES } from "../ui/theme";
 import { SettingControl, shownSettings, Switch } from "./Controls";
@@ -97,16 +97,17 @@ function Remote() {
 }
 
 function Device() {
-  const f = useFwStatus();
+  const dsp = useFwField("dsp");
+  const bat = useFwField("bat");
   const version = useFwStore((s) => s.version);
   const connected = useFwStore((s) => s.connected);
   const modules = useFwStore((s) => s.fxModules);
   const store = useFwStore((s) => s.fxStore);
-  const up = num(f, "t");
+  const up = num({ t: useFwField("t") ?? "" }, "t");
   const rows = [
     ["Firmware", version ?? "—"],
-    ["Processor", f.dsp ? `${f.dsp}%` : "—"],
-    ["Battery", f.bat && f.bat !== "?" ? `${f.bat}%` : "—"],
+    ["Processor", dsp ? `${dsp}%` : "—"],
+    ["Battery", bat && bat !== "?" ? `${bat}%` : "—"],
     ["On for", up == null ? "—" : up < 60 ? `${Math.round(up)} s` : `${Math.floor(up / 60)} min`],
   ];
   return (
@@ -228,7 +229,7 @@ function useGroups(): { id: number; group: SettingsGroup; settings: FwSetting[] 
   const settings = useFwStore((s) => s.settings);
   const known = Object.keys(settings).length > 0;
   const model = Math.round(num(f, "model") ?? 0);
-  const exp = f.exp?.split(",")[0] ?? null;
+  const exp = useFwField("exp")?.split(",")[0] ?? null;
   return SETTINGS_GROUPS.map((group, id) => ({ id, group, settings: shownSettings(group.settings, settings) })).filter(
     (g) => g.settings.length > 0 && groupShown(g.group, model, exp) && (!known || !g.group.needs || g.group.needs in settings)
   );

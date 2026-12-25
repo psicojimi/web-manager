@@ -17,7 +17,7 @@ import Slider from "../components/Slider";
 import VerticalFader from "../components/VerticalFader";
 import { parseLv, type Levels } from "../fw/fwLevels";
 import { DRUM_PATTERNS, LOOP_STATES, loopSeconds, MIXER_SETTINGS, PRESET_VOLUME, SETTING_DEFAULTS, SETTINGS_GROUPS, type FwParam } from "../fw/fwParams";
-import { fwSet, num, requestLoopWave, sendLoopAction, setDrums, setTuner, useFwStatus, useFwStore } from "../store/fwStore";
+import { fwSet, num, requestLoopWave, sendLoopAction, setDrums, setTuner, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
 import { SettingControl, shownSettings, Switch } from "./Controls";
 
 const TICKS = Array.from({ length: 21 }, (_, i) => (i - 10) * 5);
@@ -74,7 +74,8 @@ export function LooperView() {
   const [clearing, setClearing] = useState(false);
   const st = f.loop ?? "empty";
   const len = num(f, "loop_len_ms");
-  const pos = num(f, "loop_pos_ms");
+  const at = Number.parseFloat(useFwField("loop_pos_ms") ?? "");
+  const pos = Number.isFinite(at) ? at : null;
   const undo = num(f, "loop_undo") ?? 0;
   const play = num(f, "loop_play") ?? 0;
   const rev = (play & 1) !== 0;
@@ -248,7 +249,9 @@ const CHANNELS: { param: FwParam; meter: keyof Levels; name: string }[] = [
 export function MixerView() {
   const f = useFwStatus();
   const settings = useFwStore((s) => s.settings);
-  const lv = useMemo(() => parseLv(f.lv), [f.lv]);
+  const levels = useFwField("lv");
+  useFwField("t"); // (every line: the peaks fall while the levels stay put)
+  const lv = useMemo(() => parseLv(levels), [levels]);
   const meters = (settings[METERS.key] ?? 0) > 0.5;
   const master = num(f, "level");
 

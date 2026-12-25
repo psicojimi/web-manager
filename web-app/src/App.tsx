@@ -15,7 +15,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { downloadDebugLog } from "./ble/debugLog";
 import { applyPwaUpdate, usePwaState } from "./pwa";
-import { clearError, num, setBrowsing, setSettingsSection, setTab, useFwStatus, useFwStore, type FwTab } from "./store/fwStore";
+import { clearError, setBrowsing, setSettingsSection, setTab, useFwField, useFwStore, type FwTab } from "./store/fwStore";
 import { PHONE, useMedia } from "./ui/hooks";
 import { PedalSheet, STATUS_LABELS, Welcome } from "./views/Connect";
 import { LeaveSheet, PresetList, PresetsView } from "./views/Presets";
@@ -47,23 +47,26 @@ const isTool = (t: FwTab) => TOOLS.some((x) => x.id === t);
 
 /** What is running on the pedal now, page by page: a dot on its button. */
 function useRunning(): (id: FwTab) => "rec" | "on" | null {
-  const f = useFwStatus();
+  const tuner = useFwField("tuner");
+  const drums = useFwField("drums");
+  const loop = useFwField("loop");
   return (id) => {
-    if (id === "tuner") return f.tuner === "1" ? "on" : null;
-    if (id === "drums") return f.drums === "1" ? "on" : null;
-    if (id === "looper") return f.loop === "rec" || f.loop === "dub" ? "rec" : f.loop === "play" ? "on" : null;
+    if (id === "tuner") return tuner === "1" ? "on" : null;
+    if (id === "drums") return drums === "1" ? "on" : null;
+    if (id === "looper") return loop === "rec" || loop === "dub" ? "rec" : loop === "play" ? "on" : null;
     return null;
   };
 }
 
 function TopBar({ tab, editing }: { tab: FwTab; editing: boolean }) {
-  const f = useFwStatus();
+  const bat = useFwField("bat");
+  const load = Number.parseFloat(useFwField("dsp") ?? "");
   const status = useFwStore((s) => s.linkStatus);
   const running = useRunning();
   const [sheet, setSheet] = useState(false);
   const linked = status === "connected" || status === "reconnecting";
-  const battery = f.bat != null && f.bat !== "?" ? Number(f.bat) : null;
-  const dsp = num(f, "dsp");
+  const battery = bat != null && bat !== "?" ? Number(bat) : null;
+  const dsp = Number.isFinite(load) ? load : null;
   const low = battery != null && battery <= 10;
   const Battery = low ? BatteryLowIcon : BatteryHighIcon;
 
