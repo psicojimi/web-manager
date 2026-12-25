@@ -349,12 +349,10 @@ fn update_channel(app: tauri::AppHandle) -> update::Channel {
     update::channel(&app)
 }
 
-/// Choose the update channel, then look for updates on it.
+/// Choose the update channel.
 #[tauri::command]
-fn set_update_channel(app: tauri::AppHandle, hub: State<'_, Hub>, channel: update::Channel) -> Result<(), String> {
-    update::set_channel(&app, channel)?;
-    hub.command(Cmd::CheckUpdates);
-    Ok(())
+fn set_update_channel(app: tauri::AppHandle, channel: update::Channel) -> Result<(), String> {
+    update::set_channel(&app, channel)
 }
 
 /// Open a firmware release page in the browser (only this repository's releases).

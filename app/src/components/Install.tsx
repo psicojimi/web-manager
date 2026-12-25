@@ -653,10 +653,14 @@ function NewestRelease({ onSaved }: { onSaved: () => void }) {
   const downloading = useRelease((s) => s.downloading);
   const downloaded = useRelease((s) => s.downloaded);
   const error = useRelease((s) => s.error);
+  // looked up when the page is opened: the app itself says nothing of new versions
+  useEffect(() => {
+    if (!r) void checkRelease();
+  }, []);
   useEffect(() => {
     if (r?.supported && !downloaded) void downloadRelease();
   }, [r, downloaded]);
-  // (also when the top bar started the download): list the folder again once the file is there
+  // list the folder again once the file is there
   useEffect(() => {
     if (downloaded) onSaved();
   }, [downloaded, onSaved]);

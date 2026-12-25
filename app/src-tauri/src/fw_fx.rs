@@ -22,15 +22,41 @@ pub const HEAD: usize = 128;
 pub const HEAD_V1: usize = 80;
 pub const KNOB: usize = 32;
 pub const LABEL: usize = 12;
-pub const MAX_KNOBS: usize = 8;
+/// (build 178: 16, the module ABI 3; before, 8)
+pub const MAX_KNOBS: usize = 16;
 pub const ID_LEN: usize = 24;
 /// A preset's type value for an installed module starts here (osfx_number); below it, the firmware's own types.
 pub const NUM_BASE: u32 = 0x80_0000;
-/// The block kinds as the pedal numbers them (dsp/fx_engine.h K_*): OD/FX, Mod, Delay, Reverb.
+/// The block kinds as the pedal numbers them (dsp/fx_engine.h K_*): OD/FX, Mod, Delay, Reverb; build 178: also Gate, EQ,
+/// Wah, AMP and Comp.
+pub const K_GATE: u8 = 0;
 pub const K_OD: u8 = 1;
+pub const K_EQ: u8 = 4;
 pub const K_MOD: u8 = 5;
 pub const K_DLY: u8 = 6;
 pub const K_REV: u8 = 7;
+pub const K_WAH: u8 = 8;
+pub const K_AMP: u8 = 10;
+pub const K_COMP: u8 = 11;
+/// No block takes it (os::Kind Other). Not 0: that is the Gate.
+pub const K_NONE: u8 = 255;
+
+/// The block a file is for, as the pedal numbers them: its `block` byte (5 .. 9), else its kind's (Drive, Mod, Delay,
+/// Reverb).
+fn file_kind(kind: u8, block: u8) -> u8 {
+    match (kind, block) {
+        (_, 5) => K_AMP,
+        (_, 6) => K_COMP,
+        (_, 7) => K_GATE,
+        (_, 8) => K_WAH,
+        (_, 9) => K_EQ,
+        (0, 0) => K_OD,
+        (1, 0) => K_MOD,
+        (2, 0) => K_DLY,
+        (3, 0) => K_REV,
+        _ => K_NONE,
+    }
+}
 /// A module's knob, in its own units.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Knob {
@@ -56,7 +82,7 @@ pub struct Module {
     /// What a preset stores as the block's type for it: a factory type's small number (also an installed module that
     /// replaces a factory one, having its id), else `num`. (`val=`; without it, `num`.)
     pub val: u32,
-    /// [`K_OD`], [`K_MOD`], [`K_DLY`], [`K_REV`].
+    /// [`K_OD`], [`K_MOD`], [`K_DLY`], [`K_REV`], ...
     pub kind: u8,
     pub flags: u32,
     pub ver: u32,
@@ -87,6 +113,15 @@ pub struct Store {
     /// The module file format and ABI the pedal runs (`format=`, `abi=`), if it says.
     pub format: Option<u32>,
     pub abi: Option<u32>,
+    /// The newest ABI it takes (build 178, `abi_max=`): it runs `abi` to this one.
+    pub abi_max: Option<u32>,
+}
+
+impl Store {
+    /// Does the pedal run modules of this ABI? (yes when it doesn't say)
+    pub fn runs_abi(&self, abi: u32) -> bool {
+        self.abi.is_none_or(|lo| (lo..=self.abi_max.unwrap_or(lo)).contains(&abi))
+    }
 }
 
 /// `%XX` back to the byte; anything else as it is. Bytes that aren't UTF-8 come out as U+FFFD.
@@ -128,6 +163,7 @@ pub fn parse_fxlist(line: &str) -> Option<Store> {
         max: get("max").and_then(|v| v.parse().ok()),
         format: get("format").and_then(|v| v.parse().ok()),
         abi: get("abi").and_then(|v| v.parse().ok()),
+        abi_max: get("abi_max").and_then(|v| v.parse().ok()),
     })
 }
 
@@ -200,7 +236,7 @@ pub struct FileInfo {
     pub format: u16,
     pub abi: u16,
     pub size: u32,
-    /// As the pedal numbers kinds ([`K_OD`] ...); 0: "Other", which no block takes.
+    /// As the pedal numbers kinds ([`K_OD`] ...); [`K_NONE`]: "Other", which no block takes.
     pub kind: u8,
     pub flags: u32,
     pub cost: u32,
@@ -248,8 +284,8 @@ pub fn inspect(b: &[u8]) -> Result<FileInfo, String> {
     if b.len() < body {
         return Err("the file is cut short".into());
     }
-    // the header's kind is os::Kind (Drive, Mod, Delay, Reverb, Other); the pedal's lists use the block kinds
-    let kind = [K_OD, K_MOD, K_DLY, K_REV].get(b[52] as usize).copied().unwrap_or(0);
+    // the header's kind is os::Kind (Drive, Mod, Delay, Reverb, Other) and its block; the pedal's lists use the block kinds
+    let kind = file_kind(b[52], b[55]);
     let mut knobs = Vec::new();
     let mut label_at = head + nknobs * KNOB;
     let labels_end = label_at + nlabels * LABEL;
@@ -277,7 +313,7 @@ pub fn inspect(b: &[u8]) -> Result<FileInfo, String> {
         Some("it's in the old module format, without an id: build it again with the current SDK (tools/osfx.py build)".to_string())
     } else if !valid_id(&id) {
         Some(format!("its id “{id}” isn't valid (lower-case letters and digits, then also . _ -, at most 24)"))
-    } else if kind == 0 {
+    } else if kind == K_NONE {
         Some("it's of kind Other: no block of the pedal takes it".to_string())
     } else if nknobs > MAX_KNOBS || label_at != labels_end {
         Some("its knobs don't add up: it's damaged".to_string())
@@ -353,6 +389,16 @@ pub mod tests {
         b
     }
 
+    /// A module for one of the blocks named by the header's block byte (build 178).
+    pub fn for_block(id: &str, block: u8) -> Vec<u8> {
+        let mut b = file(id, "X", 0, 1, 0, &[], 10);
+        b[55] = block;
+        b[12..16].fill(0);
+        let crc = crc32(&b);
+        b[12..16].copy_from_slice(&crc.to_le_bytes());
+        b
+    }
+
     pub fn fuzz() -> Vec<u8> {
         file(
             "jane.fuzz-face",
@@ -380,12 +426,16 @@ pub mod tests {
 
     #[test]
     fn fxlist_reply() {
-        let full = Store { count: 31, used: 2, places: 64, free: Some(2031616), max: None, format: None, abi: None };
+        let full = Store { count: 31, used: 2, places: 64, free: Some(2031616), max: None, format: None, abi: None, abi_max: None };
         assert_eq!(parse_fxlist("fxlist n=31 store=2/64 free=2031616"), Some(full));
         assert_eq!(parse_fxlist("fxlist n=0 store=0/64 free=2097152").unwrap().count, 0);
         // the build 77 work in progress
         let wip = parse_fxlist("fxlist n=29 store=0/63 max=32704 format=2 abi=2").unwrap();
         assert_eq!((wip.count, wip.used, wip.places, wip.free, wip.max, wip.format, wip.abi), (29, 0, 63, None, Some(32704), Some(2), Some(2)));
+        // build 178: a range of ABIs
+        let r = parse_fxlist("fxlist n=29 store=0/63 max=32704 format=2 abi=2 abi_max=3").unwrap();
+        assert_eq!((1..=4).map(|a| r.runs_abi(a)).collect::<Vec<_>>(), [false, true, true, false]);
+        assert!(wip.runs_abi(2) && !wip.runs_abi(3));
         assert_eq!(parse_fxlist("? fxlist"), None);
         assert_eq!(parse_fxlist("fxlist n=3"), None);
         assert_eq!(parse_fxlist("fxlistx n=3 store=0/64 free=1"), None);
@@ -456,6 +506,16 @@ pub mod tests {
         for (k, want) in [(1, K_MOD), (2, K_DLY), (3, K_REV)] {
             assert_eq!(inspect(&file("a.b", "X", k, 1, 0, &[], 10)).unwrap().kind, want);
         }
+        // build 178: the block byte names the blocks os::Kind hasn't
+        for (block, want) in [(5, K_AMP), (6, K_COMP), (7, K_GATE), (8, K_WAH), (9, K_EQ)] {
+            let i = inspect(&for_block("a.b", block)).unwrap();
+            assert_eq!((i.kind, i.blocked), (want, None));
+        }
+        assert!(inspect(&for_block("a.b", 10)).unwrap().blocked.is_some(), "a block this Manager doesn't know");
+        // 16 knobs, no more
+        let knob: KnobSpec = ("K", 0.0, 1.0, 0.5, 1, 0, &[]);
+        assert_eq!(inspect(&file("a.b", "X", 0, 1, 0, &[knob; 16], 10)).unwrap().blocked, None);
+        assert!(inspect(&file("a.b", "X", 0, 1, 0, &[knob; 17], 10)).unwrap().blocked.is_some());
     }
 
     #[test]

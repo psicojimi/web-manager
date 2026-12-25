@@ -254,10 +254,6 @@ impl Hub {
             let kind = if path.to_ascii_lowercase().ends_with(".nam") { Kind::Amp } else { Kind::Ir };
             worker.start_import(import::Request { kind, slot: 9, path, optimised: true, normalise: true }, true);
         }
-        // debug builds only check when asked (and never install)
-        if !cfg!(debug_assertions) {
-            worker.check_updates(false);
-        }
         thread::Builder::new()
             .name("open-stomp-hub".into())
             .spawn(move || worker.run(rx))
@@ -655,7 +651,7 @@ impl Worker {
                 }
             }
             Cmd::StopReplay => self.dev.stop_replay(),
-            Cmd::CheckUpdates if !self.update.busy() => self.check_updates(true),
+            Cmd::CheckUpdates if !self.update.busy() => self.check_updates(),
             Cmd::OpenRelease => {
                 if let Some(url) = self.update.url() {
                     update::open(url);
@@ -685,9 +681,9 @@ impl Worker {
     }
 
     /// Upload a finished conversion, and say how it went.
-    fn check_updates(&mut self, manual: bool) {
+    fn check_updates(&mut self) {
         let tx = self.tx.clone();
-        update::check(self.app.clone(), manual, move |e| {
+        update::check(self.app.clone(), true, move |e| {
             let _ = tx.send(Msg::Update(e));
         });
     }

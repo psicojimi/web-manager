@@ -19,6 +19,7 @@ import {
   PEDAL_BUTTONS,
   SETTING_DEFAULTS,
   SETTINGS_GROUPS,
+  FOOTSWITCH_ACTIONS,
   footswitchJobs,
   THEME_ROLES,
   type ButtonAction,
@@ -26,7 +27,7 @@ import {
   MAP_OWN,
   PEDAL_ACTIONS,
 } from "../fwParams";
-import { kindNumber, knobKey } from "../fwModules";
+import { kindNumber, knobKey, MAX_KNOBS } from "../fwModules";
 import { FwSettingRow } from "./FwControls";
 import { buildOf } from "../fwData";
 import FwEq from "./FwEq";
@@ -44,14 +45,14 @@ export function Row({ s: given }: { s: FwSetting }) {
   const themes = useFw((st) => st.themes);
   const busy = useFw((st) => st.busy != null);
   const has = s.key in settings;
-  const tenOd = useFwField((f) => ("pos_drive4" in f ? 1 : 0)) > 0;
+  const jobs = useFwField((f) => footswitchJobs(f).length);
   if (s.newer && !has) return null;
   // build 104: a switch packed in a setting with others (bit s.bit of its value)
   const packed = has ? Math.round(settings[s.key]) : 0;
   const value = !has ? null : s.bit != null ? (packed >> s.bit) & 1 : settings[s.key];
   return (
     <FwSettingRow
-      param={s.key === "fs_left" || s.key === "fs_right" ? { ...s, labels: footswitchJobs(tenOd) } : s}
+      param={s.key === "fs_left" || s.key === "fs_right" ? { ...s, labels: FOOTSWITCH_ACTIONS.slice(0, jobs) } : s}
       value={value}
       labels={s.themes ? themes : undefined}
       unsaved={unsaved.includes(s.key)}
@@ -171,11 +172,11 @@ function targetLabels(): Map<string, string> {
     });
     for (const [k, l] of at) m.set(k, `${b.name}: ${l.join(" / ")}`);
   }
-  // build 77: an installed effect module's knobs (od_m0..7, ...; a copy's k0..7): which knob depends on the module
+  // build 77: an installed effect module's knobs (od_m0..15, ...; a copy's k0..15): which knob depends on the module
   for (const id of INSTANCES) {
     const b = instBlock(id);
     if (kindNumber(b.kind) == null) continue;
-    for (let j = 0; j < 8; j++) if (!m.has(knobKey(id, j))) m.set(knobKey(id, j), `${b.name}: Module knob ${j + 1}`);
+    for (let j = 0; j < MAX_KNOBS; j++) if (!m.has(knobKey(id, j))) m.set(knobKey(id, j), `${b.name}: Module knob ${j + 1}`);
   }
   m.set("chain_free", "Chain: Free (on) / Fixed");
   m.set("p_vol", "Mixer: This preset"); // build 92

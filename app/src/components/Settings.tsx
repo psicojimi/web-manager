@@ -24,13 +24,11 @@ import { useEffect, useId, useState } from "react";
 import { reloadCustomCss, setCustomCss, setTheme, setUpdateChannel, STARTER_THEME, THEMES, usePrefs, type ThemeId, type UpdateChannel } from "../prefs";
 import { openInstall } from "../install";
 import { refreshDevices, setDevice, setVolume, startPassthrough, stopPassthrough, usePassthrough, volumeText, type AudioDevice } from "../passthrough";
-import { checkRelease } from "../fwRelease";
 import { setFwUi, useFw } from "../fw";
 import { goToPage } from "./CustomFirmware";
 import { openLink, send, useReadOnlyReason, useStore } from "../store";
 import { DOCS } from "../text";
 import { askAllAgain, useSkippedCount } from "../dialogs";
-import type { UpdateState } from "../types";
 import { closeDialog, openDialog, openSettings, setShowLog, useUi, type SettingsSection } from "../ui";
 import { CloseButton, Message, Modal } from "./Modal";
 import Slider from "./Slider";
@@ -592,31 +590,9 @@ function Advanced() {
   );
 }
 
-function updateStatus(u: UpdateState | undefined): string | null {
-  switch (u?.kind) {
-    case "checking":
-      return "Checking…";
-    case "upToDate":
-      return "You have the latest version.";
-    case "available":
-      return `Version ${u.version} is available.`;
-    case "downloading":
-    case "ready":
-    case "installing":
-      return `Updating to ${u.version}.`;
-    case "failed":
-      return u.message;
-    default:
-      return null;
-  }
-}
-
 function About() {
   const version = useStore((s) => s.sections.catalog?.appVersion);
   const lib = useStore((s) => s.sections.catalog?.libVersion);
-  const u = useStore((s) => s.sections.update);
-  const busy = u?.kind === "checking" || u?.kind === "downloading" || u?.kind === "ready" || u?.kind === "installing";
-  const status = updateStatus(u);
   const channel = usePrefs((p) => p.updateChannel);
   return (
     <>
@@ -629,41 +605,23 @@ function About() {
           </p>
         </div>
       </div>
-      <Group title="Updates">
+      <Group title="Downloads">
         <div className="setting">
           <div className="setting-text">
             <label className="setting-label" htmlFor="update-channel">
-              Update Channel
+              Channel
             </label>
             <span className="setting-description">
               {channel === "beta"
-                ? "New Manager and firmware versions as soon as they're out, to try new features early. They may have bugs."
-                : "Stable versions only. Choose Beta to try new features early, before they are released to everyone."}
+                ? "The Install page and the effects library list new versions as soon as they're out, to try new features early. They may have bugs."
+                : "The Install page and the effects library list stable versions only. Choose Beta to try new features early, before they are released to everyone."}
             </span>
           </div>
-          <select id="update-channel" className="select" value={channel} disabled={busy} onChange={(e) => void setUpdateChannel(e.target.value as UpdateChannel)}>
+          <select id="update-channel" className="select" value={channel} onChange={(e) => void setUpdateChannel(e.target.value as UpdateChannel)}>
             <option value="stable">Stable</option>
             <option value="beta">Beta</option>
           </select>
         </div>
-        <div className="settings-buttons">
-          <button
-            className="button"
-            disabled={busy}
-            onClick={() => {
-              send({ type: "checkUpdates" });
-              void checkRelease(); // and the newest Open Stomp firmware (fwRelease.ts)
-            }}
-          >
-            <ArrowsClockwiseIcon size={15} /> Check for Updates
-          </button>
-          {u?.kind === "available" && (
-            <button className="button button-primary" onClick={() => send({ type: "openRelease" })}>
-              Get Version {u.version}
-            </button>
-          )}
-        </div>
-        {status && <Message tone={u?.kind === "failed" ? "bad" : "dim"}>{status}</Message>}
       </Group>
       <Group title="Links">
         <div className="settings-buttons">
