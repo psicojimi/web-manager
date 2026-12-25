@@ -2,7 +2,10 @@ import { DotsThreeIcon, MagnifyingGlassIcon, PlusIcon, XIcon } from "@phosphor-i
 import { useEffect, useRef, useState } from "react";
 import Sheet, { ConfirmSheet } from "../components/Sheet";
 import {
+  closeLeaving,
   deletePreset,
+  isEdited,
+  leavePreset,
   loadPreset,
   newPreset,
   num,
@@ -25,11 +28,31 @@ export function useActivePreset() {
   return { id, name: stored ? presetTitle(stored) : `Preset ${id}` };
 }
 
-/** Changes not saved in the preset: as the pedal says, or older firmware, what was changed here. */
 export function useEdited(): boolean {
-  const { edited } = useFwStatus();
-  const dirty = useFwStore((s) => s.dirty);
-  return edited == null ? dirty : edited === "1";
+  return isEdited(useFwStatus(), useFwStore((s) => s.dirty));
+}
+
+/** Asks what happens to the unsaved changes before another preset takes their place. */
+export function LeaveSheet({ go }: { go: () => void }) {
+  const active = useActivePreset();
+  const then = (action?: () => void) => () => {
+    action?.();
+    closeLeaving();
+    go();
+  };
+  return (
+    <Sheet title="Save the changes?" onClose={closeLeaving}>
+      <p className="sheet-text">“{active.name}” has changes that aren't saved. Loading another preset loses them.</p>
+      <div className="sheet-actions">
+        <button className="btn btn-danger" onClick={then()}>
+          Don't save
+        </button>
+        <button className="btn btn-primary" onClick={then(() => savePreset(active.id, active.name))}>
+          Save
+        </button>
+      </div>
+    </Sheet>
+  );
 }
 
 /** Save the current sound into any slot, under any name. */
@@ -104,7 +127,7 @@ function PresetSheet({ id, onClose }: { id: number; onClose: () => void }) {
       <div className="menu">
         {stored ? (
           <>
-            <button onClick={done(() => loadPreset(id))}>Load</button>
+            <button onClick={done(() => leavePreset(() => loadPreset(id)))}>Load</button>
             <button onClick={() => setStep("rename")}>Rename</button>
             <button onClick={() => (id === active.id ? done(() => savePreset(id, active.name))() : setStep("replace"))}>Save the current sound here</button>
             <button className="menu-danger" onClick={() => setStep("delete")}>
@@ -114,8 +137,8 @@ function PresetSheet({ id, onClose }: { id: number; onClose: () => void }) {
         ) : (
           <>
             <button onClick={done(() => savePreset(id, active.name))}>Save the current sound here</button>
-            <button onClick={done(() => newPreset(id, true))}>New preset, free chain</button>
-            <button onClick={done(() => newPreset(id, false))}>New preset, fixed chain</button>
+            <button onClick={done(() => leavePreset(() => newPreset(id, true)))}>New preset, free chain</button>
+            <button onClick={done(() => leavePreset(() => newPreset(id, false)))}>New preset, fixed chain</button>
           </>
         )}
       </div>
@@ -175,8 +198,10 @@ export function PresetList({ onLoad }: { onLoad?: () => void }) {
               disabled={!connected}
               onClick={() => {
                 if (!p.name) return setMenu(p.id);
-                loadPreset(p.id);
-                onLoad?.();
+                leavePreset(() => {
+                  loadPreset(p.id);
+                  onLoad?.();
+                });
               }}
             >
               <span className="preset-num">{slotText(p.id)}</span>

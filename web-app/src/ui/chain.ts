@@ -20,6 +20,7 @@ import {
 import {
   chainOrder,
   chainRows,
+  clearUndo,
   fwSet,
   isFreeChain,
   num,
@@ -92,9 +93,10 @@ export function useChain() {
     const nextOrder = joinLanes(next);
     const moved = row && !row.added && row.lane !== laneOf(live, row.id);
     if (!moved && !row?.added && nextOrder.join() === liveOrder.join()) return;
-    if (moved) fwSet(rowKey(row.id), row.lane);
+    clearUndo();
+    if (moved) fwSet(rowKey(row.id), row.lane, false);
     if (nextOrder.join() !== liveOrder.join()) setChainOrder(nextOrder);
-    if (row?.added && row.lane) fwSet(rowKey(row.id), row.lane);
+    if (row?.added && row.lane) fwSet(rowKey(row.id), row.lane, false);
     setOptimistic(next);
   };
 
@@ -126,7 +128,7 @@ export function useChain() {
       if (!id || order.length >= CHAIN_MAX) return;
       commit(withLane(lanes, lane, [...laneList(lanes, lane), id]), { id, lane, added: true });
       const on = instBlock(id).on;
-      if (on) fwSet(on, 1);
+      if (on) fwSet(on, 1, false);
       setSelectedBlock(id);
     },
 

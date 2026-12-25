@@ -58,6 +58,9 @@ interface QueuedCommand {
 
 /** This many commands in a row without a reply: the pedal isn't getting them. */
 const UNANSWERED_COMMANDS = 2;
+/** After a drop: the wait before each attempt to connect again (then the last one's), and how many. */
+const RETRY_MS = [300, 1000, 2000, 3000];
+const RETRIES = 40;
 const DEAF = "The pedal can be read, but it isn't getting what this app sends. Turn its Bluetooth off and on, then connect again.";
 
 /**
@@ -91,6 +94,11 @@ export class OpenStompLink {
   private heardNumbered = false;
   /** Commands in a row with no reply. */
   private unanswered = 0;
+  /** The pedal answered a sync since the person connected: worth going back to. */
+  private answered = false;
+  /** Goes up with every connection, drop and disconnection: what an older one still does is void. */
+  private session = 0;
+  private wake: (() => void) | null = null;
 
   // RX sequencer state
   private rxNext = 0;
@@ -128,12 +136,69 @@ export class OpenStompLink {
     this.transport.onSysex = (data) => this.handleSysex(data);
     this.transport.onDebug = (msg) => this.cb.onDebug?.(msg);
     this.transport.onStateChange = (connected) => {
-      if (!connected && this.status !== "disconnected") {
-        this.stopTimers();
-        this.setStatus("disconnected", "Port disconnected");
-        this.rejectAllCommands(new Error("Disconnected"));
-      }
+      if (!connected && this.status !== "disconnected" && !this.retrying) this.dropped();
     };
+  }
+
+  private retrying = false;
+
+  /** The connection broke off: go back to the same pedal, and keep what the person asks for meanwhile. */
+  private dropped() {
+    this.stopTimers();
+    if (!this.answered || !this.transport.reconnect) {
+      this.session += 1;
+      this.setStatus("disconnected", "Port disconnected");
+      this.rejectAllCommands(new Error("Disconnected"));
+      return;
+    }
+    const gone = new Error("Disconnected");
+    const active = this.activeCmd;
+    this.activeCmd = null;
+    if (active) {
+      clearTimeout(active.timer);
+      // (a value can be set twice; anything else may have been done already)
+      if (active.cmd.key && !this.queue.some((c) => c.key === active.cmd.key)) this.queue.unshift(active.cmd);
+      else active.cmd.reject(gone);
+    }
+    for (const c of this.queue.filter((c) => c.background)) c.reject(gone);
+    this.queue = this.queue.filter((c) => !c.background);
+    this.resetSession();
+    this.setStatus("reconnecting", "Connection lost");
+    void this.retry(++this.session);
+  }
+
+  private async retry(session: number) {
+    this.retrying = true;
+    for (let i = 0; i < RETRIES; i++) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, RETRY_MS[Math.min(i, RETRY_MS.length - 1)]);
+        this.wake = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+      });
+      if (session !== this.session) return;
+      try {
+        await this.transport.reconnect!();
+      } catch (err) {
+        if (session !== this.session) return;
+        logDebug("LINK", `attempt ${i + 1} to connect again: ${err instanceof Error ? err.message : String(err)}`);
+        continue;
+      }
+      if (session !== this.session) return;
+      this.retrying = false;
+      this.lastRxAt = Date.now();
+      this.startTimers();
+      this.startResync("Connected again");
+      return;
+    }
+    this.retrying = false;
+    this.disconnect();
+  }
+
+  /** The person is back at the page: try now instead of at the next turn. */
+  retryNow(): void {
+    this.wake?.();
   }
 
   getStatus(): LinkStatus {
@@ -147,6 +212,9 @@ export class OpenStompLink {
   }
 
   async connect(portId?: string): Promise<void> {
+    this.session += 1;
+    this.retrying = false;
+    this.answered = false;
     this.stopTimers();
     this.resetSession();
     this.rejectAllCommands(new Error("Disconnected"));
@@ -164,11 +232,13 @@ export class OpenStompLink {
   }
 
   disconnect(): void {
+    this.session += 1;
+    this.retrying = false;
     this.stopTimers();
+    this.setStatus("disconnected");
     this.transport.disconnect();
     this.rejectAllCommands(new Error("Disconnected"));
     this.resetSession();
-    this.setStatus("disconnected");
   }
 
   private resetSession() {
@@ -336,6 +406,7 @@ export class OpenStompLink {
     this.caps.ctlCheck = (flags & FLAG_CTL_CHECK) !== 0;
     this.caps.confirm = (flags & FLAG_CONFIRM) !== 0;
     this.caps.synced = true;
+    this.answered = true;
     this.resync = false;
     this.lastRxAt = Date.now();
     this.cb.onDebug?.(
@@ -533,6 +604,7 @@ export class OpenStompLink {
       if (coalesceKey) {
         const existingIdx = this.queue.findIndex((q) => q.key === coalesceKey);
         if (existingIdx >= 0) {
+          this.queue[existingIdx].resolve([]); // (the newer value goes in its place)
           this.queue[existingIdx].line = line;
           this.queue[existingIdx].matchEnd = matchEnd;
           this.queue[existingIdx].resolve = resolve;

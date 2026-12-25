@@ -18,9 +18,9 @@ import { applyPwaUpdate, usePwaState } from "./pwa";
 import { clearError, num, setBrowsing, setSettingsSection, setTab, useFwStatus, useFwStore, type FwTab } from "./store/fwStore";
 import { PHONE, useMedia } from "./ui/hooks";
 import { PedalSheet, STATUS_LABELS, Welcome } from "./views/Connect";
-import { PresetList, PresetsView } from "./views/Presets";
+import { LeaveSheet, PresetList, PresetsView } from "./views/Presets";
 import { SettingsView } from "./views/Settings";
-import { SoundView } from "./views/Sound";
+import { BlockBar, SoundView } from "./views/Sound";
 import { DrumsView, LooperView, MixerView, TunerView } from "./views/Tools";
 
 const VIEWS: Record<FwTab, () => React.ReactNode> = {
@@ -56,7 +56,7 @@ function useRunning(): (id: FwTab) => "rec" | "on" | null {
   };
 }
 
-function TopBar({ tab }: { tab: FwTab }) {
+function TopBar({ tab, editing }: { tab: FwTab; editing: boolean }) {
   const f = useFwStatus();
   const status = useFwStore((s) => s.linkStatus);
   const running = useRunning();
@@ -69,10 +69,14 @@ function TopBar({ tab }: { tab: FwTab }) {
 
   return (
     <header className="topbar">
-      <div className="brand">
-        <span className="brand-mark" aria-hidden="true" />
-        <span>Open Stomp</span>
-      </div>
+      {editing ? (
+        <BlockBar />
+      ) : (
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true" />
+          <span>Open Stomp</span>
+        </div>
+      )}
       <nav className="top-nav" aria-label="Pages">
         {[SOUND, ...TOOLS, MIXER, SETTINGS].map(({ id, label, Icon }) => (
           <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
@@ -156,6 +160,7 @@ export default function App() {
   const status = useFwStore((s) => s.linkStatus);
   const browsing = useFwStore((s) => s.browsing);
   const error = useFwStore((s) => s.error);
+  const leaving = useFwStore((s) => s.leaving);
   const { isOffline, updateReady } = usePwaState();
   const sidebar = useMedia("(min-width: 1000px) and (min-height: 501px)");
   const main = useRef<HTMLElement>(null);
@@ -166,13 +171,20 @@ export default function App() {
 
   useEffect(() => {
     let lock: WakeLockSentinel | null = null;
-    navigator.wakeLock
-      ?.request("screen")
-      .then((l) => {
-        lock = l;
-      })
-      .catch(() => {});
+    // (the browser lets go of it when the page is hidden)
+    const ask = () => {
+      if (document.visibilityState !== "visible") return;
+      navigator.wakeLock
+        ?.request("screen")
+        .then((l) => {
+          lock = l;
+        })
+        .catch(() => {});
+    };
+    ask();
+    document.addEventListener("visibilitychange", ask);
     return () => {
+      document.removeEventListener("visibilitychange", ask);
       lock?.release().catch(() => {});
     };
   }, []);
@@ -184,7 +196,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <TopBar tab={tab} />
+      <TopBar tab={tab} editing={editing} />
       {updateReady && (
         <div className="banner" role="status">
           <span>A new version is ready.</span>
@@ -226,6 +238,7 @@ export default function App() {
           {!editing && <BottomNav tab={tab} />}
         </>
       )}
+      {leaving && <LeaveSheet go={leaving} />}
       {error && (
         <div className="toast" role="alert">
           <span>{error}</span>
