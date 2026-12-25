@@ -52,10 +52,16 @@ interface QueuedCommand {
   /** Part of reading the pedal's lists: what the person does goes first. */
   background?: boolean;
   matchEnd?: (line: string) => boolean;
+  /** USB: the bytes that follow the command, once the pedal says it is ready for them. */
+  data?: Uint8Array;
   resolve: (lines: string[]) => void;
   reject: (err: Error) => void;
 }
 
+const REPLY_MS = 5000;
+/** For the pedal to take a command's bytes and write them (it gives up itself after 3 s without any). */
+const DATA_MS = 12000;
+const DATA_PART = 512;
 /** This many commands in a row without a reply: the pedal isn't getting them. */
 const UNANSWERED_COMMANDS = 2;
 /** After a drop: the wait before each attempt to connect again (then the last one's), and how many. */
@@ -546,6 +552,12 @@ export class OpenStompLink {
       if (line.startsWith("t=")) return;
       this.activeCmd.lines.push(line);
       const { cmd } = this.activeCmd;
+      if (cmd.data && line.startsWith("ready")) {
+        clearTimeout(this.activeCmd.timer);
+        this.activeCmd.timer = this.replyTimer(cmd, DATA_MS);
+        for (let at = 0; at < cmd.data.length; at += DATA_PART) this.sendRaw(cmd.data.subarray(at, at + DATA_PART));
+        return;
+      }
       if (endsReply(cmd.line, line) || cmd.matchEnd?.(line)) {
         clearTimeout(this.activeCmd.timer);
         this.unanswered = 0;
@@ -634,25 +646,36 @@ export class OpenStompLink {
     });
   }
 
+  /** USB: a command and the bytes that belong to it. */
+  sendData(line: string, data: Uint8Array): Promise<string[]> {
+    if (this.status === "disconnected" || !this.transport.sendText) return Promise.reject(new Error("Not connected over USB"));
+    return new Promise((resolve, reject) => {
+      this.queue.push({ line, data, resolve, reject });
+      this.pumpQueue();
+    });
+  }
+
   private pumpQueue() {
     if (this.activeCmd || this.queue.length === 0) return;
     if (this.status !== "connected") return;
     const first = this.queue.findIndex((c) => !c.background);
     const [cmd] = this.queue.splice(Math.max(first, 0), 1);
-    const timer = setTimeout(() => {
-      if (this.activeCmd?.cmd === cmd) {
-        this.activeCmd = null;
-        cmd.reject(new Error(`Command timed out: ${cmd.line}`));
-        this.unanswered += 1;
-        if (this.unanswered >= UNANSWERED_COMMANDS && this.heardNumbered && this.status === "connected") {
-          this.startResync(`${this.unanswered} commands without a reply`);
-          return;
-        }
-        this.pumpQueue();
-      }
-    }, 5000);
-    this.activeCmd = { cmd, lines: [], timer };
+    this.activeCmd = { cmd, lines: [], timer: this.replyTimer(cmd, REPLY_MS) };
     this.sendRaw(this.encoder.encode(cmd.line + "\n"));
+  }
+
+  private replyTimer(cmd: QueuedCommand, ms: number) {
+    return setTimeout(() => {
+      if (this.activeCmd?.cmd !== cmd) return;
+      this.activeCmd = null;
+      cmd.reject(new Error(`Command timed out: ${cmd.line}`));
+      this.unanswered += 1;
+      if (this.unanswered >= UNANSWERED_COMMANDS && this.heardNumbered && this.status === "connected") {
+        this.startResync(`${this.unanswered} commands without a reply`);
+        return;
+      }
+      this.pumpQueue();
+    }, ms);
   }
 
   private rejectAllCommands(err: Error) {

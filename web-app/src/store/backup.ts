@@ -1,12 +1,10 @@
-// Copies of the presets: read out of the pedal's memory without loading them, kept here and in files, and put back into
-// empty places only, so a copy never takes the place of a preset.
+// Copies of the presets with the NAM models and IRs they use, over USB: read out of the pedal's memory without loading
+// them, saved as files, and put back into empty places only, so a copy never takes the place of anything.
 import { logDebug } from "../ble/debugLog";
-import { encode, isSlotBlock } from "../fw/fwParams";
-import { fitSlots, packFile, places, readPackFile, SLOT_KEYS, type FilePreset, type PresetPack, type SlotRole } from "../fw/presetFile";
-import { buildImage, parseFlash, parseImage, PRESET_HEAD, presetOffset, readHead, type StoredPreset } from "../fw/presetImage";
-import { chainSteps, differences, sceneSteps, takeApart } from "../fw/presetWrite";
-import { chainOf, presetValues, type Step } from "../fw/soundPlan";
-import { askPedal, getFwState, presetTitle, refreshPresets, reportedFields, startOver } from "./fwStore";
+import { fitSlots, kindOf, nameImage, packFile, placeModels, places, readPackFile, ROLES, SLOT_KEYS, type FilePreset, type Heads, type PresetPack, type SlotName } from "../fw/presetFile";
+import { buildSector, crc32, parseFlashRead, parseImage, PRESET_HEAD, PRESET_SECTOR, presetOffset, readHead } from "../fw/presetImage";
+import { checkSlotImage, readSlotHead, SLOT_HEAD, slotOffset, type SlotKind } from "../fw/slotImage";
+import { askPedal, getFwState, presetTitle, readSlots, refreshPresets, sendBytes } from "./fwStore";
 
 export class Cancelled extends Error {}
 export interface Job {
@@ -15,8 +13,9 @@ export interface Job {
   cancelled: () => boolean;
 }
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const connected = () => getFwState().connected;
+const says = (err: unknown) => (err instanceof Error ? err.message : String(err));
+const KIND_NAMES: Record<SlotKind, string> = { nam: "NAM model", ir: "IR" };
 
 function check(job: Job) {
   if (job.cancelled()) throw new Cancelled();
@@ -24,125 +23,81 @@ function check(job: Job) {
 
 // ───────────── reading ─────────────
 
-/** Presets already read, by checksum: one that hasn't changed since takes three short reads instead of a hundred. */
-const IMAGES_KEY = "os-web-preset-images";
-
-function keptImages(): Record<string, StoredPreset> {
-  try {
-    return JSON.parse(localStorage.getItem(IMAGES_KEY) ?? "null") ?? {};
-  } catch {
-    return {};
+async function readFlash(offset: number, length: number): Promise<Uint8Array> {
+  for (let tries = 0; ; tries++) {
+    const lines = await askPedal(`flashread ${offset} ${length}`, (l) => l.startsWith("flashread "));
+    const b = lines.map((l) => parseFlashRead(l, offset, length)).find((x) => x != null);
+    if (b) return b;
+    if (lines.some((l) => l.startsWith("?"))) throw new Error("This firmware doesn't let the app read presets. Update the pedal, then try again.");
+    if (tries) throw new Error("What the pedal sent came damaged. Try another cable or USB port.");
   }
 }
 
-function keep(key: string, value: unknown): boolean {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-    return true;
-  } catch {
-    return false; // no room, or storage is off
-  }
-}
+const slotNames = (kind: SlotKind) => getFwState()[kind === "nam" ? "namSlots" : "irSlots"];
+/** The value that means the last model or IR sent to the pedal's memory without saving it. */
+const UNSAVED = 100;
 
-async function readBytes(from: number, length: number, onPart: (done: number) => void, job: Job): Promise<Uint8Array> {
-  const out = new Uint8Array(Math.ceil(length / 16) * 16);
-  for (let at = 0; at < length; at += 16) {
-    check(job);
-    let part: Uint8Array | null = null;
-    for (let tries = 0; !part; tries++) {
-      try {
-        const lines = await askPedal(`flash ${from + at}`, (l) => l.startsWith("flash id"), true);
-        part = lines.map((l) => parseFlash(l, from + at)).find((x) => x != null) ?? null;
-      } catch (err) {
-        if (!connected() || tries >= 2) throw err;
-      }
-      if (!part && tries >= 2) throw new Error("This firmware doesn't let the app read presets. Update the pedal, then try again.");
-    }
-    out.set(part, at);
-    onPart(Math.min(1, (at + 16) / length));
-  }
-  return out.subarray(0, length);
-}
-
-/** Preset `n` as it is stored; null: none there. `images`: the ones already read. */
-async function readPreset(n: number, images: Record<string, StoredPreset>, onPart: (done: number) => void, job: Job): Promise<StoredPreset | null> {
-  for (let tries = 0; tries < 2; tries++) {
-    const start = await readBytes(presetOffset(n), PRESET_HEAD, () => {}, job);
-    const head = readHead(start);
-    if (!head) return null;
-    const id = `${head.crc}:${head.length}`;
-    if (images[id]) return images[id];
-    const rest = await readBytes(presetOffset(n) + 32, head.length - 32, onPart, job);
-    const whole = new Uint8Array(head.length);
-    whole.set(start.subarray(0, 32));
-    whole.set(rest, 32);
-    const p = parseImage(whole);
-    if (p) return (images[id] = p);
-    logDebug("PRESET", `preset ${n}: the checksum doesn't match`); // (saved again while it was read)
-  }
-  throw new Error(`Preset ${n} couldn't be read whole.`);
-}
-
-function slotNames(p: StoredPreset): FilePreset["slots"] {
-  const { namSlots, irSlots } = getFwState();
-  const values = new Map(p.values);
-  const { order } = chainOf(values);
-  const out: FilePreset["slots"] = {};
-  for (const role of Object.keys(SLOT_KEYS) as SlotRole[]) {
-    const key = SLOT_KEYS[role];
-    const block = key.split("_")[0];
-    if (!order.some((id) => isSlotBlock(id) && id === block)) continue;
-    const at = values.get(key) ?? 0;
-    const name = (key.startsWith("amp") ? namSlots : irSlots)[at];
-    if (name) out[role] = { slot: at + 1, name };
-  }
-  return out;
-}
-
-/** Copies these presets out of the pedal. */
+/** Copies these presets out of the pedal, with their models and IRs. */
 export async function readPresets(numbers: number[], job: Job): Promise<PresetPack> {
   const { presets, version } = getFwState();
-  const images = keptImages();
   const out: FilePreset[] = [];
-  for (const [i, n] of numbers.entries()) {
-    const label = `${n} · ${presetTitle(presets[n - 1] ?? "")}`;
+  const images = new Map<string, Uint8Array>();
+  /** What each slot holds, read once: its name in the file, or why it isn't there. */
+  const read = new Map<string, SlotName | string>();
+
+  const readSlot = async (kind: SlotKind, slot: number): Promise<SlotName | string> => {
+    const what = KIND_NAMES[kind];
+    const head = readSlotHead(kind, await readFlash(slotOffset(kind, slot), SLOT_HEAD));
+    if (!head) return `Its ${what} slot ${slot} is empty.`;
+    const image = await readFlash(slotOffset(kind, slot), SLOT_HEAD + head.length);
+    if (!checkSlotImage(kind, image)) return `Its ${what} in slot ${slot} is damaged on the pedal.`;
+    return { slot, name: head.name, file: nameImage(images, kind, head, image, numbers.length === 1) };
+  };
+
+  for (const [i, number] of numbers.entries()) {
+    check(job);
+    const label = `${number} · ${presetTitle(presets[number - 1] ?? "")}`;
     job.progress(i / numbers.length, label);
-    const p = await readPreset(n, images, (part) => job.progress((i + part) / numbers.length, label), job);
-    keep(IMAGES_KEY, images); // (if it stops, the next time goes on from here)
-    if (p) out.push({ ...p, number: n, slots: slotNames(p) });
+    const p = parseImage(await readFlash(presetOffset(number), PRESET_SECTOR));
+    if (!p) continue;
+    if (p.values.some(([, v]) => !Number.isFinite(v))) throw new Error(`Preset ${label} is damaged on the pedal.`);
+    const values = new Map(p.values);
+    const slots: FilePreset["slots"] = {};
+    const notes: string[] = [];
+    for (const role of ROLES) {
+      const key = SLOT_KEYS[role];
+      const second = role.endsWith("2");
+      if (second && (values.get(`pos_${key.split("_")[0]}`) ?? -1) < -0.5) continue; // (not in the chain)
+      const at = values.get(key) ?? 0;
+      const kind = kindOf(role);
+      if (at === UNSAVED) {
+        notes.push(`Its ${KIND_NAMES[kind]} isn't saved in a slot.`);
+        continue;
+      }
+      if (!Number.isInteger(at) || at < 0 || at > UNSAVED) continue;
+      check(job);
+      const id = `${kind}${at}`;
+      if (!read.has(id)) read.set(id, await readSlot(kind, at + 1));
+      const got = read.get(id)!;
+      if (typeof got === "string") notes.push(got);
+      else slots[role] = got;
+    }
+    out.push({ ...p, number, slots, notes });
   }
   if (!out.length) throw new Error("There is no preset to copy.");
-  return { exported: new Date().toISOString(), firmware: version, presets: out };
+  return { exported: new Date().toISOString(), firmware: version, presets: out, images };
 }
 
-// ───────────── kept on this device ─────────────
+// ───────────── kept in this browser ─────────────
 
-const KEPT_KEY = "os-web-backups";
-const KEPT_MAX = 3;
-
+/** Copies that earlier versions made over Bluetooth, without the models and IRs. New ones go to files only. */
 export function keptBackups(): PresetPack[] {
   try {
-    const kept = JSON.parse(localStorage.getItem(KEPT_KEY) ?? "[]");
+    const kept = JSON.parse(localStorage.getItem("os-web-backups") ?? "[]");
     return Array.isArray(kept) ? kept : [];
   } catch {
     return [];
   }
-}
-
-/** Keeps a copy of all the presets here; false: there is no room. */
-export function keepBackup(pack: PresetPack): boolean {
-  const all = [pack, ...keptBackups()].slice(0, KEPT_MAX);
-  const images = Object.fromEntries(pack.presets.map((p) => {
-    const head = readHead(buildImage(p))!;
-    return [`${head.crc}:${head.length}`, { name: p.name, values: p.values }];
-  }));
-  keep(IMAGES_KEY, images); // (without the presets that aren't there any more)
-  while (all.length) {
-    if (keep(KEPT_KEY, all)) return true;
-    if (all.length === 1) return false;
-    all.pop();
-  }
-  return false;
 }
 
 // ───────────── files ─────────────
@@ -186,113 +141,93 @@ export const planImport = (presets: FilePreset[]): Placed[] => {
   return presets.map((from, i) => ({ from, to: to[i] }));
 };
 
-const says = (err: unknown) => (err instanceof Error ? err.message : String(err));
-
-/** Until the pedal reports it, or `ms` go by. */
-async function reports(test: (f: Record<string, string>) => boolean, ms = 3000) {
-  for (const end = Date.now() + ms; Date.now() < end && !test(reportedFields()); ) await wait(50);
-}
-
-/** The pedal reports every 200 ms, what is new in parts: this long without anything new, and it has all come. */
-const SETTLE_MS = 700;
-
-async function settled() {
-  const now = () => JSON.stringify([...presetValues(reportedFields())]);
-  let last = now();
-  let since = Date.now();
-  for (const end = since + 6000; Date.now() < end && Date.now() - since < SETTLE_MS; ) {
-    await wait(100);
-    const next = now();
-    if (next !== last) [last, since] = [next, Date.now()];
-  }
-}
-
-async function send(line: string) {
-  try {
-    await askPedal(line);
-  } catch (err) {
-    if (!connected()) throw err;
-    logDebug("PRESET", `${line}: ${says(err)}`); // (a value this firmware doesn't know: reading it back tells)
-  }
-}
-const sendStep = (s: Step) => send("key" in s ? `${s.key} ${encode(s.value)}` : `chain ${s.chain}`);
-
-/** Makes a preset in the empty place `n`; what came out different, if anything did. */
-async function writePreset(n: number, want: StoredPreset, onPart: (done: number) => void, job: Job): Promise<string[]> {
-  const parts = takeApart(want);
-  const made = await askPedal(`preset_new ${n} ${parts.free ? "free" : "fixed"}`); // (the pedal refuses if something is there)
-  if (!made.some((l) => l.startsWith("ok"))) throw new Error("This firmware can't make new presets from the app. Update the pedal, then try again.");
-  try {
-    await reports((f) => f.preset === String(n));
-    for (const s of chainSteps(parts)) await sendStep(s);
-    await settled();
-
-    const scenes = sceneSteps(parts, presetValues(reportedFields()));
-    const total = scenes.reduce((sum, s) => sum + s.steps.length, parts.maps.length) || 1;
-    let done = 0;
-    const step = async (run: () => Promise<void>) => {
-      check(job);
-      await run();
-      onPart((0.8 * ++done) / total);
-    };
-    for (const { scene, steps } of scenes) {
-      if (scene === 1) for (const m of parts.maps) await step(() => send(m));
-      else {
-        await send(`scene ${scene}`);
-        await reports((f) => f.scene === String(scene));
-      }
-      const types = steps.filter((s) => "key" in s && s.key.endsWith("_type"));
-      for (const s of types) await step(() => sendStep(s));
-      if (types.length) await wait(100); // (the pedal puts those blocks' knobs at their defaults first)
-      for (const s of steps) if (!types.includes(s)) await step(() => sendStep(s));
+/** What the pedal's slots hold now, to find the models and IRs it has already. */
+export async function readHeads(pack: PresetPack): Promise<Heads> {
+  const heads: Heads = { nam: [], ir: [] };
+  if (!pack.images?.size) return heads;
+  await readSlots();
+  for (const kind of ["nam", "ir"] as const) {
+    for (const [i, name] of slotNames(kind).entries()) {
+      const head = name == null ? null : readSlotHead(kind, await readFlash(slotOffset(kind, i + 1), SLOT_HEAD));
+      heads[kind].push(name == null ? null : (head ?? { crc: -1, length: -1 })); // (used, whatever it is)
     }
-    if (scenes.length > 1) {
-      await send("scene 1");
-      await reports((f) => f.scene === "1");
-    }
-    await askPedal(`preset_save ${n} ${want.name}`);
-    const got = await readPreset(n, {}, (part) => onPart(0.8 + 0.2 * part), job);
-    return got ? differences(want, got) : ["all"];
-  } catch (err) {
-    // (its own, unfinished)
-    if (connected()) await askPedal(`preset_delete ${n}`).catch(() => {});
-    throw err;
   }
+  return heads;
+}
+
+/** Sends a command with its bytes; once more if they came damaged, or the pedal fell silent. */
+async function put(command: string, data: Uint8Array) {
+  const once = async () => {
+    const lines = await sendBytes(command, data);
+    if (!lines.some((l) => l.startsWith("ok"))) throw new Error("This firmware can't take presets from the app. Update the pedal, then try again.");
+  };
+  try {
+    await once();
+  } catch (err) {
+    if (!connected() || !/crc$|timed? ?out/.test(says(err))) throw err;
+    logDebug("PRESET", `${command}: ${says(err)}; again`);
+    await once();
+  }
+}
+
+/** Saves a model or IR in an empty slot. The Amp and the Cab go on with theirs. */
+async function writeModel(kind: SlotKind, slot: number, image: Uint8Array) {
+  if (readSlotHead(kind, await readFlash(slotOffset(kind, slot), SLOT_HEAD))) throw new Error(`${KIND_NAMES[kind]} slot ${slot} isn't empty any more.`);
+  await put(`upload ${image.length} ${crc32(image)} keep`, image);
+  await askPedal(`save ${slot} keep`);
+}
+
+async function writePreset(n: number, sector: Uint8Array) {
+  if (readHead(await readFlash(presetOffset(n), PRESET_HEAD))) throw new Error(`Slot ${n} isn't empty any more.`);
+  await put(`datawrite ${presetOffset(n)} ${sector.length} ${crc32(sector)}`, sector);
 }
 
 export interface ImportResult {
   done: number;
-  /** For each preset that isn't exactly the copy: what to know about it. */
   notes: string[];
 }
 
-/** Puts the presets in their places. Stops at the first that fails; the ones before it stay. */
-export async function importPresets(list: Placed[], job: Job): Promise<ImportResult> {
-  const { namSlots, irSlots } = getFwState();
+const KEEPS_PICK_BUILD = 139;
+
+/** Puts the models and IRs, then the presets, in their places. Stops at the first that fails; what is done stays. */
+export async function importPresets(pack: PresetPack, list: Placed[], heads: Heads, job: Job): Promise<ImportResult> {
   const todo = list.filter((p): p is Placed & { to: number } => p.to != null);
+  const images = pack.images ?? new Map<string, Uint8Array>();
+  const { models, left } = placeModels(todo.map((p) => p.from), images, heads);
+  if (left.length) throw new Error(noRoom(left));
+  const build = Number(/build (\d+)/.exec(getFwState().version ?? "")?.[1] ?? KEEPS_PICK_BUILD);
+  const fresh = [...models].filter(([, m]) => !m.there);
+  if (fresh.length && build < KEEPS_PICK_BUILD) throw new Error("Update the pedal first: its firmware can't take models and IRs from a preset file.");
+  const names = { nam: slotNames("nam"), ir: slotNames("ir") };
+  // (made before anything is written, in case one can't be)
+  const ready = todo.map(({ from, to }) => {
+    const { preset, missing } = fitSlots(from, models, names);
+    return { to, label: `${to} · ${presetTitle(from.name)}`, sector: buildSector(preset), missing };
+  });
+
   const result: ImportResult = { done: 0, notes: [] };
-  startOver();
+  const total = fresh.length + ready.length;
+  let step = 0;
   try {
-    for (const [i, { from, to }] of todo.entries()) {
+    for (const [file, m] of fresh) {
       check(job);
-      const label = `${to} · ${presetTitle(from.name)}`;
-      job.progress(i / todo.length, label);
-      const { preset, missing } = fitSlots(from, namSlots, irSlots);
-      const off = await writePreset(to, preset, (part) => job.progress((i + part) / todo.length, label), job);
+      job.progress(step++ / total, `${KIND_NAMES[m.kind]} “${m.name}”`);
+      await writeModel(m.kind, m.slot, images.get(file)!);
+    }
+    for (const { to, label, sector, missing } of ready) {
+      check(job);
+      job.progress(step++ / total, label);
+      await writePreset(to, sector);
       result.done += 1;
       if (missing.length) result.notes.push(`${label}: this pedal doesn't have ${missing.map((m) => `“${m}”`).join(" or ")}. Pick another model or IR in it.`);
-      if (off.length) {
-        logDebug("PRESET", `${label}: different: ${off.join(", ")}`);
-        result.notes.push(`${label}: ${off.length === 1 ? "one value" : `${off.length} values`} came out different (${off.slice(0, 4).join(", ")}${off.length > 4 ? "…" : ""}).`);
-      }
     }
   } catch (err) {
-    if (!(err instanceof Cancelled)) result.notes.push(`Stopped: ${says(err)}`);
-    else result.notes.push("Stopped.");
-    if (!connected() && result.done < todo.length) result.notes.push(`Preset ${todo[result.done].to} may be unfinished: delete it once the pedal is back.`);
+    result.notes.push(err instanceof Cancelled ? "Stopped." : `Stopped: ${says(err)}`);
   } finally {
-    startOver();
     await refreshPresets();
+    if (fresh.length) await readSlots();
   }
   return result;
 }
+
+export const noRoom = (left: string[]) => `There is no empty slot for ${left.map((n) => `“${n}”`).join(", ")}. Delete some NAM models or IRs on the pedal first, or import fewer presets.`;

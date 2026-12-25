@@ -1,6 +1,7 @@
-// A preset as the pedal stores it (firmware/drivers/presets.c), read piece by piece with `flash <offset>`.
+// A preset as the pedal stores it (firmware/drivers/presets.c), a sector each.
 
 export const PRESET_HEAD = 40;
+export const PRESET_SECTOR = 4096;
 const ENTRY = 20;
 const VALUES_MAX = 200;
 
@@ -65,9 +66,22 @@ export function buildImage(p: StoredPreset): Uint8Array {
   return b;
 }
 
-/** The 16 bytes in the reply to `flash <offset>`; null: another reply, or damaged. */
-export function parseFlash(line: string, offset: number): Uint8Array | null {
-  const m = /@(?:0x)?([0-9a-f]+):((?: [0-9a-f]{2}){16})\s*$/i.exec(line);
-  if (!m || Number.parseInt(m[1], 16) !== offset) return null;
-  return Uint8Array.from(m[2].trim().split(" "), (x) => Number.parseInt(x, 16));
+/** The whole 4 KB sector that holds it: the rest is erased flash. */
+export function buildSector(p: StoredPreset): Uint8Array {
+  if (p.values.length > VALUES_MAX) throw new Error(`“${p.name}” has more values than a preset can hold.`);
+  const b = new Uint8Array(PRESET_SECTOR).fill(0xff);
+  b.set(buildImage(p));
+  return b;
+}
+
+/** The bytes in the reply to `flashread <offset> <length>`; null: another reply, or damaged. */
+export function parseFlashRead(line: string, offset: number, length: number): Uint8Array | null {
+  const head = `flashread ${offset} ${length} `;
+  if (!line.startsWith(head)) return null;
+  try {
+    const b = Uint8Array.from(atob(line.slice(head.length).trim()), (c) => c.charCodeAt(0));
+    return b.length === length ? b : null;
+  } catch {
+    return null;
+  }
 }

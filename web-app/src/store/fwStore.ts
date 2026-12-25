@@ -363,7 +363,7 @@ const linkCallbacks = {
       updateState({ loopWave: wave });
       return;
     }
-    if (/^(fb|fbsum|flash id) /.test(line)) return; // (many, and only for who asked)
+    if (/^(fb|fbsum|flashread) /.test(line)) return; // (many, and only for who asked)
     pushConsole(false, line);
     const set = parseSettings(line);
     if (set) {
@@ -520,6 +520,11 @@ export async function refreshPresets(): Promise<void> {
   }
 }
 
+/** The names in the pedal's NAM and IR slots, after some were saved. */
+export async function readSlots(): Promise<void> {
+  updateState({ namSlots: parseSlots(await askPedal("slots")), irSlots: parseSlots(await askPedal("slots ir")) });
+}
+
 let refreshes = 0;
 
 /** Read everything from the pedal. The lists and the effects take turns, so neither waits for all of the other. */
@@ -632,15 +637,8 @@ async function readModules(live: () => boolean): Promise<void> {
 /** A command whose answer matters: throws what the pedal says against it. `background`: after what the person does. */
 export const askPedal = (line: string, matchEnd?: (line: string) => boolean, background = false) => link.sendCommand(line, undefined, matchEnd, background);
 
-/** The last values the pedal reported. */
-export const reportedFields = () => reported;
-
-/** Another preset takes the place of the one in use, by commands of the app's own. */
-export function startOver() {
-  forgetEdits();
-  saved = new Map();
-  updateState({ dirty: false });
-}
+/** USB only: a command and its bytes. */
+export const sendBytes = (line: string, data: Uint8Array) => link.sendData(line, data);
 
 export function sendCommand(line: string) {
   if (link.getStatus() === "disconnected") return Promise.resolve([] as string[]); // looking around

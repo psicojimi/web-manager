@@ -15,7 +15,7 @@ import {
   useFwField,
   useFwStore,
 } from "../store/fwStore";
-import { BackupSheet } from "./Backup";
+import { BackupSheet, useBackups } from "./Backup";
 import { NameForm } from "./Controls";
 
 export const slotText = (n: number) => String(n).padStart(2, "0");
@@ -88,6 +88,7 @@ export function SaveAsSheet({ onClose }: { onClose: () => void }) {
 function PresetSheet({ id, onClose }: { id: number; onClose: () => void }) {
   const active = useActivePreset();
   const stored = useFwStore((s) => s.presets[id - 1]);
+  const usb = useFwStore((s) => s.transportKind === "webserial");
   const [step, setStep] = useState<"menu" | "rename" | "delete" | "replace" | "export">("menu");
   const title = `${slotText(id)} · ${stored ? presetTitle(stored) : "Empty"}`;
   const done = (action: () => void) => () => {
@@ -130,7 +131,7 @@ function PresetSheet({ id, onClose }: { id: number; onClose: () => void }) {
             <button onClick={done(() => leavePreset(() => loadPreset(id)))}>Load</button>
             <button onClick={() => setStep("rename")}>Rename</button>
             <button onClick={() => (id === active.id ? done(() => savePreset(id, active.name))() : setStep("replace"))}>Save the current sound here</button>
-            <button onClick={() => setStep("export")}>Export</button>
+            {usb && <button onClick={() => setStep("export")}>Export</button>}
             <button className="menu-danger" onClick={() => setStep("delete")}>
               Delete
             </button>
@@ -156,6 +157,7 @@ export function PresetList({ onLoad }: { onLoad?: () => void }) {
   const [empties, setEmpties] = useState(false);
   const [menu, setMenu] = useState<number | null>(null);
   const [backups, setBackups] = useState(false);
+  const canBackUp = useBackups();
   const list = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
@@ -191,9 +193,11 @@ export function PresetList({ onLoad }: { onLoad?: () => void }) {
         >
           <PlusIcon size={18} />
         </button>
-        <button className="icon-btn icon-btn-filled" aria-label="Backups" title="Back up, restore and import presets" onClick={() => setBackups(true)}>
-          <ArchiveIcon size={18} />
-        </button>
+        {canBackUp && (
+          <button className="icon-btn icon-btn-filled" aria-label="Backups" title="Back up, restore and import presets" onClick={() => setBackups(true)}>
+            <ArchiveIcon size={18} />
+          </button>
+        )}
       </div>
       <ul className="preset-list" ref={list}>
         {items.map((p) => (

@@ -989,7 +989,8 @@ svg {
 }
 .preset-save {
   display: flex;
-  gap: 4px;
+  align-items: center;
+  gap: 10px;
 }
 .preset-save .btn {
   min-height: 38px;
@@ -2444,28 +2445,44 @@ svg {
 
 /* ---- A / B ---- */
 
+/* (both letters always there: it never changes its width) */
 .compare {
-  width: auto;
-  min-width: 40px;
-  padding: 0 8px;
-  font-size: 13px;
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr 1fr;
+  align-items: stretch;
+  width: 68px;
+  height: 36px;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  color: var(--text-3);
+  font-size: 14px;
   font-weight: 700;
 }
-.compare-saved {
+.compare span {
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+}
+.compare:not(:disabled) .compare-on {
+  background: var(--fill-hover);
+  color: var(--text);
+}
+.compare[aria-pressed="true"]:not(:disabled) .compare-on {
   background: var(--accent);
   color: var(--accent-text);
 }
-.compare-saved:hover:not(:disabled) {
-  background: var(--accent);
-  color: var(--accent-text);
+.compare:disabled {
+  opacity: 0.5;
 }
 
 /* ---- live ---- */
 
 .live {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 12px;
+  grid-template: "preset preset" minmax(0, 1fr) "prev next" clamp(72px, 13vh, 130px) "scenes scenes" auto "tools tools" auto / 1fr 1fr;
+  gap: 10px;
   height: 100dvh;
   padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
   user-select: none;
@@ -2473,7 +2490,7 @@ svg {
   touch-action: manipulation;
 }
 .live button {
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--surface);
   color: var(--text);
 }
@@ -2481,35 +2498,61 @@ svg {
   opacity: 0.5;
 }
 .live-preset {
-  display: grid;
-  grid-template-columns: clamp(56px, 14vw, 110px) minmax(0, 1fr) clamp(56px, 14vw, 110px);
-  gap: 12px;
-  min-height: clamp(84px, 20vh, 190px);
-}
-.live-preset h1 {
+  position: relative;
   display: flex;
+  grid-area: preset;
   flex-direction: column;
-  justify-content: center;
+  align-items: center;
   margin: 0;
-  font-size: clamp(26px, 6.5vmin + 6px, 72px);
-  line-height: 1.08;
+  min-height: 0;
+  padding-top: 18px;
   text-align: center;
-  overflow-wrap: anywhere;
+}
+.live-preset b {
+  color: var(--accent);
+  font-size: clamp(90px, min(38vw, 24vh), 300px);
+  font-variant-numeric: tabular-nums;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
 }
 .live-preset small {
-  margin-bottom: 6px;
+  position: absolute;
+  top: 0;
+  left: 4px;
   color: var(--text-2);
-  font-size: max(14px, 0.36em);
+  font-size: 15px;
   font-weight: 500;
 }
+.live-name {
+  display: grid;
+  flex: 1;
+  align-self: stretch;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.live-name span {
+  max-width: 100%;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+.live-prev {
+  grid-area: prev;
+}
+.live-next {
+  grid-area: next;
+}
 .live-step svg {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
 }
 .live-scenes {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  grid-area: scenes;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
 }
 .live-scenes button {
   display: flex;
@@ -2517,28 +2560,31 @@ svg {
   align-items: center;
   justify-content: center;
   min-width: 0;
-  padding: 8px;
+  min-height: 56px;
+  padding: 4px;
+  color: var(--text-2);
 }
 .live-scenes b {
-  font-size: clamp(40px, 11vmin, 110px);
-  line-height: 1.05;
+  font-size: 18px;
+  line-height: 1.2;
 }
 .live-scenes span {
   max-width: 100%;
   overflow: hidden;
-  font-size: clamp(15px, 3.4vmin, 28px);
+  font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .live .live-scenes [aria-checked="true"] {
-  background: var(--accent);
-  color: var(--accent-text);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  color: var(--text);
 }
 .live-tools {
   display: grid;
+  grid-area: tools;
   grid-template-columns: 1fr 1fr 56px;
-  gap: 12px;
-  height: clamp(76px, 15vh, 140px);
+  gap: 8px;
+  height: clamp(60px, 10vh, 90px);
 }
 .live-tools button {
   display: flex;
@@ -2549,11 +2595,11 @@ svg {
   min-width: 0;
 }
 .live-tools b {
-  font-size: clamp(22px, 5vmin, 44px);
+  font-size: 20px;
 }
 .live-tools span {
   color: var(--text-2);
-  font-size: clamp(13px, 2.4vmin, 20px);
+  font-size: 13px;
 }
 .live .live-lit {
   background: var(--accent);
@@ -2593,12 +2639,23 @@ svg {
   width: 24px;
   height: 24px;
 }
-@media (max-height: 500px) {
+/* wide: the arrows at the sides; the scenes and the tools share a row */
+@media (min-aspect-ratio: 5 / 4) {
   .live {
-    gap: 8px;
+    grid-template: "prev preset preset next" minmax(0, 1fr) "scenes scenes tools tools" auto / clamp(64px, 10vw, 140px) 1fr 1fr clamp(64px, 10vw, 140px);
   }
-  .live-scenes {
-    grid-template-columns: repeat(4, 1fr);
+  .live-tools {
+    height: auto;
+  }
+}
+@media (min-aspect-ratio: 5 / 4) and (max-height: 500px) {
+  .live-preset {
+    flex-direction: row;
+    gap: 20px;
+    padding-top: 0;
+  }
+  .live-preset b {
+    font-size: clamp(90px, 44vh, 200px);
   }
 }
 
@@ -2684,6 +2741,9 @@ svg {
   .preset-save .icon-btn {
     width: 44px;
   }
+  .compare {
+    height: 42px;
+  }
   .scenes button {
     padding: 0 2px;
   }
@@ -2737,10 +2797,17 @@ svg {
     z-index: 5;
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 8px;
     margin: 0 -12px;
-    padding: 6px 0 6px 6px;
+    padding: 6px 8px 6px 6px;
     background: var(--bg);
+  }
+  .block-strip .compare {
+    width: 60px;
+    height: 40px;
+  }
+  .block-strip > .icon-btn {
+    width: 40px;
   }
   .block-strip nav {
     position: relative;

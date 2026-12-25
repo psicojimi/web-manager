@@ -64,21 +64,22 @@ function UndoButton() {
   );
 }
 
-/** A / B: the saved sound, against the one with the changes. */
+/** A: the saved sound; B: the one with the changes. */
 function CompareButton() {
   const comparing = useFwStore((s) => s.comparing);
   const comparable = useFwStore((s) => s.comparable);
   const edited = useEdited();
   return (
     <button
-      className={`icon-btn compare ${comparing ? "compare-saved" : ""}`}
+      className="compare"
       aria-label="Compare with the saved sound"
       aria-pressed={comparing}
-      title={comparing ? "You hear the saved sound. Press to go back to your changes" : "Hear the saved sound"}
+      title={comparing ? "A: the saved sound. Press for B, your changes" : "B: your changes. Press for A, the saved sound"}
       disabled={!comparing && !(edited && comparable)}
       onClick={toggleCompare}
     >
-      <span>{comparing ? "Saved" : "A/B"}</span>
+      <span className={comparing ? "compare-on" : ""}>A</span>
+      <span className={comparing ? "" : "compare-on"}>B</span>
     </button>
   );
 }

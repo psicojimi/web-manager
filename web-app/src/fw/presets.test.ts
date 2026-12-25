@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { fitSlots, packFile, places, readPackFile, type FilePreset, type PresetPack } from "./presetFile";
-import { buildImage, parseFlash, parseImage, presetOffset, readHead, type StoredPreset } from "./presetImage";
-import { chainSteps, differences, sceneSteps, takeApart } from "./presetWrite";
+import { fitSlots, nameImage, packFile, placeModels, places, readPackFile, type FilePreset, type PresetPack } from "./presetFile";
+import { buildImage, buildSector, crc32, parseFlashRead, parseImage, presetOffset, readHead, type StoredPreset } from "./presetImage";
+import { checkSlotImage, slotOffset, type SlotKind } from "./slotImage";
 import { chainValues, soundPlan, valuesWith, type Step, type Values } from "./soundPlan";
 import { changedRuns, parseBands, parseSums, toRgba } from "./fwScreen";
 
@@ -26,50 +26,95 @@ describe("a preset's image", () => {
   it("is where the pedal keeps it", () => {
     expect([1, 20, 21, 100].map(presetOffset)).toEqual([0xf60000, 0xf73000, 0x3e0000, 0x42f000]);
   });
-  it("is read from the replies to flash", () => {
-    const l = "flash id 00ef4018 refused 0 sr1 00 sr2 02 @00f60000: 4f 53 50 52 01 00 00 00 02 00 00 00 aa bb cc dd";
-    expect(parseFlash(l, 0xf60000)?.slice(0, 4)).toEqual(new Uint8Array([0x4f, 0x53, 0x50, 0x52]));
-    expect(parseFlash(l, 0xf60010)).toBeNull();
-    expect(parseFlash(l.slice(0, -3), 0xf60000)).toBeNull();
+  it("fills a sector with erased flash", () => {
+    const b = buildSector(P);
+    expect(b.length).toBe(4096);
+    expect(parseImage(b)?.name).toBe(P.name);
+    expect(b[4095]).toBe(255);
+  });
+  it("is read from the reply to flashread", () => {
+    expect(parseFlashRead("flashread 4096 3 AQID", 4096, 3)).toEqual(new Uint8Array([1, 2, 3]));
+    expect(parseFlashRead("flashread 4096 3 AQID", 0, 3)).toBeNull();
+    expect(parseFlashRead("flashread 4096 4 AQID", 4096, 4)).toBeNull();
+    expect(parseFlashRead("flashread 4096 3 AQI*", 4096, 3)).toBeNull();
+  });
+});
+
+/** A slot image, as the pedal has it. */
+function slotImage(kind: SlotKind, name: string, data: number[]): Uint8Array {
+  const b = new Uint8Array(72 + data.length);
+  const v = new DataView(b.buffer);
+  b.set(new TextEncoder().encode("OSSB"));
+  [1, kind === "nam" ? 1 : 2, data.length, crc32(new Uint8Array(data))].forEach((x, i) => v.setUint32(4 + 4 * i, x, true));
+  b.set(new TextEncoder().encode(name), 24);
+  b.set(data, 72);
+  return b;
+}
+const SVT = slotImage("nam", "SVT-VR", [1, 2, 3, 4]);
+const B15 = slotImage("nam", "B15", [5, 6, 7, 8]);
+const CAB = slotImage("ir", "8x10", [9, 9, 9, 9]);
+const headOf = (kind: SlotKind, b: Uint8Array) => checkSlotImage(kind, b)!;
+
+describe("a slot's image", () => {
+  it("is where the pedal keeps it", () => {
+    expect([1, 10, 11, 50, 51].map((n) => slotOffset("nam", n))).toEqual([0xee0000, 0xf04000, 0x200000, 0x29c000, 0x430000]);
+    expect([10, 11, 51].map((n) => slotOffset("ir", n))).toEqual([0xf50000, 0x2a0000, 0x4f8000]);
+  });
+  it("is checked", () => {
+    expect(headOf("nam", SVT)).toMatchObject({ name: "SVT-VR", length: 4 });
+    expect(checkSlotImage("ir", SVT)).toBeNull();
+    expect(checkSlotImage("nam", SVT.map((x, i) => (i === 73 ? 0 : x)))).toBeNull();
   });
 });
 
 describe("preset files", () => {
   const one = (name: string, number: number | null, slots: FilePreset["slots"] = {}): FilePreset => ({ ...P, name, number, slots });
-  const pack = (...presets: FilePreset[]): PresetPack => ({ exported: "2026-12-25T15:00:00.000Z", firmware: "1.2.2", presets });
-  it("come back as they were", async () => {
-    for (const p of [pack(one("A", 3, { nam: { slot: 4, name: "SVT" } })), pack(one("A", 3), one("B", 4))]) expect(await readPackFile(packFile(p))).toEqual(p);
+  const pack = (presets: FilePreset[], images: PresetPack["images"] = new Map()): PresetPack => ({ exported: "2026-12-25T15:00:00.000Z", firmware: "1.2.2", presets, images });
+  const models = () => {
+    const images = new Map<string, Uint8Array>();
+    const add = (kind: SlotKind, b: Uint8Array) => nameImage(images, kind, headOf(kind, b), b, false);
+    return { images, svt: add("nam", SVT), b15: add("nam", B15), cab: add("ir", CAB), again: add("nam", SVT) };
+  };
+  it("come back as they were, with their models once each", async () => {
+    const { images, svt, b15, cab, again } = models();
+    expect([again, images.size]).toEqual([svt, 3]);
+    const p = pack([one("A", 3, { nam: { slot: 4, name: "SVT-VR", file: svt }, ir: { slot: 1, name: "8x10", file: cab } }), one("B", 4, { nam: { slot: 5, name: "B15", file: b15 } })], images);
+    expect(await readPackFile(packFile(p))).toEqual(p);
+    const single = new Map([["nam.osslot", SVT]]);
+    const q = pack([one("A", 3, { nam: { slot: 4, name: "SVT-VR", file: "nam.osslot" } })], single);
+    expect(await readPackFile(packFile(q))).toEqual(q);
+    expect(nameImage(single, "nam", headOf("nam", B15), B15, true)).toBe("nam2.osslot");
+  });
+  it("from before, with the names only", async () => {
+    const p = pack([one("A", 3, { nam: { slot: 4, name: "SVT" } })]);
+    expect(await readPackFile(packFile(p))).toEqual(p);
   });
   it("say what is wrong", async () => {
     await expect(readPackFile(new Uint8Array([1, 2, 3]))).rejects.toThrow("isn't a preset file");
-    await expect(readPackFile(packFile(pack({ ...one("A", 1), values: [["amp in", 1]] })))).rejects.toThrow("damaged");
+    await expect(readPackFile(packFile(pack([{ ...one("A", 1), values: [["amp in", 1]] }])))).rejects.toThrow("damaged");
+    const b = packFile(pack([one("A", 3, { nam: { slot: 4, name: "SVT-VR", file: "nam.osslot" } })], new Map([["nam.osslot", SVT]])));
+    const at = b.findIndex((_, i) => SVT.every((x, j) => b[i + j] === x));
+    b[at + 73] ^= 1;
+    await expect(readPackFile(b)).rejects.toThrow("SVT-VR");
   });
-  it("find the models on this pedal by their names", () => {
+  it("use a model the pedal has, or an empty slot", () => {
+    const { images, svt, b15, cab } = models();
+    const p: FilePreset = { ...one("A", 1, { nam: { slot: 4, name: "SVT-VR", file: svt }, ir: { slot: 1, name: "8x10", file: cab }, nam2: { slot: 9, name: "B15", file: b15 } }), values: [["amp_model", 3], ["2amp_model", 3], ["3amp_model", 7], ["amp2_model", 8]] };
+    const heads = { nam: [null, headOf("nam", SVT), null], ir: [{ crc: -1, length: -1 }, null] };
+    const got = placeModels([p], images, heads);
+    expect([...got.models.values()].map((m) => [m.name, m.slot, m.there])).toEqual([["SVT-VR", 2, true], ["8x10", 2, false], ["B15", 1, false]]);
+    expect(fitSlots(p, got.models, { nam: [], ir: [] })).toEqual({ missing: [], preset: { name: "A", values: [["amp_model", 1], ["2amp_model", 1], ["3amp_model", 7], ["amp2_model", 0], ["cab_ir", 1]] } });
+    expect(placeModels([p], images, { nam: [headOf("nam", SVT)], ir: [null] }).left).toEqual(["B15"]);
+  });
+  it("without the models, find them on this pedal by their names", () => {
     const p = one("A", 1, { nam: { slot: 4, name: "SVT-VR" }, ir: { slot: 1, name: "8x10" } });
-    const { preset, missing } = fitSlots(p, ["B15", "SVT-VR"], ["4x10"]);
+    const { preset, missing } = fitSlots(p, new Map(), { nam: ["B15", "SVT-VR"], ir: ["4x10"] });
     expect(new Map(preset.values).get("amp_model")).toBe(1);
     expect(missing).toEqual(["8x10"]);
   });
   it("go to empty places only", () => {
     expect(places([one("A", 2), one("B", 1), one("C", null), one("D", 9)], ["x", null, null, null])).toEqual([2, 3, 4, 9]);
     expect(places([one("A", 1)], ["x"])).toEqual([null]);
-  });
-});
-
-describe("a preset as commands", () => {
-  const parts = takeApart(P);
-  it("has its chain, its scenes and its maps", () => {
-    expect(show(chainSteps(parts))).toEqual(["chain amp,drive,drive2"]);
-    expect(parts.maps).toEqual(["cc set p 11 amp_in 10 90 2", "cc set p 7 none 0 0 0", "fsmap set l drive2 0 1"]);
-    // (drive2_k1: at type 0's default, which the preset leaves out and type 4 would change)
-    const s = sceneSteps(parts, v({ drive2_type: 0, drive2_k0: 0.5, drive2_k1: 0.4, amp_in: 0, amp_mode: 1 }));
-    expect(show(s[0].steps)).toEqual(["drive2_type 4", "amp_model 3", "drive2_k0 0.25", "map_own 1", "drive2_k1 0.4", "amp_mode 0", "cab_len 0"]);
-    expect(s[1]).toEqual({ scene: 2, steps: [{ key: "amp_in", value: 6 }] });
-    expect(show(s[2].steps)).toEqual(["drive2_type 1", "drive2_k0 0.25", "drive2_k1 0.4"]);
-  });
-  it("tells what came out different", () => {
-    expect(differences(P, { ...P, values: [...P.values].reverse() })).toEqual([]);
-    expect(differences(P, { ...P, values: P.values.slice(1) })).toEqual(["chain_free"]);
   });
 });
 
