@@ -9,6 +9,10 @@ export const THEMES: { id: string; name: string }[] = [
   { id: "daylight", name: "Daylight" },
   { id: "tweed", name: "Tweed" },
   { id: "contrast", name: "Contrast" },
+  { id: "latte", name: "Catppuccin Latte" },
+  { id: "frappe", name: "Catppuccin Frappé" },
+  { id: "macchiato", name: "Catppuccin Macchiato" },
+  { id: "mocha", name: "Catppuccin Mocha" },
 ];
 
 const KEY = "os-web-theme";

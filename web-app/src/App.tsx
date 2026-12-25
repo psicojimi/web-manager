@@ -184,7 +184,7 @@ export default function App() {
 
   return (
     <div className="app">
-      {!editing && <TopBar tab={tab} />}
+      <TopBar tab={tab} />
       {updateReady && (
         <div className="banner" role="status">
           <span>A new version is ready.</span>
