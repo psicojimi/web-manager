@@ -6,10 +6,8 @@
 //! up the newest published release of either kind and reads that release's `latest.json`, so a beta
 //! tester moves on to the next stable release once it is newer than their beta.
 //!
-//! Release builds on macOS and installed Windows copies download the update, install it once no
-//! import, restore or export is running (the hub decides when) and restart. Everywhere else (Linux,
-//! the portable Windows zip, Nix and debug builds) the app only says a newer version is out and
-//! links to its release page.
+//! In this fork the app never installs an update itself (`can_install`): it only says a newer version
+//! is out and links to its release page.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -141,17 +139,10 @@ pub fn release_url(version: &str) -> String {
     format!("{RELEASES}/tag/v{version}")
 }
 
-/// Whether this copy can replace itself.
+/// Whether this copy can replace itself. Never in this fork: the releases are the original project's, and installing
+/// one would replace these changes. A newer release is only announced.
 pub fn can_install() -> bool {
-    if cfg!(debug_assertions) || cfg!(target_os = "linux") {
-        return false;
-    }
-    let Ok(exe) = std::env::current_exe() else { return false };
-    if exe.starts_with("/nix/store") {
-        return false;
-    }
-    // the installer puts an uninstaller next to the app; the portable zip has none
-    !cfg!(windows) || exe.with_file_name("uninstall.exe").exists()
+    false
 }
 
 /// Check in the background. A failed check at startup (offline, say) says nothing.
