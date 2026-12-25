@@ -49,10 +49,13 @@ export type BlockId = "gate" | "drive" | "amp" | "cab" | "eq" | "mod" | "delay" 
  * build 139: a second Amp and Cab. */
 export type CopyId = "drive2" | "drive3" | "eq2" | "eq3" | "mod2" | "mod3" | "delay2" | "delay3" | "rev2" | "amp2" | "cab2"
   | "drive4" | "drive5" | "drive6" | "drive7" | "drive8" | "drive9" | "drive10";
-/** v60e: the Wah block: its own kind, no main block among the eight (one, instance 17); build 83: the Split (18). */
-export type KindId = BlockId | "wah" | "split";
-/** A block in the chain: one of the eight, a copy, the Wah or the Split. */
-export type InstId = BlockId | CopyId | "wah" | "split";
+/** Firmware build 177: the parametric amps and the compressors, two of each. */
+export type NewId = "ampsim" | "ampsim2" | "comp" | "comp2";
+/** v60e: the Wah block: its own kind, no main block among the eight (one, instance 17); build 83: the Split (18);
+ * build 177: AMP and Comp. */
+export type KindId = BlockId | "wah" | "split" | "ampsim" | "comp";
+/** A block in the chain: one of the eight, a copy, the Wah, the Split, an AMP or a Comp. */
+export type InstId = BlockId | CopyId | NewId | "wah" | "split";
 
 export interface FwBlock {
   id: InstId;
@@ -167,7 +170,8 @@ export const CAB_LENGTHS = ["Full", "43 ms", "21 ms", "11 ms", "5 ms"] as const;
 
 /** In block-id order (blocks.h `blocks[]`, the module buttons, `chain` names). */
 export const BLOCKS: (FwBlock & { id: BlockId })[] = [
-  { id: "gate", kind: "gate", name: "Gate", module: "gate", on: "gate", params: () => [db("gate_thresh", "Threshold", -80, -20)] },
+  // (build 178: a Type once a gate module is installed)
+  { id: "gate", kind: "gate", name: "Gate", module: "gate", on: "gate", type: list("gate_type", "Type", ["Noise Gate"]), params: () => [db("gate_thresh", "Threshold", -80, -20)] },
   { id: "drive", kind: "drive", name: "OD/FX", module: "odfx", on: "drive_on", type: list("od_type", "Type", OD_TYPES), params: pick(OD) },
   {
     id: "amp",
@@ -203,7 +207,8 @@ export const BLOCKS: (FwBlock & { id: BlockId })[] = [
 
 /** Every block the chain may hold, by the pedal's instance number: the eight, then the copies (build 139: amp2, cab2
  * after the Split). */
-export const INSTANCES: InstId[] = [...BLOCKS.map((b) => b.id), "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "wah", "split", "amp2", "cab2", "drive4", "drive5", "drive6", "drive7", "drive8", "drive9", "drive10"];
+export const INSTANCES: InstId[] = [...BLOCKS.map((b) => b.id), "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "wah", "split", "amp2", "cab2", "drive4", "drive5", "drive6", "drive7", "drive8", "drive9", "drive10",
+  "ampsim", "ampsim2", "comp", "comp2"];
 /** Firmware build 139: the second Amp and Cab, and Amps and Cabs in the Split's rows. */
 export const TWO_AMPS_BUILD = 139;
 const newIn139 = (id: InstId) => id === "amp2" || id === "cab2";
@@ -253,6 +258,21 @@ export const SPLIT_BLOCK: FwBlock = {
   on: "split",
   params: () => [db("split_lvl_a", "Level A", -60, 12), pan("split_pan_a", "Pan A", -1), db("split_lvl_b", "Level B", -60, 12), pan("split_pan_b", "Pan B", 1)],
 };
+/** Firmware build 177: the AMP (a module's parametric amp; none comes with the pedal) and the Comp (its two left OD/FX). */
+const ampBlock = (id: "ampsim" | "ampsim2", name: string): FwBlock =>
+  ({ id, kind: "ampsim", name, module: "ampsim", on: id, type: list(`${id}_type`, "Amp", ["None"]), params: () => [] });
+export const COMP_TYPES = ["Red Comp", "RS Comp"] as const;
+const compBlock = (id: "comp" | "comp2", name: string): FwBlock => ({
+  id,
+  kind: "comp",
+  name,
+  module: "comp",
+  on: id,
+  type: list(`${id}_type`, "Type", COMP_TYPES),
+  params: (t) => OD[t === 1 ? 2 : 1].map((x, i) => ({ ...x, key: `${id}_k${i}` })),
+});
+const AMP_BLOCKS = [ampBlock("ampsim", "AMP"), ampBlock("ampsim2", "AMP 2")];
+const COMP_BLOCKS = [compBlock("comp", "Comp"), compBlock("comp2", "Comp 2")];
 /** Blocks in each of the Split's rows at most (main.c ROW_MAX). */
 export const ROW_MAX = 4;
 /** Can a block go in the Split's rows? Not the Gate, nor the Split itself; the Amps and Cabs from firmware build 139
@@ -263,19 +283,22 @@ export const rowOk = (id: InstId, build = Infinity) =>
 export const rowKey = (id: InstId) => `row_${id}`;
 export const monoKey = (id: InstId) => `mono_${id}`;
 export const PATHS = ["Main", "Row A", "Row B"] as const;
-/** The kinds that may play stereo (Mod, Delay, Reverb; OD/FX only with an installed module: FwSound). */
-export const stereoKinds: KindId[] = ["drive", "mod", "delay", "rev"];
-/** The kinds a free chain's Add list offers (chain.h kind_name order: the eight, then the Wah, then the Split). */
-export const ADD_KINDS: FwBlock[] = [...BLOCKS, WAH_BLOCK, SPLIT_BLOCK];
+/** The kinds that may play stereo (the ones besides Mod, Delay and Reverb only with an installed module: FwSound). */
+export const stereoKinds: KindId[] = ["drive", "mod", "delay", "rev", "gate", "eq", "wah", "ampsim", "comp"];
+/** The kinds a free chain's Add list offers (chain.h kind_name order: the eight, then the Wah, the Split, AMP, Comp). */
+export const ADD_KINDS: FwBlock[] = [...BLOCKS, WAH_BLOCK, SPLIT_BLOCK, AMP_BLOCKS[0], COMP_BLOCKS[0]];
 /** Blocks in a free chain at most (DSP_CHAIN). */
 export const CHAIN_MAX = 12;
 export const kindOf = (id: InstId): KindId => id.replace(/\d+$/, "") as KindId;
-/** OD/FX 4..10: only a firmware that reports their `pos_` keys has them. */
-const isExtraOd = (id: InstId) => /^drive(?:[4-9]|10)$/.test(id);
-/** How many of a kind a free chain may hold: one Gate and Wah; three OD/FX, EQ, Mod and Delay; two Reverbs; two Amps
- * and Cabs from firmware build 139 (one before). build: the pedal's (unknown: as the newest). */
-export const kindMax = (kind: KindId, build = Infinity, tenOd = false) =>
-  INSTANCES.filter((i) => kindOf(i) === kind && (build >= TWO_AMPS_BUILD || !newIn139(i)) && (tenOd || !isExtraOd(i))).length;
+/** OD/FX 4..10, the AMPs and the Comps: only a firmware that reports their `pos_` keys has them. */
+const isReported = (id: InstId) => /^(?:drive(?:[4-9]|10)|(?:ampsim|comp)2?)$/.test(id);
+const inFirmware = (id: InstId, build: number, f: Record<string, unknown>) =>
+  (build >= TWO_AMPS_BUILD || !newIn139(id)) && (!isReported(id) || `pos_${id}` in f);
+/** How many of a kind a free chain may hold (0: the firmware hasn't the kind): one Gate and Wah; three EQ, Mod and
+ * Delay, ten OD/FX (three before); two Reverbs; two Amps and Cabs from firmware build 139 (one before); two AMPs and
+ * Comps from 177. build: the pedal's (unknown: as the newest); f: its status. */
+export const kindMax = (kind: KindId, build = Infinity, f: Record<string, unknown> = {}) =>
+  INSTANCES.filter((i) => kindOf(i) === kind && inFirmware(i, build, f)).length;
 
 /**
  * A copy's slot for its type's control i (chain.h xslot): the main block's values in order (OD/FX type 0: Gain,
@@ -303,7 +326,7 @@ function copyBlock(id: CopyId): FwBlock {
 }
 const ALL_BLOCKS: FwBlock[] = INSTANCES.map((id) =>
   id === "wah" ? WAH_BLOCK : id === "split" ? SPLIT_BLOCK : id === "amp2" ? AMP2_BLOCK : id === "cab2" ? CAB2_BLOCK
-    : BLOCKS.find((b) => b.id === id) ?? copyBlock(id as CopyId),
+    : [...BLOCKS, ...AMP_BLOCKS, ...COMP_BLOCKS].find((b) => b.id === id) ?? copyBlock(id as CopyId),
 );
 /** A block or copy by its id. */
 export const instBlock = (id: InstId): FwBlock => ALL_BLOCKS.find((b) => b.id === id) ?? BLOCKS[0];
@@ -331,7 +354,7 @@ export function fsMapTargets(typeOf: (key: string) => number): FsTarget[] {
     if (id === "amp2") add("amp2_model", "NAM 2: Model", null);   // (firmware build 139)
     if (id === "cab2") add("cab2_ir", "IR 2: Slot", null);
     if (b.type) add(b.type.key, `${b.name}: ${b.type.label}`, b.type);
-    const copy = id !== b.kind && id !== "wah" && id !== "split";
+    const copy = b.kind === "comp" || (id !== b.kind && id !== "wah" && id !== "split");
     const types = copy ? [typeOf(b.type?.key ?? "")] : (b.type?.labels ?? [""]).map((_, i) => i);
     for (const t of types) {
       const tn = !copy && b.type && types.length > 1 ? ` ${b.type.labels?.[t] ?? ""}` : "";
@@ -351,7 +374,7 @@ export function instNames(inChain: InstId[]): Record<InstId, string> {
     const kind = kindOf(id);
     const name = instBlock(kind).name;
     const same = INSTANCES.filter((x) => kindOf(x) === kind && inChain.includes(x));
-    const copy = b >= BLOCKS.length && kind !== "wah" && kind !== "split";   // (v60e: the Wah is no copy: one, never numbered)
+    const copy = b >= BLOCKS.length && kind !== id;   // (v60e: the Wah is no copy: one, never numbered)
     if (same.length <= 1 && !copy) out[id] = name;
     else if (same.length > 1 && inChain.includes(id)) out[id] = `${name} ${same.indexOf(id) + 1}`;
     else out[id] = copy ? `${name} ${id.match(/\d+$/)![0]}` : `${name} 1`;
@@ -360,8 +383,8 @@ export function instNames(inChain: InstId[]): Record<InstId, string> {
 }
 
 /** The block a free chain's Add takes for a kind (chain.h chain_add): the kind's own block, else its first copy out. */
-export function nextOfKind(kind: KindId, inChain: InstId[], build = Infinity, tenOd = false): InstId | null {
-  return INSTANCES.find((x) => kindOf(x) === kind && !inChain.includes(x) && (build >= TWO_AMPS_BUILD || !newIn139(x)) && (tenOd || !isExtraOd(x))) ?? null;
+export function nextOfKind(kind: KindId, inChain: InstId[], build = Infinity, f: Record<string, unknown> = {}): InstId | null {
+  return INSTANCES.find((x) => kindOf(x) === kind && !inChain.includes(x) && inFirmware(x, build, f)) ?? null;
 }
 
 /**
@@ -500,11 +523,14 @@ export const FOOTSWITCH_ACTIONS = [
   "Per Preset",
   // OD/FX 4..10 (after Per Preset, so the older numbers stay)
   ...[4, 5, 6, 7, 8, 9, 10].map((n) => `OD/FX ${n} on/off`),
+  // firmware build 177
+  ...["AMP", "AMP 2", "Comp", "Comp 2"].map((n) => `${n} on/off`),
 ];
 /** Build 117: the Stomp job whose setting the loaded preset says (FwSettings: Per Preset footswitches). */
 export const FS_PER_PRESET = FOOTSWITCH_ACTIONS.indexOf("Per Preset");
-/** The jobs the pedal has: OD/FX 4..10 only where it reports their `pos_` keys. */
-export const footswitchJobs = (tenOd: boolean) => (tenOd ? FOOTSWITCH_ACTIONS : FOOTSWITCH_ACTIONS.slice(0, FS_PER_PRESET + 1));
+/** The jobs the pedal has (f: its status): OD/FX 4..10, the AMPs and the Comps only where it reports their `pos_` keys. */
+export const footswitchJobs = (f: Record<string, unknown>) =>
+  FOOTSWITCH_ACTIONS.slice(0, "pos_ampsim" in f ? undefined : FS_PER_PRESET + ("pos_drive4" in f ? 8 : 1));
 /** Firmware build 124 (#66): a pedal's footswitch's Action (pedals.h lab_pact; settings pj / pk): Next State, Toggle
  * Controls, the footswitch jobs before Per Preset, then Tuner, Footswitch mode. */
 export const PEDAL_ACTIONS = ["Next State", "Toggle Controls", ...FOOTSWITCH_ACTIONS.slice(0, FS_PER_PRESET), "Tuner", "Footswitch mode"];

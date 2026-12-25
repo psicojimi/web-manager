@@ -3,11 +3,13 @@ import {
   ArrowsSplitIcon,
   BroadcastIcon,
   CassetteTapeIcon,
+  ArrowsInIcon,
   FootprintsIcon,
   LightningIcon,
   MetronomeIcon,
   RepeatIcon,
   SlidersIcon,
+  SpeakerHifiIcon,
   WaveSineIcon,
 } from "@phosphor-icons/react";
 import type { ComponentType } from "react";
@@ -60,6 +62,8 @@ const ICONS: Record<ModuleKey, ComponentType<IconProps>> = {
   reverb: BroadcastIcon,
   wah: FootprintsIcon,
   split: ArrowsSplitIcon,
+  ampsim: SpeakerHifiIcon,
+  comp: ArrowsInIcon,
   loop: CassetteTapeIcon,
   drum: MetronomeIcon,
 };

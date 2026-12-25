@@ -9,7 +9,16 @@ const KIND_TO_NUM: Partial<Record<KindId, number>> = {
   mod: 5,
   delay: 6,
   rev: 7,
+  // firmware build 178: these take modules too
+  gate: 0,
+  eq: 4,
+  wah: 8,
+  // 177
+  ampsim: 10,
+  comp: 11,
 };
+/** A module's knobs at most (osfx_abi.h OSFX_MAX_KNOBS; 8 before firmware build 176). */
+export const MAX_KNOBS = 16;
 
 const UNITS = ["", "%", "dB", "Hz", "ms", "cents", "semitones", "ratio", "list"];
 
@@ -19,7 +28,11 @@ const KNOB_PREFIX: Partial<Record<InstId, string>> = {
   mod: "mod_m",
   delay: "dly_m",
   rev: "rev_m",
+  eq: "eq_m",
+  gate: "gate_m",
 };
+/** The Wah's own controls are a module's first three knobs. */
+const WAH_KNOBS = ["wah_pos", "wah_mix", "wah_level"];
 
 export interface FxKnobInfo {
   name: string;
@@ -66,7 +79,7 @@ export const isInstalledNum = (n: number): boolean => n >= NUM_BASE;
 
 /** The exact firmware key for knob `j` of an installed module in this block or copy. */
 export const knobKey = (id: InstId, j: number): string =>
-  KNOB_PREFIX[id] ? `${KNOB_PREFIX[id]}${j}` : `${id}_k${j}`;
+  id === "wah" && WAH_KNOBS[j] ? WAH_KNOBS[j] : KNOB_PREFIX[id] ? `${KNOB_PREFIX[id]}${j}` : `${id}_k${j}`;
 
 /** Convert a module's knob definition from `fxinfo` into an editable `FwParam`. */
 export function knobParam(k: FxKnobInfo, key: string): FwParam {
@@ -180,9 +193,10 @@ export function typeChoicesForBlock(
       }
     }
     // the factory types not read yet (every one is in a complete list, the hidden ones too)
-    fixed.forEach((label, value) => {
-      if (!list.some((m) => m.val === value)) out.push({ value, label, module: null });
-    });
+    if (!fxLoaded)
+      fixed.forEach((label, value) => {
+        if (!list.some((m) => m.val === value)) out.push({ value, label, module: null });
+      });
     const rank = (c: TypeChoice) => (isInstalledNum(c.value) ? fixed.length : c.value);
     out.sort((a, b) => rank(a) - rank(b));
   }
@@ -277,7 +291,7 @@ export function parseFxInfo(line: string, fallbackIndex: number): FxModuleInfo |
   const place = kv.where;
   const nknobs = kv.knobs != null ? Number.parseInt(kv.knobs, 10) : 0;
   const knobs: FxKnobInfo[] = [];
-  for (let j = 0; j < Math.min(nknobs, 8); j++) {
+  for (let j = 0; j < Math.min(nknobs, MAX_KNOBS); j++) {
     const kRaw = kv[`k${j}`];
     if (!kRaw) continue;
     const parsed = parseKnob(kRaw);

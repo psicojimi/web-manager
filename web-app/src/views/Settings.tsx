@@ -18,9 +18,9 @@ const APP_SECTIONS: { id: SettingsSection; title: string }[] = [
 const settingId = (s: FwSetting) => `${s.key}.${s.bit ?? ""}`;
 
 function PedalSetting({ setting }: { setting: FwSetting }) {
-  const tenOd = "pos_drive4" in useFwStatus();
+  const fields = useFwStatus();
   const isJob = setting.key === "fs_left" || setting.key === "fs_right";
-  return <SettingControl setting={setting} labels={isJob ? footswitchJobs(tenOd) : undefined} />;
+  return <SettingControl setting={setting} labels={isJob ? footswitchJobs(fields) : undefined} />;
 }
 
 const GEQ = parametric("geq");

@@ -65,7 +65,6 @@ export function useChain() {
   const selected = useFwStore((s) => s.selectedBlock);
   const [optimistic, setOptimistic] = useState<Lanes | null>(null);
 
-  const tenOd = "pos_drive4" in f; // the firmware with up to 10 OD/FX
   const free = isFreeChain(f);
   const liveOrder = chainOrder(f);
   const live = lanesOf(liveOrder, chainRows(f, liveOrder));
@@ -119,14 +118,16 @@ export function useChain() {
 
     /** What Add offers: every kind, and why one can't be added. */
     addOptions: (lane: Lane) =>
-      ADD_KINDS.filter((b) => lane === 0 || rowOk(b.id)).map((b) => {
-        const used = order.filter((x) => kindOf(x) === b.kind).length;
-        const max = kindMax(b.kind, Infinity, tenOd);
-        return { kind: b.kind, name: b.name, module: b.module, used, max, disabled: used >= max };
-      }),
+      ADD_KINDS.filter((b) => lane === 0 || rowOk(b.id))
+        .map((b) => {
+          const used = order.filter((x) => kindOf(x) === b.kind).length;
+          const max = kindMax(b.kind, Infinity, f);
+          return { kind: b.kind, name: b.name, module: b.module, used, max, disabled: used >= max };
+        })
+        .filter((o) => o.max > 0),
 
     add: (kind: KindId, lane: Lane) => {
-      const id = nextOfKind(kind, order, Infinity, tenOd);
+      const id = nextOfKind(kind, order, Infinity, f);
       if (!id || order.length >= CHAIN_MAX) return;
       commit(withLane(lanes, lane, [...laneList(lanes, lane), id]), { id, lane, added: true });
       const on = instBlock(id).on;
@@ -167,6 +168,10 @@ export function blockSummary(
   fxLoaded: boolean
 ): string {
   const b = instBlock(id);
+  if (id === "gate" && !num(f, "gate_type")) {
+    const t = num(f, "gate_thresh");
+    return t == null ? "" : `${Math.round(t)} dB`;
+  }
   if (b.type) {
     const t = num(f, b.type.key);
     return t == null ? "" : resolveTypeLabel(kindOf(id), b.type.labels, fxModules, Math.round(t), fxLoaded);
@@ -182,10 +187,6 @@ export function blockSummary(
     const name = loaded?.replace(/_/g, " ") ?? "";
     if (slots.length > 0 && n === slots.length) return `USB: ${name}`;
     return slots[n]?.replace(/_/g, " ") ?? name;
-  }
-  if (id === "gate") {
-    const t = num(f, "gate_thresh");
-    return t == null ? "" : `${Math.round(t)} dB`;
   }
   return "";
 }

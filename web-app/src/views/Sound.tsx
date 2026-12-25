@@ -258,7 +258,7 @@ function Choice({ param, value, onChange }: { param: FwParam; value: number | nu
 }
 
 /** Knobs side by side on a phone, by how many there are: upright, and where the screen is short. */
-const columns = (n: number): [number, number] => [n < 4 ? n : n === 4 ? 2 : n === 8 ? 4 : 3, n < 6 ? n : Math.ceil(n / 2)];
+const columns = (n: number): [number, number] => [n < 4 ? n : n === 4 ? 2 : n === 8 || n > 9 ? 4 : 3, n < 6 ? n : Math.ceil(n / 2)];
 
 function BlockLevels({ id }: { id: InstId }) {
   const text = useFwField("lvb");
@@ -289,10 +289,11 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
   const on = block.on ? (num(fields, block.on) ?? 1) > 0.5 : true;
   const type = block.type;
   const typeIdx = type ? Math.round(num(fields, type.key) ?? type.def ?? 0) : 0;
-  const choices = type ? typeChoicesForBlock(block.kind, type.labels, fxModules, typeIdx, fxLoaded) : [];
+  const listed = type ? typeChoicesForBlock(block.kind, type.labels, fxModules, typeIdx, fxLoaded) : [];
+  const choices = id === "gate" && listed.length < 2 ? [] : listed; // (no gate modules installed)
 
   const params = isInstalledNum(typeIdx)
-    ? (findInstalledModule(block.kind, fxModules, typeIdx)?.knobs ?? []).slice(0, 8).map((k, j) => knobParam(k, knobKey(id, j)))
+    ? (findInstalledModule(block.kind, fxModules, typeIdx)?.knobs ?? []).map((k, j) => knobParam(k, knobKey(id, j)))
     : type && typeIdx > type.hi
       ? []
       : block.params(typeIdx);
@@ -338,11 +339,16 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
         ) : (
           <div className="controls">
             {dials.length > 0 && (
-              <div className="knob-grid" style={{ "--cols": cols, "--cols-short": sideways ? dials.length : colsShort } as React.CSSProperties}>
+              <div className="knob-grid" style={{ "--cols": cols, "--cols-short": sideways && dials.length < 10 ? dials.length : colsShort } as React.CSSProperties}>
                 {dials.map((p) => (
                   <Knob key={p.key} param={p} value={get(p.key)} onChange={(v) => fwSet(p.key, v)} />
                 ))}
               </div>
+            )}
+            {block.kind === "ampsim" && params.length === 0 && (
+              <p className="empty">
+                {choices.length > 1 ? "Choose an amp above." : "The pedal has no amps yet. Install one with Open Stomp Manager on a computer."}
+              </p>
             )}
             {extras.length > 0 && (
               <div className="choices">
@@ -413,7 +419,6 @@ const BlockStrip = memo(function BlockStrip({ chain }: { chain: Chain }) {
         )}
         {lanes.main.slice(at + 1).map(stop)}
       </nav>
-      <CompareButton />
       <UndoButton />
       <DragGhost drag={drag} name={drag ? names[drag.id] : ""} />
     </header>
