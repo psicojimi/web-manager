@@ -1,7 +1,7 @@
 name: Test build
 
-# Installers to try a branch before it is released: started by hand, or by a push to a claude/ branch.
-# They are kept as artifacts of the run; nothing is published.
+# The macOS installer to try a branch before it is released (release.yml builds the three systems): started by hand, or by a push to a claude/ branch.
+# It is kept as an artifact of the run; nothing is published.
 on:
   workflow_dispatch:
   push:
@@ -21,32 +21,15 @@ env:
 
 jobs:
   build:
-    name: ${{ matrix.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: linux-x86_64
-            os: ubuntu-22.04
-            args: --bundles deb,appimage
-          - name: macos-universal
-            os: macos-latest
-            args: --target universal-apple-darwin --bundles app,dmg
-          - name: windows-x86_64
-            os: windows-latest
-            args: --bundles nsis
-    runs-on: ${{ matrix.os }}
+    name: macos-universal
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
       - name: Check out open-stomp-lib next to this repo
-        shell: bash
         run: git clone --depth 1 --branch "$OPEN_STOMP_LIB_REF" https://github.com/JackMechem/open-stomp-lib ../open-stomp-lib
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-      - name: Install ALSA, D-Bus and WebKitGTK headers
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libdbus-1-dev libwebkit2gtk-4.1-dev librsvg2-dev patchelf
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: app/package.json
@@ -58,18 +41,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Package
         working-directory: app
-        shell: bash
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: 1 # no FUSE on the runner
         run: |
           pnpm install --frozen-lockfile
-          pnpm tauri build ${{ matrix.args }}
+          pnpm tauri build --target universal-apple-darwin --bundles app,dmg
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}
+          name: macos-universal
           if-no-files-found: error
-          path: |
-            target/release/bundle/deb/*.deb
-            target/release/bundle/appimage/*.AppImage
-            target/release/bundle/nsis/*-setup.exe
-            target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          path: target/universal-apple-darwin/release/bundle/dmg/*.dmg
