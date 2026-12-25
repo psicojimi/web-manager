@@ -37,9 +37,8 @@ function dropAt(root: HTMLElement, chain: Chain, id: InstId, x: number, y: numbe
     const r = root.querySelector(`[data-id="${other}"]`)?.getBoundingClientRect();
     if (!r) continue;
     const mid = r.left + r.width / 2;
-    const far = Math.hypot(x - mid, 3 * (y - (r.top + r.height / 2))); // (on phones the chain takes several lines)
-    if (far < best) {
-      best = far;
+    if (Math.abs(x - mid) < best) {
+      best = Math.abs(x - mid);
       mark = { id: other, after: x > mid };
     }
   }

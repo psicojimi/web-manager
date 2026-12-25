@@ -2162,32 +2162,13 @@ svg {
   .save-as {
     display: none;
   }
-  /* the whole chain in sight, on as many lines as it takes */
-  :root {
-    --tile: 62px;
+  .chain-split {
+    --tile: 60px;
   }
-  .chain-row {
-    flex-wrap: wrap;
-    row-gap: 6px;
-    width: auto;
-  }
-  .lanes {
-    flex: 1 1 calc(100% - 28px);
-    margin-right: 14px;
-  }
-  .lane {
-    flex-wrap: wrap;
-    row-gap: 4px;
-  }
-  .lanes + .node,
-  .lanes + .add-tile,
-  .lanes + .jack {
-    margin-left: 0;
-  }
-  .tile {
+  .chain-split .tile {
     gap: 2px;
   }
-  .tile-name {
+  .chain-split .tile-name {
     font-size: 11.5px;
   }
   .chain-tip {
@@ -2200,19 +2181,25 @@ svg {
     top: -4px;
     z-index: 5;
     display: flex;
+    align-items: center;
     gap: 4px;
     margin: 0 -12px;
     padding: 6px 0 6px 6px;
     background: var(--bg);
   }
   .block-strip nav {
+    position: relative;
     display: flex;
-    gap: 6px;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
     padding: 3px 12px 3px 3px;
     overflow-x: auto;
     scrollbar-width: none;
   }
   .block-strip nav button {
+    position: relative;
     display: grid;
     flex: none;
     place-items: center;
@@ -2222,6 +2209,64 @@ svg {
     border-radius: 11px;
     background: var(--raised);
     color: var(--text-3);
+  }
+  /* the cable, as in the chain: each block draws its piece to the left */
+  .block-strip button + button::before,
+  .strip-row button::before,
+  .strip-lanes + button::before {
+    content: "";
+    position: absolute;
+    top: calc(50% - 1px);
+    right: 100%;
+    width: 10px;
+    height: 2px;
+    background: var(--text-3);
+  }
+  .strip-lanes {
+    position: relative;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0 10px;
+  }
+  /* fork and merge */
+  .strip-lanes::before,
+  .strip-lanes::after {
+    content: "";
+    position: absolute;
+    top: 19px;
+    bottom: 19px;
+    width: 10px;
+    border: 2px solid var(--c-split);
+  }
+  .strip-lanes::before {
+    right: 100%;
+    border-right: 0;
+    border-radius: 9px 0 0 9px;
+  }
+  .strip-lanes::after {
+    left: 100%;
+    border-left: 0;
+    border-radius: 0 9px 9px 0;
+  }
+  .strip-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+  }
+  /* the row's cable, on to the merge */
+  .strip-row::after {
+    content: "";
+    flex: 1;
+    min-width: 18px;
+    height: 2px;
+    margin-left: -10px;
+    background: var(--c-split);
+  }
+  .strip-row button:first-child::before {
+    display: none;
   }
   .block-strip nav .strip-on {
     background: color-mix(in srgb, var(--mod) 42%, var(--surface));
