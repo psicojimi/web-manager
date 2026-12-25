@@ -354,6 +354,10 @@ pub enum Job {
     /// Firmware #98 (build 163): Amp `amp`'s Normalize (its model's level, kept per model): `normalize <amp>
     /// learn|stop|<dB>`. The status line shows it (`nz=`, `nz_learn=`).
     Normalize { amp: u8, action: String },
+    /// A MIDI assignment command (build 179: `ma ...`, `cc ...`, fw_proto::midi_command_ok) for midi/store.ts, and the
+    /// pedal's answer (`Fw::midi`).
+    #[serde(skip)]
+    Midi { line: String, reply: mpsc::Sender<Result<String, String>> },
     /// The pedal's knob and buttons (`ui cw|ccw|press|back|hold|sys|savebtn|geqbtn|fsl|fsr|fsboth|fshold [n]`).
     Ui { action: String, count: Option<u8> },
     Perf,
@@ -574,6 +578,14 @@ impl Fw {
     /// What importing a preset export would do on the pedal connected now (it reads the pedal's slot headers).
     pub fn preset_plan(&self, path: String, mode: ImportMode) -> Result<ImportPlan, String> {
         self.ask(|reply| Job::PresetPlan { path, mode, reply }, Duration::from_secs(60))
+    }
+
+    /// A MIDI assignment command and the line the pedal answers it with (`? ...`: firmware without it).
+    pub fn midi(&self, line: String) -> Result<String, String> {
+        if !proto::midi_command_ok(&line) {
+            return Err(format!("Not a MIDI assignment command: {line}"));
+        }
+        self.ask(|reply| Job::Midi { line, reply }, Duration::from_secs(30))
     }
 
     /// The effect modules on the pedal and the store's room (`fxlist`), as last read.
@@ -1340,6 +1352,23 @@ impl Worker {
     }
 
     fn run_job(&mut self, job: Job) {
+        // (asked several times a second while it listens for a controller: the app's state stays as it is)
+        if let Job::Midi { line, reply } = job {
+            if self.link.is_none() || self.state().restart_needed {
+                return; // (no answer: Fw::ask says so)
+            }
+            match self.with_link(|l| l.reply(&line)) {
+                Ok(r) => {
+                    let _ = reply.send(r);
+                }
+                Err(_) => {
+                    self.lost();
+                    self.message(Err("The pedal disconnected.".into()));
+                    self.emit();
+                }
+            }
+            return;
+        }
         if self.link.is_none() {
             if !matches!(job, Job::ClearMessage | Job::FlashCrc { .. } | Job::PresetPlan { .. }) {
                 self.message(Err("The pedal isn't connected with the custom firmware.".into()));
@@ -1417,6 +1446,7 @@ impl Worker {
                 let _ = reply.send(r.map(|(_, plan)| plan));
                 None
             }),
+            Job::Midi { .. } => Ok(None), // (above)
             Job::FlashCrc { regions, reply } => self.flash_crcs(&regions).map(|r| {
                 let _ = reply.send(r);
                 None
@@ -3618,6 +3648,23 @@ mod tests {
         let s = r.state();
         assert_eq!(s.perf.as_deref(), Some("fb_mem=3 dly_mem=3 lcd_dma=on(works) lcd_diff=on"));
         assert!(s.bench.unwrap().starts_with("n=20 draw_ms"));
+    }
+
+    #[test]
+    fn midi_assignment_commands_are_passed_on() {
+        let mut r = rig();
+        r.got();
+        let mut ask = |line: &str| {
+            let (tx, rx) = mpsc::channel();
+            r.w.run_job(Job::Midi { line: line.into(), reply: tx });
+            rx.recv().unwrap()
+        };
+        assert_eq!(ask("cc set g 20 delay_mix 0 100 0").unwrap(), "ok cc set");
+        assert!(ask("cc list ch").unwrap().starts_with("cc n=1/0 g,20,delay_mix"));
+        // firmware before build 179: its own answer, not an error
+        assert!(ask("ma").unwrap().starts_with('?'));
+        assert_eq!(r.got(), ["cc set g 20 delay_mix 0 100 0", "cc list ch", "ma"]);
+        assert!(r.state().message.is_none());
     }
 
     #[test]

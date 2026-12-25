@@ -4,6 +4,7 @@
 
 import { GaugeIcon } from "@phosphor-icons/react";
 import { fwJob, num, useFw, useFwStatus } from "../fw";
+import { ACT, useMidiTarget } from "../midi/Midi";
 import { Modal } from "./Modal";
 import { CentsMeter } from "./Tools";
 import "./Tools.css";
@@ -15,9 +16,10 @@ export function FwTunerButton() {
   const on = useTunerOn();
   const busy = useFw((s) => s.busy != null);
   const known = useFwStatus().tuner != null;
+  const midi = useMidiTarget({ act: ACT.tuner });
   if (!known) return null;
   return (
-    <button className="tool-button" aria-pressed={on} disabled={busy} title="The pedal's tuner" onClick={() => fwJob({ type: "tuner", on: !on })}>
+    <button {...midi} className="tool-button" aria-pressed={on} disabled={busy} title="The pedal's tuner" onClick={() => fwJob({ type: "tuner", on: !on })}>
       <GaugeIcon size={17} />
       Tuner
     </button>

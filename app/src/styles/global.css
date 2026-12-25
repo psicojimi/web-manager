@@ -584,3 +584,11 @@ button:disabled {
 .button-small.flush-end {
   margin-right: -10px;
 }
+
+/* assigning MIDI (midi/): room under the page for its bar, and a wider dialog for the ranges */
+[data-midi-mode] .main {
+  padding-bottom: 120px;
+}
+.midi-dialog {
+  width: min(540px, 100%);
+}

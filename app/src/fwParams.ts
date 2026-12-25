@@ -873,7 +873,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       bitOf("midi_ports", 2, "MIDI thru"),
     ],
   },
-  { title: "MIDI CCs", page: "cc", settings: [list("cc_into", "MIDI learn on the pedal adds to", ["The global map", "This preset"])] },
+  { title: "MIDI assignments", page: "cc", settings: [list("cc_into", "MIDI learn on the pedal adds to", ["The global map", "This preset"])] },
   {
     title: "Bluetooth",
     settings: [onoff("ble", "Bluetooth"), onoff("bt_audio", "Bluetooth audio")],

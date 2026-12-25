@@ -11,6 +11,7 @@ import ConfirmHost from "./components/Confirm";
 import TopBar from "./components/TopBar";
 import UsbAccess from "./components/UsbAccess";
 import { setFwUi, useFw } from "./fw";
+import { MidiLayer } from "./midi/Midi";
 import { useInstall } from "./install";
 import { useStore } from "./store";
 import { openDialog, openSettings, setShowLog, useUi } from "./ui";
@@ -81,6 +82,7 @@ export default function App() {
       {showLog && <LogPanel />}
       <Dialogs />
       <ToolPopup />
+      {!installing && <MidiLayer />}
       <ConfirmHost />
     </div>
   );

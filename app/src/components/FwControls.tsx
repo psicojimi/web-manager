@@ -5,6 +5,7 @@ import { CaretDownIcon } from "@phosphor-icons/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { sentRecently } from "../fw";
 import { formatValue, fromPosition, positions, resetValue, SETTING_HINTS, toPosition, type FwParam } from "../fwParams";
+import { useMidiTarget } from "../midi/Midi";
 import Knob from "./Knob";
 import Slider from "./Slider";
 import "./Detail.css";
@@ -30,6 +31,7 @@ interface ControlProps {
 
 export function FwKnob({ param, value, disabled, onChange }: ControlProps) {
   const flash = useChangeFlash(param.key, value);
+  const midi = useMidiTarget({ key: param.key });
   const n = positions(param);
   const home = resetValue(param);
   // a gain that can cut and boost draws its arc from 0 dB (as an EQ band's from the centre)
@@ -46,6 +48,7 @@ export function FwKnob({ param, value, disabled, onChange }: ControlProps) {
       zero={gain ? toPosition(param, 0) : undefined}
       disabled={disabled || value == null}
       flash={flash}
+      midi={midi}
       onChange={(pos) => onChange(fromPosition(param, pos))}
     />
   );
@@ -54,9 +57,10 @@ export function FwKnob({ param, value, disabled, onChange }: ControlProps) {
 /** A short list as buttons (Mode, Speed, Tap note). */
 export function FwChoice({ param, value, disabled, onChange }: ControlProps) {
   const flash = useChangeFlash(param.key, value);
+  const midi = useMidiTarget({ key: param.key });
   const v = value == null ? null : Math.round(value);
   return (
-    <div className="choice">
+    <div className="choice" {...midi}>
       <div className="choice-options" role="radiogroup" aria-label={param.label}>
         {flash > 0 && <span key={flash} className="flash" />}
         {(param.labels ?? []).map((l, i) => (

@@ -437,6 +437,12 @@ async fn fw_import_name(kind: fw::Kind, path: String) -> Result<String, String> 
     tauri::async_runtime::spawn_blocking(move || fw::import_name(kind, &path)).await.map_err(|e| e.to_string())?
 }
 
+/// A MIDI assignment command to the pedal, and its answer (midi/store.ts).
+#[tauri::command]
+async fn fw_midi(app: tauri::AppHandle, line: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<fw::Fw>().midi(line)).await.map_err(|e| e.to_string())?
+}
+
 /// What an effect module file (.osfx) is, read here before it is sent (build 77 on).
 #[tauri::command]
 async fn fw_fx_inspect(path: String) -> Result<fw_fx::FileInfo, String> {
@@ -692,6 +698,7 @@ fn main() {
             fw_data_this_pedal,
             fw_data_check,
             fw_fx_inspect,
+            fw_midi,
             fw_import_name,
             t3k_pick,
             t3k_cancel,

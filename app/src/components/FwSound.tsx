@@ -49,6 +49,8 @@ import {
   type InstId,
 } from "../fwParams";
 import { FwControl, FwPicker, FwSwitch, useChangeFlash } from "./FwControls";
+import { blockTarget } from "../midi";
+import { ACT, MidiButton, useMidiTarget } from "../midi/Midi";
 import { LevelMeter } from "./FwMixer";
 import { meterText, parseLvb } from "../fwLevels";
 import FwEq from "./FwEq";
@@ -173,6 +175,7 @@ function Current() {
         <div className="current-actions" ref={head}>
           {/* the scenes on the title's line, by Save (which stores all four) */}
           <Scenes />
+          <MidiButton className="button" />
           <button
             className="button"
             disabled={busy}
@@ -216,6 +219,15 @@ function Current() {
  * The preset's four scenes (v42, status `scene=`; absent before v42), switched in place. Scenes 2..4 are stored as
  * their differences from scene 1, in the room the preset's record leaves (`scene_vals=`: how many it holds now).
  */
+function SceneButton({ scene, on, disabled }: { scene: number; on: boolean; disabled: boolean }) {
+  const midi = useMidiTarget({ act: ACT.scene(scene) });
+  return (
+    <button {...midi} role="radio" aria-checked={on} disabled={disabled} onClick={() => !on && fwJob({ type: "scene", scene: scene - 1 })}>
+      {scene}
+    </button>
+  );
+}
+
 function Scenes() {
   const f = useFwStatus();
   const keys = useFw((s) => s.keys.length);
@@ -241,9 +253,7 @@ function Scenes() {
         title="Four sounds in this preset, switched without a gap (the amp model, the IR and the chain are shared). Edits go to the scene in use; Save stores all four."
       >
         {Array.from({ length: SCENES }, (_, i) => (
-          <button key={i} role="radio" aria-checked={i + 1 === scene} disabled={busy} onClick={() => i + 1 !== scene && fwJob({ type: "scene", scene: i })}>
-            {i + 1}
-          </button>
+          <SceneButton key={i} scene={i + 1} on={i + 1 === scene} disabled={busy} />
         ))}
       </div>
     </div>
@@ -697,6 +707,7 @@ function Tile({
   onRemove?: () => void;
 }) {
   const flash = useChangeFlash(block.on, on ? 1 : 0);
+  const midi = useMidiTarget(blockTarget(block.id, name));
   return (
     <div
       role="button"
@@ -719,6 +730,7 @@ function Tile({
       {flash > 0 && <span key={flash} className="flash" />}
       <span className="block-top">
         <button
+          {...midi}
           className="block-light"
           onClick={(e) => {
             e.stopPropagation();
@@ -772,6 +784,7 @@ function Detail() {
   const order = chainOrder(f);
   const free = isFreeChain(f);
   const id = order.includes(picked) ? picked : order[0];
+  const midi = useMidiTarget(id ? blockTarget(id, instNames(order)[id]) : null);
   if (id == null) return null;
   const block = instBlock(id);
   const name = instNames(order)[id];
@@ -883,7 +896,9 @@ function Detail() {
         </div>
         <div className="detail-actions">
           {block.kind === "eq" && <EqPresetPicker type={type} params={params} values={params.map(value)} disabled={!editable} />}
-          <FwSwitch label={on == null ? "—" : on > 0.5 ? "On" : "Off"} on={on == null ? null : on > 0.5} disabled={!editable} onChange={(v) => fwSet(block.on, v ? 1 : 0)} />
+          <span {...midi}>
+            <FwSwitch label={on == null ? "—" : on > 0.5 ? "On" : "Off"} on={on == null ? null : on > 0.5} disabled={!editable} onChange={(v) => fwSet(block.on, v ? 1 : 0)} />
+          </span>
           {free && (
             <button
               className="button button-small button-danger-quiet flush-end"
@@ -966,7 +981,7 @@ function Detail() {
       {block.kind === "wah" && (
         <p className="fw-note">
           An expression pedal moves Position (heel 0 %, toe 100 %): any pedal in Pedal Settings › Expression Pedal (on firmware before 1.2.0, the full Dual
-          Stomp's slot B). Moving it doesn't mark the preset edited. Or map a MIDI CC to Wah: Position (Pedal Settings › MIDI CCs).
+          Stomp's slot B). Moving it doesn't mark the preset edited. Or map a MIDI CC to Wah: Position (Pedal Settings › MIDI Assignments).
         </p>
       )}
       {block.kind === "delay" && !isInstalledNum(type) && (

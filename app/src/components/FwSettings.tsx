@@ -27,6 +27,8 @@ import {
   MAP_OWN,
   PEDAL_ACTIONS,
 } from "../fwParams";
+import { MidiPage } from "../midi/Midi";
+import { useMidi } from "../midi/store";
 import { kindNumber, knobKey, MAX_KNOBS } from "../fwModules";
 import { FwSettingRow } from "./FwControls";
 import { buildOf } from "../fwData";
@@ -754,7 +756,7 @@ function ExpSettings({ settings }: { settings: FwSetting[] }) {
   );
 }
 
-/** Settings > MIDI CCs (v55): the global map and the current preset's, MIDI learn. */
+/** Settings > MIDI assignments (v55; build 179: midi/Midi.tsx): the global map and the current preset's, MIDI learn. */
 function MidiCcs({ settings }: { settings: FwSetting[] }) {
   const map = useFw((s) => s.ccMap);
   const targets = useFw((s) => s.ccTargets);
@@ -768,6 +770,17 @@ function MidiCcs({ settings }: { settings: FwSetting[] }) {
   labels.current ??= targetLabels();
   const sorted = [...targets].sort((a, b) => (labels.current!.get(a) ?? a).localeCompare(labels.current!.get(b) ?? b));
   const [add, setAdd] = useState<CcEntry>({ preset: false, cc: 20, target: null, lo: 0, hi: 100, ch: null });
+  const assigns = useMidi((s) => s.supported);
+  if (assigns)
+    return (
+      <>
+        <MidiPage />
+        {settings.map((s) => (
+          <Row key={rowKey(s)} s={s} />
+        ))}
+        <FollowGlobal />
+      </>
+    );
   if (!targets.length) return <p className="fw-note">This firmware has no CC maps (v55 and later).</p>;
   const rows = (pre: boolean) => map.filter((e) => e.preset === pre);
   // build 120: the pedal lists each entry's channel (an older build, or no entries yet: the version says)
@@ -790,7 +803,7 @@ function MidiCcs({ settings }: { settings: FwSetting[] }) {
       <div className={`${cls} fw-cc-head`}>
         <span>CC</span><span>Control</span><span>At 0</span><span>At 127</span>{chans && <span>Channel</span>}<span>Where</span><span />
       </div>
-      {map.length === 0 && <p className="fw-note">Nothing assigned yet: the fixed CCs work as before (80–87 blocks, 64 tap, 68 tuner, 69 scene, …).</p>}
+      {map.length === 0 && <p className="fw-note">Nothing assigned yet.</p>}
       {[false, true].flatMap((pre) => rows(pre).map((e, i) => <CcRow key={`${pre}-${e.cc}-${e.target}-${i}`} e={e} labels={labels.current!} targets={sorted} hasPreset={hasPreset} busy={busy} chans={chans} />))}
       <div className={cls}>
         <input className="fw-cc-num" type="number" min={0} max={129} value={add.cc} disabled={busy}
@@ -1137,7 +1150,7 @@ export default function FwSettings() {
               <div className="settings-group-head">
                 <h3>{headingCase(g.title)}</h3>
                 {g.page === "geq" && <p>An EQ on the output, after every preset (also on the pedal's EQ button).</p>}
-                {g.page === "cc" && <p>Any CC number to any control: one map for the whole pedal, and per preset.</p>}
+                {g.page === "cc" && <p>Your controller's knobs and buttons on the pedal's controls and actions, for every preset or only one.</p>}
                 {g.page === "buttons" && <p>What each of the pedal's buttons does, or several pressed together (the footswitches: Footswitches).</p>}
                 {g.needs === "mix_gtr" && <p>The levels as on the pedal's Mixer; the Mixer (top bar) also has this preset's level and the meters.</p>}
                 {g.needs === "def_amp_mode" && <p>What a new NAM and IR start with: in a new preset, or when you add one to a free chain. Saved presets keep their own.</p>}
