@@ -202,6 +202,121 @@
   --fader: clamp(130px, 100dvh - 270px, 230px);
 }
 
+/* Catppuccin (catppuccin.com/palette, MIT): the four flavours, with their own colours for the blocks and the default
+ * accent, Mauve. After the :root above: they replace its block colours. */
+[data-theme="latte"] {
+  --bg: #e6e9ef;
+  --surface: #eff1f5;
+  --raised: #ccd0da;
+  --hover: #bcc0cc;
+  --line: #bcc0cc;
+  --text: #4c4f69;
+  --text-2: #4c4f69;
+  --text-3: #5c5f77;
+  --accent: #8839ef;
+  --accent-text: #eff1f5;
+  --danger: #d20f39;
+  --success: #40a02b;
+  --mod-strength: 55%;
+  --c-gate: #179299;
+  --c-odfx: #fe640b;
+  --c-amp: #d20f39;
+  --c-cab: #df8e1d;
+  --c-eq: #40a02b;
+  --c-mod: #8839ef;
+  --c-delay: #1e66f5;
+  --c-reverb: #04a5e5;
+  --c-wah: #dc8a78;
+  --c-split: #209fb5;
+  --c-loop: #ea76cb;
+  --c-drum: #7287fd;
+  color-scheme: light;
+}
+[data-theme="frappe"] {
+  --bg: #292c3c;
+  --surface: #303446;
+  --raised: #414559;
+  --hover: #51576d;
+  --line: #51576d;
+  --text: #c6d0f5;
+  --text-2: #b5bfe2;
+  --text-3: #a5adce;
+  --accent: #ca9ee6;
+  --accent-text: #232634;
+  --danger: #e78284;
+  --success: #a6d189;
+  --mod-strength: 85%;
+  --c-gate: #81c8be;
+  --c-odfx: #ef9f76;
+  --c-amp: #e78284;
+  --c-cab: #e5c890;
+  --c-eq: #a6d189;
+  --c-mod: #ca9ee6;
+  --c-delay: #8caaee;
+  --c-reverb: #99d1db;
+  --c-wah: #f2d5cf;
+  --c-split: #85c1dc;
+  --c-loop: #f4b8e4;
+  --c-drum: #babbf1;
+  color-scheme: dark;
+}
+[data-theme="macchiato"] {
+  --bg: #1e2030;
+  --surface: #24273a;
+  --raised: #363a4f;
+  --hover: #494d64;
+  --line: #494d64;
+  --text: #cad3f5;
+  --text-2: #b8c0e0;
+  --text-3: #a5adcb;
+  --accent: #c6a0f6;
+  --accent-text: #181926;
+  --danger: #ed8796;
+  --success: #a6da95;
+  --mod-strength: 85%;
+  --c-gate: #8bd5ca;
+  --c-odfx: #f5a97f;
+  --c-amp: #ed8796;
+  --c-cab: #eed49f;
+  --c-eq: #a6da95;
+  --c-mod: #c6a0f6;
+  --c-delay: #8aadf4;
+  --c-reverb: #91d7e3;
+  --c-wah: #f4dbd6;
+  --c-split: #7dc4e4;
+  --c-loop: #f5bde6;
+  --c-drum: #b7bdf8;
+  color-scheme: dark;
+}
+[data-theme="mocha"] {
+  --bg: #181825;
+  --surface: #1e1e2e;
+  --raised: #313244;
+  --hover: #45475a;
+  --line: #45475a;
+  --text: #cdd6f4;
+  --text-2: #bac2de;
+  --text-3: #a6adc8;
+  --accent: #cba6f7;
+  --accent-text: #11111b;
+  --danger: #f38ba8;
+  --success: #a6e3a1;
+  --mod-strength: 85%;
+  --c-gate: #94e2d5;
+  --c-odfx: #fab387;
+  --c-amp: #f38ba8;
+  --c-cab: #f9e2af;
+  --c-eq: #a6e3a1;
+  --c-mod: #cba6f7;
+  --c-delay: #89b4fa;
+  --c-reverb: #89dceb;
+  --c-wah: #f5e0dc;
+  --c-split: #74c7ec;
+  --c-loop: #f5c2e7;
+  --c-drum: #b4befe;
+  color-scheme: dark;
+}
+
 /* derived colours: on every element, so a nested data-theme (the theme picker) gets its own */
 :root,
 [data-theme] {
@@ -1155,7 +1270,8 @@ svg {
   font-weight: 700;
 }
 [data-theme="daylight"] .lane-name,
-[data-theme="tweed"] .lane-name {
+[data-theme="tweed"] .lane-name,
+[data-theme="latte"] .lane-name {
   color: var(--text-2);
 }
 .node-movable .tile {
