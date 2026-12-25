@@ -28,8 +28,7 @@
 }
 
 /* the page's content keeps a readable width and sits centred on wide screens */
-.main > .editor,
-.main > .update-banner {
+.main > .editor {
   width: 100%;
   max-width: 1320px;
   margin-inline: auto;

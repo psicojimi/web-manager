@@ -181,7 +181,7 @@ export function withCssVar(css: string, name: string, value: string | null): str
   return css.slice(0, at) + `:root {${body}}` + css.slice(at + root[0].length);
 }
 
-/** Choose the update channel; the app then looks for updates on it. */
+/** Choose the update channel: which firmware and effects library the app reads. */
 export async function setUpdateChannel(updateChannel: UpdateChannel) {
   const was = state.updateChannel;
   set({ updateChannel });
@@ -248,6 +248,8 @@ export const STARTER_THEME = `/* A custom theme for Open Stomp Manager.
   --mod-reverb: #a98bff;
   --mod-wah: #f0c83c;
   --mod-split: #96c8d2;
+  --mod-ampsim: #f05a50;
+  --mod-comp: #a0d250;
   --mod-loop: #ff6fb0;    /* the looper, in the activity log */
   --mod-drum: #3edb8a;    /* the drum machine, in the activity log */
 

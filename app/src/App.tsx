@@ -9,9 +9,9 @@ import PresetList from "./components/PresetList";
 import ToolPopup from "./components/Tools";
 import ConfirmHost from "./components/Confirm";
 import TopBar from "./components/TopBar";
-import UpdateBanner from "./components/UpdateBanner";
 import UsbAccess from "./components/UsbAccess";
 import { setFwUi, useFw } from "./fw";
+import { MidiLayer } from "./midi/Midi";
 import { useInstall } from "./install";
 import { useStore } from "./store";
 import { openDialog, openSettings, setShowLog, useUi } from "./ui";
@@ -70,7 +70,6 @@ export default function App() {
       <TopBar />
       {customFirmware ? <FwPresets /> : <PresetList />}
       <main className="main">
-        <UpdateBanner />
         {usbDenied && !installing && <UsbAccess what="the pedal's USB connection" />}
         {usbBusy && !installing && (
           <div className="usb-access">
@@ -83,6 +82,7 @@ export default function App() {
       {showLog && <LogPanel />}
       <Dialogs />
       <ToolPopup />
+      {!installing && <MidiLayer />}
       <ConfirmHost />
     </div>
   );

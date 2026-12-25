@@ -40,7 +40,7 @@ const MAX_MODULE: u64 = 64 << 10;
 pub struct Entry {
     pub id: String,
     pub name: String,
-    /// "drive", "mod", "delay", "reverb" (os::Kind).
+    /// "drive", "mod", "delay", "reverb" (os::Kind); "amp", "comp", "gate", "wah", "eq" (build 178's blocks).
     pub kind: String,
     pub version: u16,
     #[serde(default)]
@@ -112,7 +112,7 @@ fn usable(e: &Entry) -> bool {
         && !e.file.starts_with('.')
         && e.file.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c));
     fw_fx::valid_id(&e.id)
-        && block_kind(&e.kind) != 0
+        && block_kind(&e.kind) != fw_fx::K_NONE
         && e.sha256.len() == 64
         && e.sha256.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
         && file_ok
@@ -121,14 +121,19 @@ fn usable(e: &Entry) -> bool {
         && !e.name.trim().is_empty()
 }
 
-/// The index's kind as the pedal numbers its blocks (fw_fx K_*); 0: none.
+/// The index's kind as the pedal numbers its blocks (fw_fx K_*); K_NONE: none.
 pub fn block_kind(kind: &str) -> u8 {
     match kind {
         "drive" => fw_fx::K_OD,
         "mod" => fw_fx::K_MOD,
         "delay" => fw_fx::K_DLY,
         "reverb" => fw_fx::K_REV,
-        _ => 0,
+        "amp" => fw_fx::K_AMP,
+        "comp" => fw_fx::K_COMP,
+        "gate" => fw_fx::K_GATE,
+        "wah" => fw_fx::K_WAH,
+        "eq" => fw_fx::K_EQ,
+        _ => fw_fx::K_NONE,
     }
 }
 
@@ -159,7 +164,7 @@ pub fn offer(e: &Entry, modules: &[Module], store: Option<&Store>) -> Offer {
         return Offer::Installed;
     }
     let format_ok = store.and_then(|s| s.format).is_none_or(|f| f == e.format as u32);
-    let abi_ok = store.and_then(|s| s.abi).is_none_or(|a| a == e.abi as u32);
+    let abi_ok = store.is_none_or(|s| s.runs_abi(e.abi as u32));
     if !format_ok || !abi_ok {
         return Offer::NeedsFirmware;
     }
@@ -437,7 +442,7 @@ mod tests {
     }
 
     fn store(format: Option<u32>, abi: Option<u32>) -> Store {
-        Store { count: 30, used: 1, places: 63, free: None, max: Some(32704), format, abi }
+        Store { count: 30, used: 1, places: 63, free: None, max: Some(32704), format, abi, abi_max: None }
     }
 
     #[test]

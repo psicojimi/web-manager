@@ -1,0 +1,290 @@
+/* MIDI assignments (Midi.tsx): the same file in app/src/midi and web-app/src/midi; the colours are the app's own. */
+.midi-ui small {
+  display: block;
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 400;
+}
+.midi-ui b {
+  font-weight: 600;
+}
+.midi-ui p {
+  margin: 0;
+}
+.midi-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.midi-end {
+  justify-content: flex-end;
+}
+.midi-gap {
+  flex: 1;
+}
+.midi-bad {
+  color: var(--danger);
+}
+.midi-note {
+  color: var(--text-3);
+  font-size: 13px;
+}
+.midi-link {
+  color: var(--text-2);
+  text-decoration: underline;
+}
+.midi-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.midi-off {
+  opacity: 0.5;
+}
+.midi-button[aria-pressed="true"],
+.midi-button[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--accent-text);
+}
+
+/* ---- picking controls, one after another ---- */
+[data-midi-mode] [data-midi]:not([data-midi-mouse]) {
+  position: relative;
+  border-radius: 10px;
+  outline: 1.5px dashed color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+  cursor: pointer;
+}
+[data-midi-mode] [data-midi]:not([data-midi-mouse]):hover {
+  outline-style: solid;
+}
+[data-midi-mode] [data-midi][data-midi-on] {
+  outline: 1.5px solid var(--accent);
+}
+[data-midi-mode] [data-midi][data-midi-now] {
+  outline: 2.5px solid var(--accent);
+  animation: midi-now 1.1s ease-in-out infinite;
+}
+[data-midi-mode] [data-midi-on]::after {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  z-index: 2;
+  max-width: 130%;
+  padding: 1px 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  content: attr(data-midi-on);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+@keyframes midi-now {
+  50% {
+    outline-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+}
+.midi-bar {
+  position: fixed;
+  right: 12px;
+  bottom: calc(var(--midi-bar-bottom, 16px) + env(safe-area-inset-bottom, 0px));
+  left: 12px;
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  max-width: 620px;
+  margin-inline: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+}
+.midi-bar-text {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+/* ---- waiting for the controller ---- */
+.midi-listen {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.midi-pulse {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: midi-pulse 1.1s ease-in-out infinite;
+}
+@keyframes midi-pulse {
+  50% {
+    opacity: 0.3;
+    transform: scale(0.7);
+  }
+}
+.midi-taken {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .midi-pulse,
+  [data-midi-mode] [data-midi-now] {
+    animation: none;
+  }
+}
+
+/* ---- a control's assignments ---- */
+.midi-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.midi-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.midi-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 34px;
+}
+.midi-range > span {
+  width: 76px;
+}
+.midi-range input {
+  flex: 1;
+  min-width: 60px;
+  height: 28px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.midi-range output {
+  width: 74px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.midi-pick {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--fill);
+}
+.midi-pick button {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-weight: 600;
+}
+.midi-pick button[aria-checked="true"] {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.midi-pick button:disabled {
+  opacity: 0.45;
+}
+.midi-more summary {
+  color: var(--text-3);
+  cursor: pointer;
+  font-size: 14px;
+}
+.midi-more .midi-row {
+  padding-top: 10px;
+}
+.midi-more label {
+  display: flex;
+  flex: 1 1 100px;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+.midi-more select,
+.midi-more input {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+
+/* ---- Settings ---- */
+.midi-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.midi-page h3 {
+  margin: 8px 0 0;
+  font-size: 15px;
+}
+.midi-group h4 {
+  margin: 0 0 4px;
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 600;
+}
+.midi-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  width: 100%;
+  min-height: 46px;
+  padding: 6px 8px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.midi-item:hover {
+  background: var(--fill);
+}
+.midi-item > span:first-child {
+  flex: 1;
+}
+.midi-item .midi-chip small {
+  display: inline;
+  font-size: 11px;
+}
+.midi-none {
+  color: var(--text-3);
+  font-size: 13px;
+}

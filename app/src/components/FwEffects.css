@@ -545,3 +545,27 @@
   margin-top: 4px;
   font-size: var(--text-md);
 }
+
+/* several files picked together */
+.fx-group {
+  display: flex;
+  flex-direction: column;
+  max-height: 46vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.fx-group label {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 0;
+}
+.fx-group-note {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.fx-group-bad {
+  color: var(--danger);
+}

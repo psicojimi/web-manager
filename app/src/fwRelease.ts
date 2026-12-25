@@ -1,7 +1,7 @@
 // The newest Open Stomp firmware releases on GitHub (fw_release.rs): the newest stable release and, when there is a
-// newer one, the newest beta (a pre-release). Looked up once at startup. The stable release is downloaded into the
-// Firmware folder when the pedal runs an older one, or when the Install page is open; a beta only when asked. Never
-// installed from here: installing stays the Install page's, with the pedal put into update mode by hand.
+// newer one, the newest beta (a pre-release). Looked up when the Install page is opened, never announced elsewhere (this
+// is a fork: they are the original project's). The stable release is then downloaded into the Firmware folder; a beta
+// only when asked. Never installed from here: installing stays the Install page's, with the pedal put into update mode by hand.
 
 import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
@@ -126,18 +126,6 @@ export const openReleasePage = (url: string) => invoke("fw_release_page", { url 
 function parse(v: string | null): { ver: number[]; build: number | null } | null {
   const m = v?.match(/^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.]+)?(?: build (\d+))?/);
   return m ? { ver: [Number(m[1]), Number(m[2]), Number(m[3])], build: m[4] != null ? Number(m[4]) : null } : null;
-}
-
-/** The release is newer than the firmware on the pedal (`version`: its reply). Unknown versions (builds before 63
- *  reported none): newer. Same version: newer only when both builds are known and the release's is higher (a beta's
- *  file holds its version without the suffix: the build tells them apart). */
-export function isNewer(r: Release, version: string | null): boolean {
-  const rel = parse(r.version);
-  if (!rel) return false;
-  const ped = parse(version);
-  if (!ped) return true;
-  for (let i = 0; i < 3; i++) if (rel.ver[i] !== ped.ver[i]) return rel.ver[i] > ped.ver[i];
-  return r.build != null && ped.build != null && r.build > ped.build;
 }
 
 /** The pedal runs firmware newer than this Manager supports: the release it runs says so (its recommended Manager is

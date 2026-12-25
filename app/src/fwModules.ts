@@ -1,29 +1,45 @@
-// Custom firmware build 77: effect modules. The OD/FX, Mod, Delay and Reverb blocks' types are modules on the pedal
+// Custom firmware build 77: effect modules. The OD/FX, Mod, Delay and Reverb blocks' types (build 178: also Gate, Wah,
+// Comp, AMP and EQ) are modules on the pedal
 // (open-stomp-firmware analysis/modules-install.md): the firmware's own (factory) ones keep their small numbers and the
 // hand-made controls in fwParams.ts; installed ones are stored by their number (0x800000 and up) and bring their own
-// knobs (`fxinfo`), kept in od_m0..7 / mod_m0..7 / dly_m0..7 / rev_m0..7 for the main blocks and in a copy's k0..7.
+// knobs (`fxinfo`), kept in od_m0..15 / mod_m.. / dly_m.. for the main blocks and in a copy's k0..15.
 // Firmware without modules (no `fxlist`): the fixed lists, as before.
 
 import type { FxKnob, FxModule } from "./fw";
-import { BLOCKS, type FwBlock, type FwParam, type InstId, type KindId } from "./fwParams";
+import { instBlock, type FwBlock, type FwParam, type InstId, type KindId } from "./fwParams";
 
 /** An installed module's number starts here (osfx_abi.h OSFX_NUM_BASE); below it, the factory types. */
 export const NUM_BASE = 0x800000;
-/** The block kinds as the pedal numbers them (dsp/fx_engine.h K_*), in the order its blocks come. */
+/** The block kinds as the pedal numbers them (dsp/fx_engine.h K_*), in the order its blocks come (Gate, Wah, Comp, AMP and
+ * EQ: build 178). */
 export const MODULE_KINDS: { kind: number; block: KindId }[] = [
+  { kind: 0, block: "gate" },
+  { kind: 8, block: "wah" },
+  { kind: 11, block: "comp" },
   { kind: 1, block: "drive" },
+  { kind: 10, block: "ampsim" },
+  { kind: 4, block: "eq" },
   { kind: 5, block: "mod" },
   { kind: 6, block: "delay" },
   { kind: 7, block: "rev" },
 ];
 const UNITS = ["", "%", "dB", "Hz", "ms", "cents", "semitones", "ratio", "list"];
 /** The main blocks' keys for a module's knobs. */
-const KNOB_PREFIX: Partial<Record<InstId, string>> = { drive: "od_m", mod: "mod_m", delay: "dly_m", rev: "rev_m" };
+const KNOB_PREFIX: Partial<Record<InstId, string>> = { drive: "od_m", mod: "mod_m", delay: "dly_m", rev: "rev_m", eq: "eq_m", gate: "gate_m" };
+/** The Wah's own controls are a module's first three knobs. */
+const WAH_KNOBS = ["wah_pos", "wah_mix", "wah_level"];
+/** A module's knobs at most (osfx_abi.h OSFX_MAX_KNOBS; 8 before build 176). */
+export const MAX_KNOBS = 16;
 
 export const kindNumber = (block: KindId) => MODULE_KINDS.find((k) => k.block === block)?.kind ?? null;
 export const kindBlock = (kind: number) => MODULE_KINDS.find((k) => k.kind === kind)?.block ?? null;
-/** "OD/FX", "Mod", "Delay", "Reverb" (the pedal's names for the blocks). */
-export const kindName = (kind: number) => BLOCKS.find((b) => b.id === kindBlock(kind))?.name ?? "Other";
+/** The block that plays a kind (the first of its copies). */
+export const kindInst = (kind: number): FwBlock | null => {
+  const k = kindBlock(kind);
+  return k ? instBlock(k as InstId) : null;
+};
+/** "OD/FX", "Mod", "AMP" (the pedal's names for the blocks). */
+export const kindName = (kind: number) => kindInst(kind)?.name ?? "Other";
 export const isStereo = (m: { flags: number }) => (m.flags & 2) !== 0;
 export const isInstalledNum = (n: number) => n >= NUM_BASE;
 
@@ -41,7 +57,8 @@ export function sizeText(bytes: number) {
 }
 
 /** The key for knob j of a module in this block or copy. */
-export const knobKey = (id: InstId, j: number) => (KNOB_PREFIX[id] ? `${KNOB_PREFIX[id]}${j}` : `${id}_k${j}`);
+export const knobKey = (id: InstId, j: number) => 
+  id === "wah" && WAH_KNOBS[j] ? WAH_KNOBS[j] : KNOB_PREFIX[id] ? `${KNOB_PREFIX[id]}${j}` : `${id}_k${j}`;
 
 /** A module's knob as a control. */
 export function knobParam(k: FxKnob, key: string): FwParam {
@@ -112,7 +129,8 @@ export function typeName(block: FwBlock, modules: FxModule[] | null, t: number):
   if (m) return label(fixed, m);
   const hidden = mine.find((x) => x.where === "hidden");
   if (hidden) return `${label(fixed, hidden)} (deleted)`;
-  return `Missing: ${t}`;
+  // (the AMP's None: a type, but no module)
+  return fixed[t] && !isInstalledNum(t) ? fixed[t] : `Missing: ${t}`;
 }
 
 /** The module a type value plays in this block, if it is an installed one with its own knobs. */
@@ -126,5 +144,5 @@ export function installedModule(block: FwBlock, modules: FxModule[] | null, t: n
 export function typeParams(block: FwBlock, modules: FxModule[] | null, t: number): FwParam[] {
   if (!isInstalledNum(t)) return block.type && t > block.type.hi ? [] : block.params(t);
   const m = installedModule(block, modules, t);
-  return m ? m.knobs.slice(0, 8).map((k, j) => knobParam(k, knobKey(block.id, j))) : [];
+  return m ? m.knobs.slice(0, MAX_KNOBS).map((k, j) => knobParam(k, knobKey(block.id, j))) : [];
 }

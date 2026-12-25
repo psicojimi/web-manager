@@ -18,6 +18,7 @@ import VerticalFader from "../components/VerticalFader";
 import { parseLv, type Levels } from "../fw/fwLevels";
 import { DRUM_PATTERNS, LOOP_STATES, loopSeconds, MIXER_SETTINGS, PRESET_VOLUME, SETTING_DEFAULTS, SETTINGS_GROUPS, type FwParam } from "../fw/fwParams";
 import { fwSet, num, requestLoopWave, sendLoopAction, setDrums, setTuner, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
+import { ACT, useMidiTarget } from "../midi/Midi";
 import { SettingControl, shownSettings, Switch } from "./Controls";
 
 const TICKS = Array.from({ length: 21 }, (_, i) => (i - 10) * 5);
@@ -39,12 +40,15 @@ export function useTuner() {
 export function TunerView() {
   const { on, note, live, cents, shown, hz, inTune, says } = useTuner();
   const connected = useFwStore((s) => s.connected);
+  const midi = useMidiTarget({ act: ACT.tuner });
 
   return (
     <section className={`panel page-narrow tuner ${inTune ? "tuner-in" : ""}`}>
       <header className="page-head">
         <h1 className="page-title">Tuner</h1>
-        <Switch on={on} label="Tuner" disabled={!connected} onChange={setTuner} />
+        <span {...midi} className="midi-switch">
+          <Switch on={on} label="Tuner" disabled={!connected} onChange={setTuner} />
+        </span>
       </header>
       <div className="tuner-note">{live ? note : "–"}</div>
       <div className="tuner-scale">
@@ -78,6 +82,10 @@ export function LooperView() {
   const settings = useFwStore((s) => s.settings);
   const connected = useFwStore((s) => s.connected);
   const [clearing, setClearing] = useState(false);
+  const midiRec = useMidiTarget({ act: ACT.loopRec });
+  const midiStop = useMidiTarget({ act: ACT.loopStop });
+  const midiUndo = useMidiTarget({ act: ACT.loopUndo });
+  const midiClear = useMidiTarget({ act: ACT.loopClear });
   const st = f.loop ?? "empty";
   const len = num(f, "loop_len_ms");
   const at = Number.parseFloat(useFwField("loop_pos_ms") ?? "");
@@ -130,18 +138,18 @@ export function LooperView() {
       </p>
 
       <div className="transport">
-        <button className={`transport-btn ${main.startsWith("Rec") ? "transport-rec" : "transport-main"}`} disabled={!connected} onClick={() => sendLoopAction("a")}>
+        <button {...midiRec} className={`transport-btn ${main.startsWith("Rec") ? "transport-rec" : "transport-main"}`} disabled={!connected} onClick={() => sendLoopAction("a")}>
           <MainIcon size={26} weight="fill" />
           {main}
         </button>
-        <button className="transport-btn" disabled={!connected || empty} onClick={() => sendLoopAction("b")}>
+        <button {...midiStop} className="transport-btn" disabled={!connected || empty} onClick={() => sendLoopAction("b")}>
           {stop === "Play" ? <PlayIcon size={26} weight="fill" /> : <StopIcon size={26} weight="fill" />}
           {stop}
         </button>
       </div>
 
       <div className="loop-tools">
-        <button className="btn" disabled={!connected || !(undo & 1)} onClick={() => sendLoopAction("undo")}>
+        <button {...midiUndo} className="btn" disabled={!connected || !(undo & 1)} onClick={() => sendLoopAction("undo")}>
           <ArrowCounterClockwiseIcon size={16} /> Undo
         </button>
         <button className="btn" disabled={!connected || !(undo & 2)} onClick={() => sendLoopAction("redo")}>
@@ -153,7 +161,7 @@ export function LooperView() {
         <button className="btn" aria-pressed={rev} disabled={!connected || empty} onClick={() => sendLoopAction(rev ? "rev off" : "rev on")}>
           <RewindIcon size={16} /> Reverse
         </button>
-        <button className="btn btn-danger" disabled={!connected || empty} onClick={() => setClearing(true)}>
+        <button {...midiClear} className="btn btn-danger" disabled={!connected || empty} onClick={() => setClearing(true)}>
           <TrashIcon size={16} /> Clear
         </button>
       </div>

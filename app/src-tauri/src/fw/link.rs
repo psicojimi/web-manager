@@ -307,6 +307,19 @@ impl Link {
         })
     }
 
+    /// A command and its one-line answer as it came (`cc n=...`, `ma state ...`, `ok ...`, `? ...`); Err: the pedal's
+    /// complaint, or no answer.
+    pub(super) fn reply(&mut self, text: &str) -> Io<Result<String, String>> {
+        let head = format!("{} ", text.split(' ').next().unwrap_or(text));
+        let end = |l: &str| l.starts_with(&head) || proto::is_reply_end(l);
+        let lines = self.command(text, Duration::from_secs(2), end)?;
+        Ok(match lines.last() {
+            Some(l) if l.starts_with("err") => Err(complaint(l)),
+            Some(l) if end(l) => Ok(l.clone()),
+            _ => Err(format!("the pedal didn't answer “{text}”")),
+        })
+    }
+
     /// A command whose reply is one line of its own form (`settings`, `themes`, `theme_colors`, `help`).
     pub(super) fn line<T>(&mut self, text: &str, parse: impl Fn(&str) -> Option<T>) -> Io<Option<T>> {
         let lines = self.command(text, Duration::from_secs(2), |l| parse(l).is_some() || proto::is_reply_end(l))?;

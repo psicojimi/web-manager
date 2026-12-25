@@ -349,12 +349,10 @@ fn update_channel(app: tauri::AppHandle) -> update::Channel {
     update::channel(&app)
 }
 
-/// Choose the update channel, then look for updates on it.
+/// Choose the update channel.
 #[tauri::command]
-fn set_update_channel(app: tauri::AppHandle, hub: State<'_, Hub>, channel: update::Channel) -> Result<(), String> {
-    update::set_channel(&app, channel)?;
-    hub.command(Cmd::CheckUpdates);
-    Ok(())
+fn set_update_channel(app: tauri::AppHandle, channel: update::Channel) -> Result<(), String> {
+    update::set_channel(&app, channel)
 }
 
 /// Open a firmware release page in the browser (only this repository's releases).
@@ -437,6 +435,12 @@ async fn t3k_download(kind: fw::Kind, title: String, models: Vec<t3k::Model>) ->
 #[tauri::command]
 async fn fw_import_name(kind: fw::Kind, path: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || fw::import_name(kind, &path)).await.map_err(|e| e.to_string())?
+}
+
+/// A MIDI assignment command to the pedal, and its answer (midi/store.ts).
+#[tauri::command]
+async fn fw_midi(app: tauri::AppHandle, line: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<fw::Fw>().midi(line)).await.map_err(|e| e.to_string())?
 }
 
 /// What an effect module file (.osfx) is, read here before it is sent (build 77 on).
@@ -694,6 +698,7 @@ fn main() {
             fw_data_this_pedal,
             fw_data_check,
             fw_fx_inspect,
+            fw_midi,
             fw_import_name,
             t3k_pick,
             t3k_cancel,

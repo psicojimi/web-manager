@@ -10,4 +10,6 @@ export type ModuleKey =
   | "loop"
   | "drum"
   | "wah"
-  | "split";
+  | "split"
+  | "ampsim"
+  | "comp";

@@ -1,5 +1,6 @@
 import { memo, useId, useRef } from "react";
 import { resetValue, toPosition, type FwParam } from "../fw/fwParams";
+import { useMidiTarget } from "../midi/Midi";
 import { isCentred, useDoubleTap, usePosition } from "../ui/hooks";
 
 interface KnobProps {
@@ -34,6 +35,7 @@ const sameParam = (a: FwParam, b: FwParam) =>
 
 function Knob({ param, value, onChange }: KnobProps) {
   const c = usePosition(param, value, onChange, resetValue(param));
+  const midi = useMidiTarget({ key: param.key });
   const drag = useRef<{ x: number; y: number; pos: number; touch: boolean; moved: boolean } | null>(null);
   const tap = useDoubleTap(c.reset);
   const touched = useRef(false);
@@ -46,7 +48,8 @@ function Knob({ param, value, onChange }: KnobProps) {
       className={`knob ${c.active ? "knob-active" : ""}`}
       tabIndex={0}
       {...c.aria}
-      title="Drag up or down · Shift for fine steps · Double-click to reset"
+      {...midi}
+      title="Drag up or down · Shift for fine steps · Double-click to reset · Right-click for MIDI"
       onKeyDown={c.onKeyDown}
       onPointerDown={(e) => {
         if (e.button !== 0) return;

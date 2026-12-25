@@ -1,5 +1,5 @@
-// Custom firmware build 77: the effect modules on the pedal, by block (OD/FX, Mod, Delay, Reverb). Install a .osfx
-// file (read here first, then sent with `fxput`), delete any (a built-in one: off the pedal's lists, `fxdel`), and install
+// Custom firmware build 77: the effect modules on the pedal, by block. Install a .osfx
+// file, or several picked together (read here first, then sent with `fxput`), delete any (a built-in one: off the pedal's lists, `fxdel`), and install
 // a deleted built-in one again (`fxrestore <num>`, or all). The blocks' Type lists come from the same list (fwModules.ts).
 // Available: effects from the effects library (fxLibrary.ts) the pedal doesn't have, or has an older version of; Install
 // downloads one, checks it and shows it as a picked file is shown.
@@ -8,9 +8,9 @@ import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, Care
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { fwJob, useFw, type FxFile, type FxKnob, type FxModule } from "../fw";
-import { BLOCKS, formatValue } from "../fwParams";
-import { dspShare, INSTR_PER_PCT, isInstalledNum, isStereo, kindBlock, knobParam, MODULE_KINDS, sizeText } from "../fwModules";
+import { fwJob, useFw, type FxFile, type FxKnob, type FxModule, type FxStore } from "../fw";
+import { formatValue } from "../fwParams";
+import { dspShare, INSTR_PER_PCT, isInstalledNum, isStereo, kindInst, knobParam, MODULE_KINDS, sizeText } from "../fwModules";
 import { fetchLibraryEffect, loadLibrary, type Library, type LibraryEffect } from "../fxLibrary";
 import { setLibraryChannel, usePrefs, type LibraryChannel } from "../prefs";
 import { openLink } from "../store";
@@ -30,7 +30,7 @@ const SOURCE = { factory: "Built-in", installed: "From a file", hidden: "Not ins
 
 /** A module kind's block: its name, and the colour key its tile in the chain has (data-module). */
 function blockOf(kind: number) {
-  const b = BLOCKS.find((x) => x.id === kindBlock(kind));
+  const b = kindInst(kind);
   return { name: b?.name ?? "Other", module: b?.module };
 }
 
@@ -42,6 +42,17 @@ interface Picked {
   from?: string;
 }
 
+/** Why a file can't go on this pedal, whatever room its store has; null: it can. */
+function fileBlocked(file: FxFile, store: FxStore | null): string | null {
+  const max = store?.max ?? PLACE_MAX;
+  if (file.blocked) return file.blocked;
+  if (store?.format != null && file.format > store.format)
+    return `it's in module format ${file.format}, newer than this firmware's (${store.format}): update the firmware`;
+  if (store?.abi != null && file.abi > (store.abiMax ?? store.abi)) return "it needs newer firmware (a newer module version): update the firmware";
+  if (file.size > max) return `it's ${sizeText(file.size)}, more than a place in the pedal's store holds (${sizeText(max)})`;
+  return null;
+}
+
 /** What a picked file is, what installing it does, then Install or Cancel. */
 function InstallDialog({ path, file, from, onClose }: Picked & { onClose: () => void }) {
   const modules = useFw((s) => s.modules) ?? [];
@@ -50,12 +61,8 @@ function InstallDialog({ path, file, from, onClose }: Picked & { onClose: () => 
   const same = modules.find((m) => m.where === "installed" && m.id === file.id);
   const factory = modules.find((m) => m.where !== "installed" && m.id === file.id);
   const full = !same && store != null && store.used >= store.places;
-  const max = store?.max ?? PLACE_MAX;
-  const newer = store?.format != null && file.format > store.format;
   const blocked =
-    file.blocked ??
-    (newer ? `it's in module format ${file.format}, newer than this firmware's (${store?.format}): update the firmware` : null) ??
-    (file.size > max ? `it's ${sizeText(file.size)}, more than a place in the pedal's store holds (${sizeText(max)})` : null) ??
+    fileBlocked(file, store) ??
     (full
       ? `the pedal's module store is full (${store!.used} of ${store!.places} slots): delete a module installed from a file first. Built-in modules don't use a slot, so deleting one doesn't help`
       : null);
@@ -123,6 +130,80 @@ function InstallDialog({ path, file, from, onClose }: Picked & { onClose: () => 
             }}
           >
             Install
+          </button>
+        </footer>
+      </div>
+    </Modal>
+  );
+}
+
+/** One of several files picked together: what it is, or why it can't be read. */
+interface GroupItem {
+  path: string;
+  file: FxFile | null;
+  error: string | null;
+}
+
+/** Several picked files: what each is and does; the ticked ones are installed one after another. */
+function GroupDialog({ items, onClose }: { items: GroupItem[]; onClose: () => void }) {
+  const modules = useFw((s) => s.modules) ?? [];
+  const store = useFw((s) => s.fxStore);
+  const busy = useFw((s) => s.busy != null);
+  const base = (p: string) => p.split(/[\\/]/).pop();
+  const rows = items.map((x) => {
+    const same = x.file && modules.find((m) => m.where === "installed" && m.id === x.file!.id);
+    // the same effect picked twice: only its newest file
+    const twin = x.file && items.find((y) => y !== x && y.file?.id === x.file!.id && (y.file.version > x.file!.version || (y.file.version === x.file!.version && items.indexOf(y) < items.indexOf(x))));
+    const blocked = x.error ?? (x.file ? fileBlocked(x.file, store) : null) ?? (twin ? `${base(twin.path)} is the same effect` : null);
+    const note = blocked ? `Can't be installed: ${blocked}.` : !same ? "New" : same.ver > x.file!.version ? `Replaces the newer version ${same.ver}` : `Replaces version ${same.ver}`;
+    return { ...x, same, blocked, note, older: !blocked && same != null && same.ver > x.file!.version };
+  });
+  // an older version than the pedal's isn't ticked: installing it is a step back
+  const [off, setOff] = useState<Set<string>>(() => new Set(rows.filter((r) => r.older).map((r) => r.path)));
+  const picked = rows.filter((r) => !r.blocked && !off.has(r.path));
+  const free = store ? store.places - store.used : Infinity;
+  const need = picked.filter((r) => !r.same).length;
+  const toggle = (path: string) => setOff((o) => { const n = new Set(o); if (!n.delete(path)) n.add(path); return n; });
+  return (
+    <Modal title={`Install ${items.length} Effect Modules`} onClose={onClose} className="fx-install">
+      <div className="form">
+        <ul className="fx-group">
+          {rows.map((r) => (
+            <li key={r.path} data-module={r.file ? blockOf(r.file.kind).module : undefined}>
+              <label title={r.path}>
+                <input type="checkbox" checked={!r.blocked && !off.has(r.path)} disabled={r.blocked != null} onChange={() => toggle(r.path)} />
+                <span className="fx-dot" aria-hidden />
+                <span className="fx-name-text">
+                  {r.file?.name || base(r.path)}
+                  <span className={`fx-group-note ${r.blocked ? "fx-group-bad" : ""}`}>
+                    {r.file && !r.blocked ? `${blockOf(r.file.kind).name}, version ${r.file.version}. ${r.note}` : r.note}
+                  </span>
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+        {need > free ? (
+          <Message tone="bad">
+            The pedal's module store has room for {free} more: untick {need - free}, or delete modules installed from a file first.
+          </Message>
+        ) : (
+          <Message tone="dim">Install only files you trust to sound right. A module can't harm the pedal.</Message>
+        )}
+        <footer>
+          <button type="button" className="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={busy || picked.length === 0 || need > free}
+            onClick={() => {
+              fwJob({ type: "fxInstallMany", paths: picked.map((r) => r.path) });
+              onClose();
+            }}
+          >
+            Install {picked.length}
           </button>
         </footer>
       </div>
@@ -507,6 +588,7 @@ export default function FwEffects() {
   const busy = useFw((s) => s.busy != null);
   const bluetooth = useFw((s) => s.transport === "bluetooth");
   const [picked, setPicked] = useState<Picked | null>(null);
+  const [group, setGroup] = useState<GroupItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>("pedal");
   const [kind, setKind] = useState<number | null>(null);
@@ -522,13 +604,21 @@ export default function FwEffects() {
 
   const pick = async () => {
     setError(null);
-    const path = await open({ title: "Install Effect Module", multiple: false, directory: false, filters: [{ name: "Open Stomp effect module", extensions: ["osfx"] }] });
-    if (typeof path !== "string") return;
-    try {
-      setPicked({ path, file: await invoke<FxFile>("fw_fx_inspect", { path }) });
-    } catch (e) {
-      setError(`${path.split(/[\\/]/).pop()}: ${String(e)}.`);
-    }
+    const got = await open({ title: "Install Effect Modules", multiple: true, directory: false, filters: [{ name: "Open Stomp effect module", extensions: ["osfx"] }] });
+    const paths = got == null ? [] : Array.isArray(got) ? got : [got];
+    if (!paths.length) return;
+    const items = await Promise.all(
+      paths.map((path) =>
+        invoke<FxFile>("fw_fx_inspect", { path }).then(
+          (file): GroupItem => ({ path, file, error: null }),
+          (e): GroupItem => ({ path, file: null, error: String(e) }),
+        ),
+      ),
+    );
+    const [one] = items;
+    if (items.length > 1) setGroup(items);
+    else if (one.file) setPicked({ path: one.path, file: one.file });
+    else setError(`${one.path.split(/[\\/]/).pop()}: ${one.error}.`);
   };
   const installFromLibrary = async (e: LibraryEffect) => {
     setError(null);
@@ -574,6 +664,8 @@ export default function FwEffects() {
     );
   }
 
+  // (firmware before build 176 hasn't the AMP and Comp blocks)
+  const kindShown = (k: number) => (k !== 10 && k !== 11) || store?.abiMax != null || modules.some((m) => m.kind === k);
   const inView = (k: number) => kind == null || k === kind;
   const pedalRows = onPedal.filter((m) => inView(m.kind) && hit(m.name, m.id, m.author));
   const libraryRows = offers.filter((e) => inView(e.block) && hit(e.name, e.id, e.author, e.description));
@@ -616,16 +708,16 @@ export default function FwEffects() {
       <header className="fw-head">
         <div>
           <h2 className="fw-title">Modules</h2>
-          <p className="fw-sub">The effects the OD/FX, Mod, Delay and Reverb blocks can play. Install more from the library or a file.</p>
+          <p className="fw-sub">The effects each block can play. Install more from the library or from files.</p>
         </div>
         <div className="fw-actions">
           <button
             className="button"
             disabled={busy || bluetooth}
-            title={bluetooth ? "Installing a module needs the USB cable" : "Pick a .osfx file: you see what it is before it's sent"}
+            title={bluetooth ? "Installing a module needs the USB cable" : "Pick one or more .osfx files: you see what they are before they're sent"}
             onClick={pick}
           >
-            <TrayArrowDownIcon size={15} /> Install from File…
+            <TrayArrowDownIcon size={15} /> Install from Files…
           </button>
         </div>
       </header>
@@ -644,7 +736,7 @@ export default function FwEffects() {
           <button role="radio" aria-checked={kind == null} onClick={() => setKind(null)}>
             All
           </button>
-          {MODULE_KINDS.map((k) => (
+          {MODULE_KINDS.filter((k) => kindShown(k.kind)).map((k) => (
             <button
               key={k.kind}
               role="radio"
@@ -744,6 +836,7 @@ export default function FwEffects() {
         )}
       </footer>
       {picked && <InstallDialog {...picked} onClose={() => setPicked(null)} />}
+      {group && <GroupDialog items={group} onClose={() => setGroup(null)} />}
     </div>
   );
 }

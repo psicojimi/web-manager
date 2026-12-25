@@ -49,6 +49,8 @@ import {
   type InstId,
 } from "../fwParams";
 import { FwControl, FwPicker, FwSwitch, useChangeFlash } from "./FwControls";
+import { blockTarget } from "../midi";
+import { ACT, MidiButton, useMidiTarget } from "../midi/Midi";
 import { LevelMeter } from "./FwMixer";
 import { meterText, parseLvb } from "../fwLevels";
 import FwEq from "./FwEq";
@@ -173,6 +175,7 @@ function Current() {
         <div className="current-actions" ref={head}>
           {/* the scenes on the title's line, by Save (which stores all four) */}
           <Scenes />
+          <MidiButton className="button" />
           <button
             className="button"
             disabled={busy}
@@ -216,6 +219,15 @@ function Current() {
  * The preset's four scenes (v42, status `scene=`; absent before v42), switched in place. Scenes 2..4 are stored as
  * their differences from scene 1, in the room the preset's record leaves (`scene_vals=`: how many it holds now).
  */
+function SceneButton({ scene, on, disabled }: { scene: number; on: boolean; disabled: boolean }) {
+  const midi = useMidiTarget({ act: ACT.scene(scene) });
+  return (
+    <button {...midi} role="radio" aria-checked={on} disabled={disabled} onClick={() => !on && fwJob({ type: "scene", scene: scene - 1 })}>
+      {scene}
+    </button>
+  );
+}
+
 function Scenes() {
   const f = useFwStatus();
   const keys = useFw((s) => s.keys.length);
@@ -241,9 +253,7 @@ function Scenes() {
         title="Four sounds in this preset, switched without a gap (the amp model, the IR and the chain are shared). Edits go to the scene in use; Save stores all four."
       >
         {Array.from({ length: SCENES }, (_, i) => (
-          <button key={i} role="radio" aria-checked={i + 1 === scene} disabled={busy} onClick={() => i + 1 !== scene && fwJob({ type: "scene", scene: i })}>
-            {i + 1}
-          </button>
+          <SceneButton key={i} scene={i + 1} on={i + 1 === scene} disabled={busy} />
         ))}
       </div>
     </div>
@@ -375,10 +385,10 @@ async function setChainMode(f: Record<string, string>, toFree: boolean, wahFixed
 }
 
 /** A free chain's Add list (chain.h add_label): "Delay", "Delay (2 of 3)", "Amp (in the chain)"; a row's: what may go in it. */
-function addItems(order: InstId[], row = false, build = Infinity, tenOd = false) {
+function addItems(order: InstId[], row = false, build = Infinity, f: Record<string, unknown> = {}) {
   return ADD_KINDS.map((b, i) => {
     const n = order.filter((x) => kindOf(x) === b.kind).length;
-    const m = kindMax(b.kind, build, tenOd);
+    const m = kindMax(b.kind, build, f);
     const label = n === 0 ? b.name : m === 1 ? `${b.name} (in the chain)` : `${b.name} (${n} of ${m})`;
     return { value: i, label, disabled: n >= m || (row && !rowOk(b.id, build)) };
   }).filter((x) => !row || rowOk(ADD_KINDS[x.value].id, build));
@@ -466,7 +476,7 @@ function Chain() {
   };
   // as the pedal's Add (chain.h chain_add): the kind's next block, at the end (of the chain or a row), switched on
   const add = (kind: KindId, to: 0 | 1 | 2 = 0) => {
-    const id = nextOfKind(kind, order, build, "pos_drive4" in f);
+    const id = nextOfKind(kind, order, build, f);
     if (!id || order.length >= CHAIN_MAX) return;
     commit(withLane(lanes, to, [...lane(lanes, to), id]), { id, lane: to, added: true });
     fwSet(instBlock(id).on, 1);
@@ -639,7 +649,7 @@ function Chain() {
                           <div className="fw-split-add">
                             <FwPicker
                               small
-                              items={addItems(order, true, build, "pos_drive4" in f)}
+                              items={addItems(order, true, build, f)}
                               value={null}
                               text={list.length ? "+" : `+ Add to row ${l === 1 ? "A" : "B"}`}
                               disabled={busy || order.length >= CHAIN_MAX}
@@ -659,7 +669,7 @@ function Chain() {
           <div className="chain-slot fw-chain-add">
             <FwPicker
               small
-              items={addItems(order, false, build, "pos_drive4" in f)}
+              items={addItems(order, false, build, f)}
               value={null}
               text={order.length >= CHAIN_MAX ? `Full (${CHAIN_MAX})` : "Add Block"}
               disabled={busy || order.length >= CHAIN_MAX}
@@ -697,6 +707,7 @@ function Tile({
   onRemove?: () => void;
 }) {
   const flash = useChangeFlash(block.on, on ? 1 : 0);
+  const midi = useMidiTarget(blockTarget(block.id, name));
   return (
     <div
       role="button"
@@ -719,6 +730,7 @@ function Tile({
       {flash > 0 && <span key={flash} className="flash" />}
       <span className="block-top">
         <button
+          {...midi}
           className="block-light"
           onClick={(e) => {
             e.stopPropagation();
@@ -772,6 +784,7 @@ function Detail() {
   const order = chainOrder(f);
   const free = isFreeChain(f);
   const id = order.includes(picked) ? picked : order[0];
+  const midi = useMidiTarget(id ? blockTarget(id, instNames(order)[id]) : null);
   if (id == null) return null;
   const block = instBlock(id);
   const name = instNames(order)[id];
@@ -883,7 +896,9 @@ function Detail() {
         </div>
         <div className="detail-actions">
           {block.kind === "eq" && <EqPresetPicker type={type} params={params} values={params.map(value)} disabled={!editable} />}
-          <FwSwitch label={on == null ? "—" : on > 0.5 ? "On" : "Off"} on={on == null ? null : on > 0.5} disabled={!editable} onChange={(v) => fwSet(block.on, v ? 1 : 0)} />
+          <span {...midi}>
+            <FwSwitch label={on == null ? "—" : on > 0.5 ? "On" : "Off"} on={on == null ? null : on > 0.5} disabled={!editable} onChange={(v) => fwSet(block.on, v ? 1 : 0)} />
+          </span>
           {free && (
             <button
               className="button button-small button-danger-quiet flush-end"
@@ -966,7 +981,7 @@ function Detail() {
       {block.kind === "wah" && (
         <p className="fw-note">
           An expression pedal moves Position (heel 0 %, toe 100 %): any pedal in Pedal Settings › Expression Pedal (on firmware before 1.2.0, the full Dual
-          Stomp's slot B). Moving it doesn't mark the preset edited. Or map a MIDI CC to Wah: Position (Pedal Settings › MIDI CCs).
+          Stomp's slot B). Moving it doesn't mark the preset edited. Or map a MIDI CC to Wah: Position (Pedal Settings › MIDI Assignments).
         </p>
       )}
       {block.kind === "delay" && !isInstalledNum(type) && (

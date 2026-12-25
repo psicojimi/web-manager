@@ -224,6 +224,8 @@
   --mod-reverb: #a98bff;
   --mod-wah: #f0c83c;
   --mod-split: #96c8d2;
+  --mod-ampsim: #f05a50;
+  --mod-comp: #a0d250;
   --mod-loop: #ff6fb0;
   --mod-drum: #3edb8a;
 }
@@ -235,6 +237,8 @@
 [data-module="eq"] { --mod: var(--mod-eq); }
 [data-module="wah"] { --mod: var(--mod-wah); }
 [data-module="split"] { --mod: var(--mod-split); }
+[data-module="ampsim"] { --mod: var(--mod-ampsim); }
+[data-module="comp"] { --mod: var(--mod-comp); }
 [data-module="mod"] { --mod: var(--mod-mod); }
 [data-module="delay"] { --mod: var(--mod-delay); }
 [data-module="reverb"] { --mod: var(--mod-reverb); }
@@ -579,4 +583,12 @@ button:disabled {
 
 .button-small.flush-end {
   margin-right: -10px;
+}
+
+/* assigning MIDI (midi/): room under the page for its bar, and a wider dialog for the ranges */
+[data-midi-mode] .main {
+  padding-bottom: 120px;
+}
+.midi-dialog {
+  width: min(540px, 100%);
 }

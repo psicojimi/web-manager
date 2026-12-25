@@ -1,4 +1,4 @@
-//! Updates: at startup, and when asked, look at the newest release's `latest.json` (published by
+//! Updates: only when asked (this fork has no notice of new versions: they are the original project's), look at the newest release's `latest.json` (published by
 //! the release workflow for every release, betas included).
 //!
 //! The update channel (Settings > About, kept in the app's config folder): Stable reads

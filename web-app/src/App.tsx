@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { downloadDebugLog } from "./ble/debugLog";
 import { applyPwaUpdate, usePwaState } from "./pwa";
 import { clearError, setBrowsing, setSettingsSection, setTab, useFwField, useFwStore, type FwTab } from "./store/fwStore";
+import { MidiLayer } from "./midi/Midi";
 import { PHONE, useMedia } from "./ui/hooks";
 import { PedalSheet, STATUS_LABELS, Welcome } from "./views/Connect";
 import { LeaveSheet, PresetList, PresetsView } from "./views/Presets";
@@ -250,6 +251,7 @@ export default function App() {
           {!editing && <BottomNav tab={tab} />}
         </>
       )}
+      <MidiLayer />
       {leaving && <LeaveSheet go={leaving} />}
       {error && (
         <div className="toast" role="alert">

@@ -21,6 +21,8 @@ interface Props {
   disabled: boolean;
   /** Bumped when the pedal changed this value, to play the highlight. */
   flash: number;
+  /** Marks it as assignable to a MIDI controller (midi/Midi.tsx). */
+  midi?: Record<string, string | undefined>;
   onChange: (value: number) => void;
 }
 
@@ -46,7 +48,7 @@ function arc(from: number, to: number) {
  * A rotary knob. Drag up/down (Shift = fine), scroll, arrow keys, or double-click for the centre.
  * While turning it shows its own value, and it sends at most one change per frame.
  */
-export default function Knob({ label, value, max = 100, format, home, display, bipolar, zero, disabled, flash, onChange }: Props) {
+export default function Knob({ label, value, max = 100, format, home, display, bipolar, zero, disabled, flash, midi, onChange }: Props) {
   const clamp = (v: number) => Math.max(0, Math.min(max, Math.round(v)));
   // drags, scrolls and keys move the same share of the travel whatever the resolution
   const scale = max / 100;
@@ -100,6 +102,7 @@ export default function Knob({ label, value, max = 100, format, home, display, b
   return (
     <div
       ref={el}
+      {...midi}
       className={`knob ${disabled ? "knob-disabled" : ""} ${local != null ? "knob-active" : ""}`}
       role="slider"
       tabIndex={disabled ? -1 : 0}

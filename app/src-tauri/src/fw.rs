@@ -354,6 +354,10 @@ pub enum Job {
     /// Firmware #98 (build 163): Amp `amp`'s Normalize (its model's level, kept per model): `normalize <amp>
     /// learn|stop|<dB>`. The status line shows it (`nz=`, `nz_learn=`).
     Normalize { amp: u8, action: String },
+    /// A MIDI assignment command (build 179: `ma ...`, `cc ...`, fw_proto::midi_command_ok) for midi/store.ts, and the
+    /// pedal's answer (`Fw::midi`).
+    #[serde(skip)]
+    Midi { line: String, reply: mpsc::Sender<Result<String, String>> },
     /// The pedal's knob and buttons (`ui cw|ccw|press|back|hold|sys|savebtn|geqbtn|fsl|fsr|fsboth|fshold [n]`).
     Ui { action: String, count: Option<u8> },
     Perf,
@@ -396,6 +400,8 @@ pub enum Job {
     MakeLightAll,
     /// Build 77: install an effect module (.osfx) from `path` (`fxput`), replacing one with the same id.
     FxInstall { path: String },
+    /// Several files picked together.
+    FxInstallMany { paths: Vec<String> },
     /// Delete an installed module, or hide a factory one (`fxdel <num>`).
     FxDelete { num: u32 },
     /// Show a hidden factory module again (`fxrestore <num>`, firmware build 79 on), or every one (no number).
@@ -572,6 +578,14 @@ impl Fw {
     /// What importing a preset export would do on the pedal connected now (it reads the pedal's slot headers).
     pub fn preset_plan(&self, path: String, mode: ImportMode) -> Result<ImportPlan, String> {
         self.ask(|reply| Job::PresetPlan { path, mode, reply }, Duration::from_secs(60))
+    }
+
+    /// A MIDI assignment command and the line the pedal answers it with (`? ...`: firmware without it).
+    pub fn midi(&self, line: String) -> Result<String, String> {
+        if !proto::midi_command_ok(&line) {
+            return Err(format!("Not a MIDI assignment command: {line}"));
+        }
+        self.ask(|reply| Job::Midi { line, reply }, Duration::from_secs(30))
     }
 
     /// The effect modules on the pedal and the store's room (`fxlist`), as last read.
@@ -1143,31 +1157,70 @@ impl Worker {
     }
 
     fn fx_install(&mut self, path: &str) -> Io<Outcome> {
+        if let Some(why) = self.fx_cannot_install() {
+            return Ok(Some(Err(why)));
+        }
+        let (r, sent) = self.fx_put(path, "")?;
+        if sent {
+            self.read_modules()?;
+        }
+        Ok(Some(r.map(|i| format!("Installed {} (version {}). It's in the {} Type lists now.", i.name, i.version, kind_name(i.kind)))))
+    }
+
+    /// Several files, one after another: a bad one doesn't stop the rest.
+    fn fx_install_many(&mut self, paths: &[String]) -> Io<Outcome> {
+        if let [one] = paths {
+            return self.fx_install(one);
+        }
+        if let Some(why) = self.fx_cannot_install() {
+            return Ok(Some(Err(why)));
+        }
+        let (mut done, mut failed, mut any) = (0, Vec::new(), false);
+        for (i, path) in paths.iter().enumerate() {
+            let (r, sent) = self.fx_put(path, &format!(" ({} of {})", i + 1, paths.len()))?;
+            any |= sent;
+            match r {
+                Ok(_) => done += 1,
+                Err(e) => failed.push(e),
+            }
+        }
+        if any {
+            self.read_modules()?;
+        }
+        let text = format!("Installed {done} of {} effect modules.", paths.len());
+        Ok(Some(if failed.is_empty() { Ok(text) } else { Err(format!("{text} {}", failed.join(" "))) }))
+    }
+
+    /// Why no module can be installed now, if so.
+    fn fx_cannot_install(&self) -> Option<String> {
         if self.state().modules.is_none() {
-            return Ok(Some(Err("This pedal's firmware can't install effect modules: that needs build 77 or later.".into())));
+            return Some("This pedal's firmware can't install effect modules: that needs build 77 or later.".into());
         }
-        if self.bluetooth() {
-            return Ok(Some(Err("Installing an effect module needs the USB cable: it isn't possible over Bluetooth.".into())));
-        }
+        self.bluetooth().then(|| "Installing an effect module needs the USB cable: it isn't possible over Bluetooth.".into())
+    }
+
+    /// Check a .osfx file and send it. `nth`: which of several, for the progress text. Also: whether the
+    /// pedal was sent anything.
+    fn fx_put(&mut self, path: &str, nth: &str) -> Io<(Result<fw_fx::FileInfo, String>, bool)> {
+        let file = Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string());
         let bytes = match std::fs::read(path) {
             Ok(b) => b,
-            Err(e) => return Ok(Some(Err(format!("Couldn't read {path}: {e}")))),
+            Err(e) => return Ok((Err(format!("Couldn't read {path}: {e}")), false)),
         };
-        let file = Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string());
         let info = match fw_fx::inspect(&bytes) {
             Ok(i) => i,
-            Err(e) => return Ok(Some(Err(format!("{file}: {e}.")))),
+            Err(e) => return Ok((Err(format!("{file}: {e}.")), false)),
         };
         if let Some(why) = &info.blocked {
-            return Ok(Some(Err(format!("{} can't be installed: {why}.", info.name))));
+            return Ok((Err(format!("{} can't be installed: {why}.", info.name)), false));
         }
-        self.busy(format!("Installing {}", info.name));
+        self.busy(format!("Installing {}{nth}", info.name));
         let r = self.with_link(|l| l.send_file("fxput", None, &bytes, ""))?;
-        self.read_modules()?;
-        Ok(Some(match r {
-            Ok(_) => Ok(format!("Installed {} (version {}). It's in the {} Type lists now.", info.name, info.version, kind_name(info.kind))),
-            Err(e) => Err(format!("The pedal didn't install {}: {}", info.name, e.trim_start_matches("fxput").trim())),
-        }))
+        let r = match r {
+            Ok(_) => Ok(info),
+            Err(e) => Err(format!("The pedal didn't install {}: {}.", info.name, e.trim_start_matches("fxput").trim().trim_end_matches('.'))),
+        };
+        Ok((r, true))
     }
 
     fn fx_delete(&mut self, num: u32) -> Io<Outcome> {
@@ -1299,6 +1352,23 @@ impl Worker {
     }
 
     fn run_job(&mut self, job: Job) {
+        // (asked several times a second while it listens for a controller: the app's state stays as it is)
+        if let Job::Midi { line, reply } = job {
+            if self.link.is_none() || self.state().restart_needed {
+                return; // (no answer: Fw::ask says so)
+            }
+            match self.with_link(|l| l.reply(&line)) {
+                Ok(r) => {
+                    let _ = reply.send(r);
+                }
+                Err(_) => {
+                    self.lost();
+                    self.message(Err("The pedal disconnected.".into()));
+                    self.emit();
+                }
+            }
+            return;
+        }
         if self.link.is_none() {
             if !matches!(job, Job::ClearMessage | Job::FlashCrc { .. } | Job::PresetPlan { .. }) {
                 self.message(Err("The pedal isn't connected with the custom firmware.".into()));
@@ -1376,6 +1446,7 @@ impl Worker {
                 let _ = reply.send(r.map(|(_, plan)| plan));
                 None
             }),
+            Job::Midi { .. } => Ok(None), // (above)
             Job::FlashCrc { regions, reply } => self.flash_crcs(&regions).map(|r| {
                 let _ = reply.send(r);
                 None
@@ -1383,6 +1454,7 @@ impl Worker {
             Job::MakeLight { slot } => self.make_light(Some(slot as usize)),
             Job::MakeLightAll => self.make_light(None),
             Job::FxInstall { path } => self.fx_install(&path),
+            Job::FxInstallMany { paths } => self.fx_install_many(&paths),
             Job::FxDelete { num } => self.fx_delete(num),
             Job::FxRestore { num } => self.fx_restore(num),
         };
@@ -1939,6 +2011,11 @@ fn kind_name(kind: u8) -> &'static str {
         fw_fx::K_MOD => "Mod",
         fw_fx::K_DLY => "Delay",
         fw_fx::K_REV => "Reverb",
+        fw_fx::K_GATE => "Gate",
+        fw_fx::K_EQ => "EQ",
+        fw_fx::K_WAH => "Wah",
+        fw_fx::K_AMP => "AMP",
+        fw_fx::K_COMP => "Comp",
         _ => "",
     }
 }
@@ -2767,6 +2844,30 @@ mod tests {
     }
 
     #[test]
+    fn several_modules_at_once() {
+        let mut r = fx_rig();
+        let dir = tempdir("fx-many");
+        let write = |name: &str, bytes: &[u8]| {
+            let p = dir.join(name);
+            std::fs::write(&p, bytes).unwrap();
+            p.to_string_lossy().into_owned()
+        };
+        let amp = fw_fx::tests::for_block("jane.amp", 5);
+        let comp = fw_fx::tests::for_block("jane.comp", 6);
+        let paths = vec![write("amp.osfx", &amp), write("bad.osfx", b"RIFF0000WAVEfmt "), write("comp.osfx", &comp)];
+        r.got();
+        r.w.run_job(Job::FxInstallMany { paths });
+        let got = r.got();
+        assert_eq!(got.iter().filter(|l| l.starts_with("fxput")).count(), 2, "the bad file isn't sent, the one after it is");
+        assert_eq!(got.iter().filter(|l| *l == "fxlist").count(), 1, "the list read once, at the end");
+        let s = r.state();
+        let kind = |id: &str| s.modules.as_ref().unwrap().iter().find(|m| m.id == id).map(|m| m.kind);
+        assert_eq!((kind("jane.amp"), kind("jane.comp")), (Some(fw_fx::K_AMP), Some(fw_fx::K_COMP)));
+        let msg = s.message.unwrap();
+        assert!(msg.error && msg.text.starts_with("Installed 2 of 3") && msg.text.contains("bad.osfx"), "{}", msg.text);
+    }
+
+    #[test]
     fn modules_the_pedal_wont_take_are_not_sent() {
         let mut r = fx_rig();
         let dir = tempdir("fx-refuse");
@@ -3547,6 +3648,23 @@ mod tests {
         let s = r.state();
         assert_eq!(s.perf.as_deref(), Some("fb_mem=3 dly_mem=3 lcd_dma=on(works) lcd_diff=on"));
         assert!(s.bench.unwrap().starts_with("n=20 draw_ms"));
+    }
+
+    #[test]
+    fn midi_assignment_commands_are_passed_on() {
+        let mut r = rig();
+        r.got();
+        let mut ask = |line: &str| {
+            let (tx, rx) = mpsc::channel();
+            r.w.run_job(Job::Midi { line: line.into(), reply: tx });
+            rx.recv().unwrap()
+        };
+        assert_eq!(ask("cc set g 20 delay_mix 0 100 0").unwrap(), "ok cc set");
+        assert!(ask("cc list ch").unwrap().starts_with("cc n=1/0 g,20,delay_mix"));
+        // firmware before build 179: its own answer, not an error
+        assert!(ask("ma").unwrap().starts_with('?'));
+        assert_eq!(r.got(), ["cc set g 20 delay_mix 0 100 0", "cc list ch", "ma"]);
+        assert!(r.state().message.is_none());
     }
 
     #[test]

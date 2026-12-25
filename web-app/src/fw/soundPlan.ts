@@ -7,7 +7,7 @@ export type Values = Map<string, number>;
 export type Step = { key: string; value: number } | { chain: string };
 
 const KEYS = new Set([...allKeys(), ...Array.from({ length: SCENES }, (_, i) => sceneNameKey(i + 1))]);
-const MODULE_KNOB = /^(od|mod|dly|rev|(drive|mod|delay|rev)\d+)_[mk]\d+$/;
+const MODULE_KNOB = /^(od|mod|dly|rev|eq|gate|wah|ampsim|comp|(drive|eq|mod|delay|rev|ampsim|comp)\d+)_[mk]\d+$/;
 const CHAIN_KEY = /^(pos_|row_|chain_free$)/;
 
 /** Whether a field of the status line is part of the preset. */
@@ -25,9 +25,9 @@ export function presetValues(fields: Record<string, string>): Values {
 
 /** The type of the block whose knobs start over when it changes (main.c x_poll, tv_knobs_poll). */
 export function typeKeyOf(key: string): string | null {
-  const copy = /^((?:drive|eq|mod|delay|rev)\d+)_/.exec(key);
+  const copy = /^((?:drive|eq|mod|delay|rev)\d+|ampsim2?|comp2?|wah)_/.exec(key);
   if (copy) return `${copy[1]}_type`;
-  const main = /^(od|mod|dly|rev)_m\d$/.exec(key);
+  const main = /^(od|mod|dly|rev|eq|gate)_m\d+$/.exec(key);
   return main ? `${main[1] === "dly" ? "delay" : main[1]}_type` : null;
 }
 

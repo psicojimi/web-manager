@@ -23,6 +23,7 @@ import { type LoopAction, fwJob, num, setFwUi, useFw, useFwStatus, useFwUi } fro
 import { buildOf } from "../fwData";
 import { LOOPER_BUILD, LOOP_STATES, SETTINGS_GROUPS, loopSeconds } from "../fwParams";
 import { ask } from "../dialogs";
+import { ACT, useMidiTarget } from "../midi/Midi";
 import { Modal } from "./Modal";
 import { Row } from "./FwSettings";
 import "./Tools.css";
@@ -147,6 +148,10 @@ export function FwLooperButton() {
 
 /** The Looper popup. Closing it leaves the loop as it is. */
 export function FwLooperPopup() {
+  const midiRec = useMidiTarget({ act: ACT.loopRec });
+  const midiStop = useMidiTarget({ act: ACT.loopStop });
+  const midiUndo = useMidiTarget({ act: ACT.loopUndo });
+  const midiClear = useMidiTarget({ act: ACT.loopClear });
   const open = useFwUi((s) => s.looper);
   const busy = useFw((s) => s.busy != null);
   const usb = useFw((s) => s.transport === "usb");
@@ -231,15 +236,15 @@ export function FwLooperPopup() {
           </div>
         )}
         <div className="looper-buttons">
-          <button className="button button-primary looper-big" disabled={busy} title="Record / play / overdub (the left looper footswitch) · R" onClick={() => go("a")}>
+          <button {...midiRec} className="button button-primary looper-big" disabled={busy} title="Record / play / overdub (the left looper footswitch) · R" onClick={() => go("a")}>
             {a === "Play" ? <PlayIcon size={17} weight="fill" /> : <RecordIcon size={17} weight="fill" />} {a}
           </button>
-          <button className="button looper-big" disabled={busy || state === "empty"} title="Stop / play from the start (the right looper footswitch) · S" onClick={() => go("b")}>
+          <button {...midiStop} className="button looper-big" disabled={busy || state === "empty"} title="Stop / play from the start (the right looper footswitch) · S" onClick={() => go("b")}>
             {b === "Play" ? <PlayIcon size={17} weight="fill" /> : <StopIcon size={17} weight="fill" />} {b}
           </button>
           {newer ? (
             <>
-              <button className="button" disabled={busy || !canUndo} title="Undo the last overdub, then the one before (hold the left looper footswitch) · U" onClick={() => go("undo")}>
+              <button {...midiUndo} className="button" disabled={busy || !canUndo} title="Undo the last overdub, then the one before (hold the left looper footswitch) · U" onClick={() => go("undo")}>
                 <ArrowCounterClockwiseIcon size={15} weight="bold" /> Undo
               </button>
               <button className="button" disabled={busy || !canRedo} title="Put back what Undo took off" onClick={() => go("redo")}>
@@ -247,12 +252,12 @@ export function FwLooperPopup() {
               </button>
             </>
           ) : (
-            <button className="button" disabled={busy || !(canUndo || canRedo)} title="Undo or redo the last overdub (hold the left looper footswitch) · U" onClick={() => go("undo")}>
+            <button {...midiUndo} className="button" disabled={busy || !(canUndo || canRedo)} title="Undo or redo the last overdub (hold the left looper footswitch) · U" onClick={() => go("undo")}>
               {canRedo && !canUndo ? <ArrowClockwiseIcon size={15} weight="bold" /> : <ArrowCounterClockwiseIcon size={15} weight="bold" />}
               {canRedo && !canUndo ? "Redo" : "Undo"}
             </button>
           )}
-          <button className="button button-danger-quiet" disabled={busy || state === "empty"} title="Clear the loop (hold the right looper footswitch) · Delete" onClick={() => void clear()}>
+          <button {...midiClear} className="button button-danger-quiet" disabled={busy || state === "empty"} title="Clear the loop (hold the right looper footswitch) · Delete" onClick={() => void clear()}>
             <TrashIcon size={15} /> Clear
           </button>
         </div>

@@ -118,6 +118,8 @@ export interface FxStore {
   max: number | null;
   format: number | null;
   abi: number | null;
+  /** The newest ABI it runs (build 178), from `abi` on. */
+  abiMax: number | null;
 }
 
 /** A .osfx file, read here before it is sent (fw_fx.rs FileInfo). */
@@ -229,6 +231,7 @@ export type FwJob =
   | { type: "makeLightAll" }
   /** Build 77: effect modules: install a .osfx file (`fxput`), delete / hide one (`fxdel`), show the factory ones again. */
   | { type: "fxInstall"; path: string }
+  | { type: "fxInstallMany"; paths: string[] }
   | { type: "fxDelete"; num: number }
   | { type: "fxRestore"; num?: number };
 

@@ -193,6 +193,8 @@
   --c-reverb: #78c8ff;
   --c-wah: #f0c83c;
   --c-split: #96c8d2;
+  --c-ampsim: #f05a50;
+  --c-comp: #a0d250;
   --c-loop: #ff6fb0;
   --c-drum: #3edb8a;
   --font: "Archivo", system-ui, -apple-system, sans-serif;
@@ -229,6 +231,8 @@
   --c-reverb: #04a5e5;
   --c-wah: #dc8a78;
   --c-split: #209fb5;
+  --c-ampsim: #fe640b;
+  --c-comp: #40a02b;
   --c-loop: #ea76cb;
   --c-drum: #7287fd;
   color-scheme: light;
@@ -257,6 +261,8 @@
   --c-reverb: #99d1db;
   --c-wah: #f2d5cf;
   --c-split: #85c1dc;
+  --c-ampsim: #ef9f76;
+  --c-comp: #a6d189;
   --c-loop: #f4b8e4;
   --c-drum: #babbf1;
   color-scheme: dark;
@@ -285,6 +291,8 @@
   --c-reverb: #91d7e3;
   --c-wah: #f4dbd6;
   --c-split: #7dc4e4;
+  --c-ampsim: #f5a97f;
+  --c-comp: #a6da95;
   --c-loop: #f5bde6;
   --c-drum: #b7bdf8;
   color-scheme: dark;
@@ -313,6 +321,8 @@
   --c-reverb: #89dceb;
   --c-wah: #f5e0dc;
   --c-split: #74c7ec;
+  --c-ampsim: #fab387;
+  --c-comp: #a6e3a1;
   --c-loop: #f5c2e7;
   --c-drum: #b4befe;
   color-scheme: dark;
@@ -335,6 +345,8 @@
 [data-module="reverb"] { --mod: var(--c-reverb); }
 [data-module="wah"] { --mod: var(--c-wah); }
 [data-module="split"] { --mod: var(--c-split); }
+[data-module="ampsim"] { --mod: var(--c-ampsim); }
+[data-module="comp"] { --mod: var(--c-comp); }
 [data-module="loop"] { --mod: var(--c-loop); }
 [data-module="drum"] { --mod: var(--c-drum); }
 [data-module] {
@@ -2802,10 +2814,6 @@ svg {
     padding: 6px 8px 6px 6px;
     background: var(--bg);
   }
-  .block-strip .compare {
-    width: 60px;
-    height: 40px;
-  }
   .block-strip > .icon-btn {
     width: 40px;
   }
@@ -3501,5 +3509,22 @@ svg {
   .preset-save .btn-primary,
   .preset-save .btn:last-child {
     flex: 1.4;
+  }
+}
+
+/* ---- assigning MIDI (src/midi) ---- */
+.midi-switch {
+  display: inline-flex;
+  flex: none;
+}
+[data-midi-mode] .main {
+  padding-bottom: 130px;
+}
+@media (max-width: 819px), (max-height: 500px) {
+  .app:has(.bottom-nav) .midi-bar {
+    --midi-bar-bottom: 68px;
+  }
+  .preset-save {
+    gap: 7px;
   }
 }
