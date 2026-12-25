@@ -1,0 +1,99 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { formatValue, fromPosition, positions, toPosition, type FwParam } from "../fw/fwParams";
+
+/** Whether a media query matches now. */
+export function useMedia(query: string): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      const m = matchMedia(query);
+      m.addEventListener("change", cb);
+      return () => m.removeEventListener("change", cb);
+    },
+    () => matchMedia(query).matches
+  );
+}
+
+/** Phones, and anything driven by a finger: sliders instead of knobs, no hover-only controls. */
+export const useTouchLayout = () => useMedia("(max-width: 819px), (pointer: coarse)");
+
+/**
+ * A control's position while it is being moved. The position is held locally during the gesture (so status lines
+ * don't fight the finger) and values go out at most once a frame.
+ */
+export function usePosition(param: FwParam, value: number | null, onChange: (v: number) => void, home?: number | null) {
+  const max = Math.max(1, positions(param));
+  const [local, setLocal] = useState<number | null>(null);
+  const raf = useRef<number | null>(null);
+  const pending = useRef<number | null>(null);
+  const send = useRef(onChange);
+  useEffect(() => {
+    send.current = onChange;
+  });
+
+  const clamp = (p: number) => Math.max(0, Math.min(max, Math.round(p)));
+  const cur = value ?? param.def ?? home ?? param.lo;
+  const pos = clamp(local ?? toPosition(param, cur));
+  const shown = local != null ? fromPosition(param, pos) : cur;
+
+  const flush = () => {
+    if (raf.current != null) cancelAnimationFrame(raf.current);
+    raf.current = null;
+    if (pending.current != null) {
+      const p = pending.current;
+      pending.current = null;
+      send.current(fromPosition(param, p));
+    }
+  };
+
+  return {
+    max,
+    pos,
+    frac: pos / max,
+    active: local != null,
+    text: value == null && local == null ? "—" : formatValue(param, shown),
+    hold: () => setLocal(pos),
+    move: (p: number) => {
+      const next = clamp(p);
+      if (next === pos && local != null) return;
+      setLocal(next);
+      pending.current = next;
+      raf.current ??= requestAnimationFrame(flush);
+    },
+    release: () => {
+      flush();
+      setLocal(null);
+    },
+    reset: () => {
+      if (home != null) send.current(home);
+    },
+    onKeyDown: (e: React.KeyboardEvent) => {
+      const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      send.current(fromPosition(param, clamp(pos + by)));
+    },
+    aria: {
+      role: "slider" as const,
+      "aria-label": param.label,
+      "aria-valuemin": 0,
+      "aria-valuemax": max,
+      "aria-valuenow": pos,
+      "aria-valuetext": formatValue(param, shown),
+    },
+  };
+}
+
+/** Whether a control's bar grows from its zero, in the middle, and not from its low end. */
+export const isCentred = (p: FwParam) => p.lo < 0 && p.hi > 0 && -p.lo < p.hi * 2;
+
+/** Two taps in a row on the same control (touch browsers don't all send dblclick). */
+export function useDoubleTap(action: () => void) {
+  const last = useRef(0);
+  return () => {
+    const now = performance.now();
+    if (now - last.current < 320) {
+      last.current = 0;
+      action();
+    } else last.current = now;
+  };
+}

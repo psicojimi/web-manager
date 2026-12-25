@@ -1,24 +1,16 @@
-import { useRef, useState } from "react";
-import {
-  formatValue,
-  fromPosition,
-  positions,
-  resetValue,
-  toPosition,
-  type FwParam,
-} from "../fw/fwParams";
+import { useRef } from "react";
+import { resetValue, toPosition, type FwParam } from "../fw/fwParams";
+import { isCentred, usePosition } from "../ui/hooks";
 
-interface ParamKnobProps {
+interface KnobProps {
   param: FwParam;
   value: number | null;
-  color?: string;
-  disabled?: boolean;
   onChange: (value: number) => void;
 }
 
 const SWEEP = 270;
 const START = -135;
-const R = 25;
+const R = 27;
 const C = 32;
 
 function polar(deg: number): [number, number] {
@@ -33,97 +25,46 @@ function arc(from: number, to: number): string {
   return `M ${x0} ${y0} A ${R} ${R} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1} ${y1}`;
 }
 
-export default function Knob({ param, value, color, disabled = false, onChange }: ParamKnobProps) {
-  const maxPos = Math.max(1, positions(param));
-  const [localPos, setLocalPos] = useState<number | null>(null);
-  const drag = useRef<{ y: number; p: number } | null>(null);
-  const raf = useRef<number | null>(null);
-  const pending = useRef<number | null>(null);
-
-  const curVal = value ?? param.def ?? param.lo;
-  const shownPos = Math.max(0, Math.min(maxPos, localPos ?? toPosition(param, curVal)));
-  const shownVal = localPos != null ? fromPosition(param, shownPos) : curVal;
-
-  const angle = START + (shownPos / maxPos) * SWEEP;
-  const bipolar = param.lo < 0 && param.hi > 0;
-  const origin = bipolar ? START + (toPosition(param, 0) / maxPos) * SWEEP : START;
-
-  const scheduleSend = (pos: number) => {
-    pending.current = pos;
-    if (raf.current !== null) return;
-    raf.current = requestAnimationFrame(() => {
-      raf.current = null;
-      if (pending.current !== null) {
-        onChange(fromPosition(param, pending.current));
-        pending.current = null;
-      }
-    });
-  };
+export default function Knob({ param, value, onChange }: KnobProps) {
+  const c = usePosition(param, value, onChange, resetValue(param));
+  const drag = useRef<{ y: number; pos: number } | null>(null);
+  const angle = START + c.frac * SWEEP;
+  const origin = isCentred(param) ? START + (toPosition(param, 0) / c.max) * SWEEP : START;
 
   return (
     <div
-      className={`knob ${disabled ? "knob-disabled" : ""} ${localPos != null ? "knob-active" : ""}`}
-      role="slider"
-      tabIndex={disabled ? -1 : 0}
-      aria-label={param.label}
-      aria-valuemin={0}
-      aria-valuemax={maxPos}
-      aria-valuenow={shownPos}
-      aria-valuetext={formatValue(param, shownVal)}
-      style={color ? ({ "--mod": color } as React.CSSProperties) : undefined}
+      className={`knob ${c.active ? "knob-active" : ""}`}
+      tabIndex={0}
+      {...c.aria}
+      title="Drag up or down · Shift for fine steps · Double-click to reset"
+      onKeyDown={c.onKeyDown}
       onPointerDown={(e) => {
-        if (disabled || (e.button !== 0 && e.pointerType === "mouse")) return;
+        if (e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current = { y: e.clientY, p: shownPos };
-        setLocalPos(shownPos);
+        drag.current = { y: e.clientY, pos: c.pos };
+        c.hold();
       }}
       onPointerMove={(e) => {
-        if (!drag.current) return;
-        const sens = e.shiftKey ? 0.15 : 0.65;
-        const next = Math.max(
-          0,
-          Math.min(maxPos, Math.round(drag.current.p + (drag.current.y - e.clientY) * (maxPos / 100) * sens))
-        );
-        if (next !== shownPos) {
-          setLocalPos(next);
-          scheduleSend(next);
-        }
+        const d = drag.current;
+        if (d) c.move(d.pos + (d.y - e.clientY) * (c.max / 100) * (e.shiftKey ? 0.15 : 0.65));
       }}
       onPointerUp={() => {
-        if (!drag.current) return;
         drag.current = null;
-        if (pending.current !== null) {
-          onChange(fromPosition(param, pending.current));
-          pending.current = null;
-        }
-        setLocalPos(null);
+        c.release();
       }}
       onPointerCancel={() => {
         drag.current = null;
-        setLocalPos(null);
+        c.release();
       }}
-      onDoubleClick={() => {
-        if (disabled) return;
-        const home = resetValue(param);
-        if (home != null) onChange(home);
-      }}
+      onDoubleClick={c.reset}
     >
-      <div className="knob-dial">
-        <svg viewBox="0 0 64 64">
-          <path className="knob-track" d={arc(START, START + SWEEP)} />
-          <path className="knob-value" d={arc(origin, angle)} />
-          <circle className="knob-cap" cx={C} cy={C} r={17} />
-          <line
-            className="knob-pointer"
-            x1={C}
-            y1={C - 6}
-            x2={C}
-            y2={C - 14}
-            transform={`rotate(${angle} ${C} ${C})`}
-          />
-        </svg>
-      </div>
-      <div className="knob-text">{value == null && localPos == null ? "—" : formatValue(param, shownVal)}</div>
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <path className="knob-track" d={arc(START, START + SWEEP)} />
+        <path className="knob-value" d={arc(origin, angle)} />
+        <circle className="knob-cap" cx={C} cy={C} r={19} />
+        <line className="knob-pointer" x1={C} y1={C - 8} x2={C} y2={C - 16} transform={`rotate(${angle} ${C} ${C})`} />
+      </svg>
+      <div className="knob-text">{c.text}</div>
       <div className="knob-label">{param.label}</div>
     </div>
   );

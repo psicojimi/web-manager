@@ -22,14 +22,14 @@ import {
 
 export type FwTab =
   | "sound"
-  | "eq"
   | "presets"
   | "tuner"
   | "looper"
   | "drums"
   | "mixer"
-  | "settings"
-  | "console";
+  | "settings";
+
+export type SettingsSection = number | "look" | "remote" | "device" | "console";
 
 export interface ConsoleEntry {
   ts: string;
@@ -60,9 +60,11 @@ export interface WebFwState {
   error: string | null;
   activeTab: FwTab;
   selectedBlock: InstId;
-  settingsGroup: number;
+  /** The Settings page's open section: a group's index, or a page of the app's own; null: the list (phones). */
+  settingsSection: SettingsSection | null;
   consoleLog: ConsoleEntry[];
   dirty: boolean;
+  browsing: boolean;
 }
 
 const INITIAL_STATE: WebFwState = {
@@ -88,9 +90,10 @@ const INITIAL_STATE: WebFwState = {
   error: null,
   activeTab: "sound",
   selectedBlock: "amp",
-  settingsGroup: 0,
+  settingsSection: null,
   consoleLog: [],
   dirty: false,
+  browsing: false,
 };
 
 let state: WebFwState = INITIAL_STATE;
@@ -189,7 +192,18 @@ export function useFwStatus(): Record<string, string> {
   return useSyncExternalStore(subscribe, () => statusFields);
 }
 
+let tunerByPage = false;
+
+/** Opening the Tuner page starts the tuner; leaving it stops it again, unless it was already on. */
 export function setTab(activeTab: FwTab) {
+  if (activeTab === state.activeTab) return;
+  if (activeTab === "tuner" && state.connected && statusFields.tuner !== "1") {
+    setTuner(true);
+    tunerByPage = true;
+  } else if (state.activeTab === "tuner" && tunerByPage) {
+    if (state.connected && statusFields.tuner === "1") setTuner(false);
+    tunerByPage = false;
+  }
   updateState({ activeTab });
 }
 
@@ -197,8 +211,13 @@ export function setSelectedBlock(selectedBlock: InstId) {
   updateState({ selectedBlock });
 }
 
-export function setSettingsGroup(settingsGroup: number) {
-  updateState({ settingsGroup });
+export function setSettingsSection(settingsSection: SettingsSection | null) {
+  updateState({ settingsSection });
+}
+
+/** Look around the app without a pedal. */
+export function setBrowsing(browsing: boolean) {
+  updateState({ browsing });
 }
 
 export function clearError() {
@@ -248,6 +267,15 @@ export function disconnectPedal(): void {
   link.disconnect();
 }
 
+async function refreshPresets(): Promise<void> {
+  try {
+    const lines = await link.sendCommand("presets");
+    updateState({ presets: parseNumbered(lines, PRESETS) });
+  } catch {
+    // ignore
+  }
+}
+
 export async function refreshAll(): Promise<void> {
   if (link.getStatus() !== "connected") return;
   try {
@@ -257,12 +285,7 @@ export async function refreshAll(): Promise<void> {
   } catch {
     // older firmware
   }
-  try {
-    const pLines = await link.sendCommand("presets");
-    updateState({ presets: parseNumbered(pLines, PRESETS) });
-  } catch {
-    // ignore
-  }
+  await refreshPresets();
   try {
     const namLines = await link.sendCommand("slots");
     updateState({ namSlots: parseSlots(namLines) });
@@ -431,7 +454,7 @@ export function deletePreset(preset: number) {
 }
 
 export function newPreset(preset: number, free: boolean) {
-  void sendCommand(`preset_new ${preset} ${free ? "free" : "fixed"}`);
+  void sendCommand(`preset_new ${preset} ${free ? "free" : "fixed"}`).then(refreshPresets);
 }
 
 export function setScene(scene: number) {
@@ -471,6 +494,9 @@ export function chainAction(action: "free" | "fixed" | "clear") {
 export function setChainOrder(order: InstId[]) {
   void sendCommand(`chain ${order.join(",")}`);
 }
+
+/** A preset's name as people write it: the pedal stores spaces as underscores. */
+export const presetTitle = (name: string) => name.replace(/_/g, " ");
 
 export function num(fields: Record<string, string>, key: string): number | null {
   const t = fields[key];
