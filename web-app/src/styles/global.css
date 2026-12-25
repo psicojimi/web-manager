@@ -859,6 +859,18 @@ svg {
 .scenes button {
   flex: 1;
 }
+.scenes small {
+  display: block;
+  overflow: hidden;
+  font-size: 11px;
+  font-stretch: 85%;
+  line-height: 13px;
+  text-overflow: ellipsis;
+}
+.preset-options {
+  display: grid;
+  gap: 14px;
+}
 .preset-save {
   display: flex;
   gap: 4px;
@@ -1062,9 +1074,15 @@ svg {
   color: var(--text);
 }
 @media (pointer: coarse) {
-  /* too small for a finger: a light there, the switch is in the block's panel */
+  /* room for a finger, the light where it was */
   .tile-led {
-    pointer-events: none;
+    top: -8px;
+    right: -8px;
+    width: 34px;
+    height: 34px;
+  }
+  .tile-led::after {
+    transform: translate(-4px, 4px);
   }
 }
 .add-tile {
@@ -1278,9 +1296,6 @@ svg {
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
-}
-.preset-volume {
-  padding: 8px;
 }
 
 /* knobs */
@@ -2110,6 +2125,9 @@ svg {
 .menu button + button {
   border-top: 1px solid var(--line);
 }
+.menu button:disabled {
+  color: var(--text-3);
+}
 .menu .menu-danger {
   color: var(--danger);
 }
@@ -2130,9 +2148,6 @@ svg {
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .preset-bar .segmented-label {
-    padding-right: 2px;
-  }
   .chain-scroll,
   .chain {
     scrollbar-width: none;
@@ -2143,14 +2158,77 @@ svg {
   .chain-head h2 {
     display: none;
   }
-  .chain-split {
-    --tile: 60px;
+  .preset-bar .segmented-label,
+  .save-as {
+    display: none;
   }
-  .chain-split .tile {
+  /* the whole chain in sight, on as many lines as it takes */
+  :root {
+    --tile: 62px;
+  }
+  .chain-row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    width: auto;
+  }
+  .lanes {
+    flex: 1 1 calc(100% - 28px);
+    margin-right: 14px;
+  }
+  .lane {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .lanes + .node,
+  .lanes + .add-tile,
+  .lanes + .jack {
+    margin-left: 0;
+  }
+  .tile {
     gap: 2px;
   }
-  .chain-split .tile-name {
+  .tile-name {
     font-size: 11.5px;
+  }
+  .chain-tip {
+    color: var(--text-3);
+    font-size: 13px;
+    text-align: center;
+  }
+  .block-strip {
+    position: sticky;
+    top: -4px;
+    z-index: 5;
+    display: flex;
+    gap: 4px;
+    margin: 0 -12px;
+    padding: 6px 0 6px 6px;
+    background: var(--bg);
+  }
+  .block-strip nav {
+    display: flex;
+    gap: 6px;
+    padding: 3px 12px 3px 3px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .block-strip nav button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 40px;
+    padding: 0;
+    border-radius: 11px;
+    background: var(--raised);
+    color: var(--text-3);
+  }
+  .block-strip nav .strip-on {
+    background: color-mix(in srgb, var(--mod) 42%, var(--surface));
+    color: var(--text);
+  }
+  .block-strip nav [aria-current] {
+    box-shadow: 0 0 0 2px var(--text);
   }
   .block-tools {
     justify-content: flex-end;
@@ -2165,16 +2243,6 @@ svg {
     width: 44px;
   }
 }
-@media (max-width: 819px) and (min-height: 640px) {
-  /* the chain stays in reach while its block's controls scroll */
-  .chain {
-    position: sticky;
-    top: -4px;
-    z-index: 5;
-    box-shadow: 0 0 0 4px var(--bg);
-  }
-}
-
 /* ---- wide ---- */
 
 @media (min-width: 820px) {
@@ -2230,9 +2298,6 @@ svg {
   .panel {
     padding: 20px 22px;
   }
-  .preset-volume {
-    padding: 8px;
-  }
   .preset-bar {
     grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 16px;
@@ -2250,7 +2315,7 @@ svg {
     font-size: 32px;
   }
   .scenes button {
-    min-width: 40px;
+    min-width: 56px;
   }
   .chain {
     padding-top: 14px;

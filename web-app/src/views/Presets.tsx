@@ -25,6 +25,13 @@ export function useActivePreset() {
   return { id, name: stored ? presetTitle(stored) : `Preset ${id}` };
 }
 
+/** Changes not saved in the preset: as the pedal says, or older firmware, what was changed here. */
+export function useEdited(): boolean {
+  const { edited } = useFwStatus();
+  const dirty = useFwStore((s) => s.dirty);
+  return edited == null ? dirty : edited === "1";
+}
+
 /** Save the current sound into any slot, under any name. */
 export function SaveAsSheet({ onClose }: { onClose: () => void }) {
   const active = useActivePreset();

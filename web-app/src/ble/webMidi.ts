@@ -16,6 +16,8 @@ export interface LinkTransport {
   connect(portId?: string): Promise<MidiPortInfo>;
   disconnect(): void;
   send(sysex: Uint8Array): void;
+  /** Send through the next port that may be the pedal's (a phone can list it twice, one of them dead). */
+  nextOutput?(): void;
 }
 
 export function hasWebMidi(): boolean {
@@ -78,6 +80,7 @@ export class WebMidiTransport implements LinkTransport {
   private access: MIDIAccess | null = null;
   private input: MIDIInput | null = null;
   private output: MIDIOutput | null = null;
+  private outputs: MIDIOutput[] = [];
   private assembler = new SysexAssembler();
   private rawRxCount = 0;
 
@@ -150,10 +153,12 @@ export class WebMidiTransport implements LinkTransport {
     }
 
     const inputName = input.name || "";
-    const output =
-      outputs.find((o) => o.name === inputName) ??
-      outputs.find((o) => isOpenStompName(o.name || "")) ??
-      outputs[0];
+    const rank = (o: MIDIOutput) =>
+      (o.state === "disconnected" ? 4 : 0) + (o.name === inputName ? 0 : isOpenStompName(o.name || "") ? 1 : 2);
+    outputs.sort((a, b) => rank(a) - rank(b));
+    const named = outputs.filter((o) => o.name === inputName || isOpenStompName(o.name || ""));
+    this.outputs = named.length > 0 ? named : outputs.slice(0, 1);
+    const output = outputs[0];
 
     if (!output) {
       throw new Error("No matching MIDI output port found.");
@@ -210,6 +215,14 @@ export class WebMidiTransport implements LinkTransport {
       }
       this.output = null;
     }
+  }
+
+  nextOutput(): void {
+    if (!this.output || this.outputs.length < 2) return;
+    this.output = this.outputs[(this.outputs.indexOf(this.output) + 1) % this.outputs.length];
+    const msg = `Trying OUT="${this.output.name || this.output.id}" id=${this.output.id} (${this.output.state})`;
+    logDebug("MIDI", msg);
+    this.onDebug?.(msg);
   }
 
   send(sysex: Uint8Array): void {

@@ -382,6 +382,11 @@ export const PRESET_VOLUME: FwParam = { ...p("p_vol", "This preset", -24, 12, "d
 /** Firmware #98 (build 163): an Amp's Normalize (its model's level from the file's; `nz=` in the status line, set with
  * `normalize`, not a preset key). The block view gives it the key nz1 / nz2. */
 export const NORMALIZE: FwParam = { ...p("nz", "Normalize", -24, 24, "db", 0.5), def: 0 };
+/** The custom UI's names for the four scenes, kept in the preset (main.c `scn_names`). */
+export const SCENE_NAMES = ["No name", "Clean", "Crunch", "Rhythm", "Lead", "Solo", "Heavy", "Ambient", "Acoustic", "Intro", "Verse", "Chorus", "Bridge", "Outro", "Boost", "Effects"] as const;
+export const sceneNameKey = (scene: number) => `name_scn${scene}`;
+export const sceneNameParam = (scene: number) => list(sceneNameKey(scene), `Scene ${scene}`, SCENE_NAMES);
+export const onoffParam = onoff;
 export const PRESETS = 100;
 export const PRESET_NAME_MAX = 23;
 

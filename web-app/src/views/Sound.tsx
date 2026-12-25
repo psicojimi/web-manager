@@ -1,5 +1,5 @@
-import { ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, TrashIcon } from "@phosphor-icons/react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, SlidersHorizontalIcon, TrashIcon } from "@phosphor-icons/react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import BlockIcon from "../components/BlockIcon";
 import EqEditor from "../components/EqEditor";
 import Knob from "../components/Knob";
@@ -8,22 +8,24 @@ import SignalChain from "../components/SignalChain";
 import Slider from "../components/Slider";
 import { findInstalledModule, isInstalledNum, knobKey, knobParam, typeChoicesForBlock } from "../fw/fwFx";
 import { meterText, parseLvb } from "../fw/fwLevels";
-import { EQ_PRESETS, instBlock, isSlotBlock, PRESET_VOLUME, rowOk, SCENES, SLOT_PICKERS, type InstId, type SlotBlock } from "../fw/fwParams";
+import { EQ_PRESETS, instBlock, isSlotBlock, rowOk, SCENE_NAMES, sceneNameKey, SCENES, SLOT_PICKERS, type InstId, type SlotBlock } from "../fw/fwParams";
 import { locate, models, switchModel } from "../fw/fwSlots";
-import { fwSet, loadPreset, num, savePreset, setScene, setTab, useFwStatus, useFwStore } from "../store/fwStore";
+import { fwSet, loadPreset, num, savePreset, setBlockOn, setBlockOpen, setScene, setSelectedBlock, setTab, useFwStatus, useFwStore } from "../store/fwStore";
 import { laneList, laneOf, useChain, type Chain } from "../ui/chain";
-import { useMedia, useTouchLayout } from "../ui/hooks";
+import { PHONE, useMedia, useTouchLayout } from "../ui/hooks";
 import { ParamControl, Switch } from "./Controls";
-import { SaveAsSheet, slotText, useActivePreset } from "./Presets";
+import { PresetOptionsSheet } from "./PresetOptions";
+import { SaveAsSheet, slotText, useActivePreset, useEdited } from "./Presets";
 
 function PresetBar() {
   const fields = useFwStatus();
   const presets = useFwStore((s) => s.presets);
-  const dirty = useFwStore((s) => s.dirty);
+  const dirty = useEdited();
   const connected = useFwStore((s) => s.connected);
   const active = useActivePreset();
   const scene = Math.round(num(fields, "scene") ?? 1);
   const [saveAs, setSaveAs] = useState(false);
+  const [options, setOptions] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -35,6 +37,11 @@ function PresetBar() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [connected, active.id, active.name]);
+
+  const sceneName = (s: number) => {
+    const at = Math.round(num(fields, sceneNameKey(s)) ?? 0);
+    return at > 0 ? SCENE_NAMES[at] : undefined;
+  };
 
   /** The next preset that holds something, round the end. */
   const step = (by: 1 | -1) => {
@@ -64,14 +71,18 @@ function PresetBar() {
       <div className="segmented scenes" role="radiogroup" aria-label="Scene">
         <span className="segmented-label">Scene</span>
         {Array.from({ length: SCENES }, (_, i) => i + 1).map((s) => (
-          <button key={s} role="radio" aria-checked={scene === s} aria-label={`Scene ${s}`} disabled={!connected} onClick={() => setScene(s)}>
+          <button key={s} role="radio" aria-checked={scene === s} aria-label={`Scene ${s}${sceneName(s) ? `, ${sceneName(s)}` : ""}`} disabled={!connected} onClick={() => setScene(s)}>
             {s}
+            {sceneName(s) && <small>{sceneName(s)}</small>}
           </button>
         ))}
       </div>
 
       <div className="preset-save">
-        <button className="btn btn-quiet" disabled={!connected} onClick={() => setSaveAs(true)}>
+        <button className="icon-btn" aria-label="Preset options" title="Preset options" disabled={!connected} onClick={() => setOptions(true)}>
+          <SlidersHorizontalIcon size={20} />
+        </button>
+        <button className="btn btn-quiet save-as" disabled={!connected} onClick={() => setSaveAs(true)}>
           Save as
         </button>
         <button
@@ -83,8 +94,43 @@ function PresetBar() {
           Save
         </button>
       </div>
+      {options && (
+        <PresetOptionsSheet
+          onClose={() => setOptions(false)}
+          onSaveAs={() => {
+            setOptions(false);
+            setSaveAs(true);
+          }}
+        />
+      )}
       {saveAs && <SaveAsSheet onClose={() => setSaveAs(false)} />}
     </section>
+  );
+}
+
+/** A list with arrows to try the next one. */
+function Stepper({ what, value, options, blank, onPick }: { what: string; value: number; options: string[]; blank?: string; onPick: (i: number) => void }) {
+  const n = options.length;
+  return (
+    <label className="field">
+      <span className="field-label">{what}</span>
+      <span className="stepper">
+        <button className="icon-btn" aria-label={`Previous ${what}`} onClick={() => onPick((Math.max(value, 0) - 1 + n) % n)}>
+          <CaretLeftIcon size={18} weight="bold" />
+        </button>
+        <select className="select" value={value < 0 ? "" : value} onChange={(e) => onPick(Number(e.target.value))}>
+          {value < 0 && <option value="">{blank}</option>}
+          {options.map((o, i) => (
+            <option key={o + i} value={i}>
+              {o}
+            </option>
+          ))}
+        </select>
+        <button className="icon-btn" aria-label={`Next ${what}`} onClick={() => onPick((value + 1) % n)}>
+          <CaretRightIcon size={18} weight="bold" />
+        </button>
+      </span>
+    </label>
   );
 }
 
@@ -102,28 +148,15 @@ function SlotPicker({ id }: { id: SlotBlock }) {
 
   if (list.length === 0) return <p className="empty">The pedal hasn't sent its list of {isAmp ? "NAM models" : "IRs"} yet.</p>;
 
-  const pick = (g: number) => fwSet(key, switchModel(list, entry, (g + list.length) % list.length));
   return (
     <div className="picker">
-      <label className="field">
-        <span className="field-label">{what}</span>
-        <span className="stepper">
-          <button className="icon-btn" aria-label={`Previous ${what}`} onClick={() => pick((at?.[0] ?? 0) - 1)}>
-            <CaretLeftIcon size={18} weight="bold" />
-          </button>
-          <select className="select" value={at?.[0] ?? ""} onChange={(e) => pick(Number(e.target.value))}>
-            {!at && <option value="">{entry === slots.length ? "Last USB upload" : "Empty slot"}</option>}
-            {list.map((m, i) => (
-              <option key={m.name + i} value={i}>
-                {m.name.replace(/_/g, " ")}
-              </option>
-            ))}
-          </select>
-          <button className="icon-btn" aria-label={`Next ${what}`} onClick={() => pick((at?.[0] ?? -1) + 1)}>
-            <CaretRightIcon size={18} weight="bold" />
-          </button>
-        </span>
-      </label>
+      <Stepper
+        what={what}
+        value={at?.[0] ?? -1}
+        options={list.map((m) => m.name.replace(/_/g, " "))}
+        blank={entry === slots.length ? "Last USB upload" : "Empty slot"}
+        onPick={(g) => fwSet(key, switchModel(list, entry, g))}
+      />
       {group && group.variants.length > 1 && (
         <div className="field">
           <span className="field-label">Variant</span>
@@ -174,13 +207,15 @@ function BlockTools({ chain, id }: { chain: Chain; id: InstId }) {
 
 /** More types than this and the pills become a list. */
 const PILLS_MAX = 14;
+/** On a phone they would run off the side. */
+const PHONE_PILLS_MAX = 3;
 
 function BlockPanel({ chain, id, levels }: { chain: Chain; id: InstId; levels: [number, number] | null }) {
   const fields = chain.f;
   const fxModules = useFwStore((s) => s.fxModules);
   const fxLoaded = useFwStore((s) => s.fxLoaded);
   const touch = useTouchLayout();
-  const phone = useMedia("(max-width: 819px)");
+  const phone = useMedia(PHONE);
   const block = instBlock(id);
   const on = block.on ? (num(fields, block.on) ?? 1) > 0.5 : true;
   const type = block.type;
@@ -205,24 +240,24 @@ function BlockPanel({ chain, id, levels }: { chain: Chain; id: InstId; levels: [
         </span>
         <h2>{chain.names[id]}</h2>
         {chain.free && !phone && <BlockTools chain={chain} id={id} />}
-        {block.on && <Switch on={on} label={`${chain.names[id]} on`} onChange={(v) => fwSet(block.on, v ? 1 : 0)} />}
+        {block.on && <Switch on={on} label={`${chain.names[id]} on`} onChange={(v) => setBlockOn(block.on, v)} />}
       </header>
 
       <div className="block-body">
         {isSlotBlock(id) && <SlotPicker id={id} />}
 
         {type && choices.length > 0 && (
-          <div className="field">
-            <span className="field-label">{type.label}</span>
-            {choices.length > PILLS_MAX ? (
-              <select className="select" aria-label={type.label} value={typeIdx} onChange={(e) => fwSet(type.key, Number(e.target.value))}>
-                {choices.map((c) => (
-                  <option key={`${c.value}-${c.label}`} value={c.value}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-            ) : (
+          choices.length > (phone ? PHONE_PILLS_MAX : PILLS_MAX) ? (
+            <Stepper
+              what={type.label}
+              value={choices.findIndex((c) => c.value === typeIdx)}
+              options={choices.map((c) => c.label)}
+              blank="Missing"
+              onPick={(i) => fwSet(type.key, choices[i].value)}
+            />
+          ) : (
+            <div className="field">
+              <span className="field-label">{type.label}</span>
               <div className="scroller">
                 {choices.map((c) => (
                   <button key={`${c.value}-${c.label}`} className="pill" aria-pressed={typeIdx === c.value} onClick={() => fwSet(type.key, c.value)}>
@@ -230,8 +265,8 @@ function BlockPanel({ chain, id, levels }: { chain: Chain; id: InstId; levels: [
                   </button>
                 ))}
               </div>
-            )}
-          </div>
+            </div>
+          )
         )}
 
         {block.kind === "eq" && EQ_PRESETS[typeIdx] ? (
@@ -272,23 +307,59 @@ function BlockPanel({ chain, id, levels }: { chain: Chain; id: InstId; levels: [
   );
 }
 
+/** Phones: the way back to the chain, and every block one tap away. */
+function BlockStrip({ chain }: { chain: Chain }) {
+  const { f, order, names, activeId } = chain;
+  const row = useRef<HTMLElement>(null);
+  useEffect(() => {
+    row.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [activeId]);
+  return (
+    <header className="block-strip">
+      <button className="icon-btn" aria-label="Back to the chain" onClick={() => setBlockOpen(false)}>
+        <ArrowLeftIcon size={22} weight="bold" />
+      </button>
+      <nav ref={row} aria-label="Blocks">
+        {order.map((id) => {
+          const b = instBlock(id);
+          const on = b.on ? (num(f, b.on) ?? 1) > 0.5 : true;
+          return (
+            <button key={id} className={on ? "strip-on" : ""} data-module={b.module} aria-label={names[id]} aria-current={id === activeId || undefined} onClick={() => setSelectedBlock(id)}>
+              <BlockIcon module={b.module} />
+            </button>
+          );
+        })}
+      </nav>
+    </header>
+  );
+}
+
 export function SoundView() {
   const chain = useChain();
+  const phone = useMedia(PHONE);
+  const open = useFwStore((s) => s.blockOpen);
   const lvb = useMemo(() => parseLvb(chain.f.lvb), [chain.f.lvb]);
   const id = chain.activeId;
+  const panel = id && <BlockPanel key={id} chain={chain} id={id} levels={lvb?.get(id) ?? null} />;
 
+  if (phone && open && panel)
+    return (
+      <>
+        <BlockStrip chain={chain} />
+        {panel}
+      </>
+    );
   return (
     <>
       <PresetBar />
       <SignalChain chain={chain} lvb={lvb} />
-      {id ? (
-        <BlockPanel key={id} chain={chain} id={id} levels={lvb?.get(id) ?? null} />
-      ) : (
+      {!panel ? (
         <section className="panel empty">This chain has no blocks yet. Add one with the + button.</section>
+      ) : phone ? (
+        <p className="chain-tip">Tap a block to change its sound, or its dot to turn it on or off.</p>
+      ) : (
+        panel
       )}
-      <section className="panel preset-volume">
-        <Slider param={{ ...PRESET_VOLUME, label: "Preset volume" }} value={num(chain.f, PRESET_VOLUME.key)} onChange={(v) => fwSet(PRESET_VOLUME.key, v)} />
-      </section>
     </>
   );
 }

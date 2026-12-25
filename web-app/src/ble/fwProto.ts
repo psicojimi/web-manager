@@ -30,6 +30,22 @@ export function isReplyEnd(line: string): boolean {
   return line.startsWith("ok") || line.startsWith("err") || line.startsWith("?");
 }
 
+/** Whether `line` ends the reply to `command`. Some replies are one line of their own, with no "ok" (commands.h). */
+export function endsReply(command: string, line: string): boolean {
+  if (isReplyEnd(line)) return true;
+  if (command === "settings") return line.startsWith("settings ");
+  if (command === "themes") return parseThemes(line) != null;
+  if (command === "loop wave") return line.startsWith("loopwave ");
+  if (command.startsWith("chain")) return line.startsWith("chain ");
+  if (command === "help") return line.startsWith("params:");
+  return false;
+}
+
+/** The pedal's message in the status line (`note=<count>:<text>`): why it kept a block off, say. */
+export function parseNote(note: string): string {
+  return note.slice(note.indexOf(":") + 1).replace(/_/g, " ").trim();
+}
+
 export function parseNumbered(lines: string[], count: number): (string | null)[] {
   const out: (string | null)[] = new Array(count).fill(null);
   for (const l of lines) {
