@@ -12,14 +12,18 @@ import {
   PRESETS,
 } from "../ble/fwProto";
 import { OpenStompLink, type LinkStatus } from "../ble/link";
+import { hasWebSerial, WebSerialTransport } from "../ble/webSerial";
 import { hasWebMidi, WebMidiTransport, type LinkTransport, type MidiPortInfo } from "../ble/webMidi";
-import { encode, INSTANCES, type InstId } from "../fw/fwParams";
+import { isFreeChain, num } from "../fw/fwChain";
+import { encode, type InstId } from "../fw/fwParams";
+import { chainValues, presetValues, soundPlan, valuesWith, type Values } from "../fw/soundPlan";
 import {
   parseFxInfo,
   parseFxList,
   type FxListHeader,
   type FxModuleInfo,
 } from "../fw/fwFx";
+import { changedRuns, parseBands, parseSums, type ScreenNote } from "../fw/fwScreen";
 import { keepList, keptLists, nextStep, usableList } from "../fw/fwFxCache";
 
 export type FwTab =
@@ -29,6 +33,7 @@ export type FwTab =
   | "looper"
   | "drums"
   | "mixer"
+  | "screen"
   | "settings";
 
 export type SettingsSection = number | "look" | "remote" | "device" | "console";
@@ -46,7 +51,8 @@ export interface WebFwState {
   ports: MidiPortInfo[];
   webMidiSupported: boolean;
   webBluetoothSupported: boolean;
-  transportKind: "webmidi" | "webbluetooth";
+  webSerialSupported: boolean;
+  transportKind: LinkTransport["kind"];
   connected: boolean;
   presets: (string | null)[];
   namSlots: (string | null)[];
@@ -64,6 +70,8 @@ export interface WebFwState {
   selectedBlock: InstId;
   /** Phones: the selected block's controls take the whole screen. */
   blockOpen: boolean;
+  /** The page for playing takes the whole window. */
+  live: boolean;
   /** The Settings page's open section: a group's index, or a page of the app's own; null: the list (phones). */
   settingsSection: SettingsSection | null;
   consoleLog: ConsoleEntry[];
@@ -71,6 +79,10 @@ export interface WebFwState {
   browsing: boolean;
   /** Changes that can be undone. */
   undoable: number;
+  /** The saved sound plays, and the one with the changes waits. */
+  comparing: boolean;
+  /** The saved sound is known. */
+  comparable: boolean;
   /** What waits for the person to say what happens to the unsaved changes. */
   leaving: (() => void) | null;
 }
@@ -82,6 +94,7 @@ const INITIAL_STATE: WebFwState = {
   ports: [],
   webMidiSupported: hasWebMidi(),
   webBluetoothSupported: hasWebBluetooth(),
+  webSerialSupported: hasWebSerial(),
   transportKind: "webmidi",
   connected: false,
   presets: new Array(PRESETS).fill(null),
@@ -99,11 +112,14 @@ const INITIAL_STATE: WebFwState = {
   activeTab: "sound",
   selectedBlock: "amp",
   blockOpen: false,
+  live: false,
   settingsSection: null,
   consoleLog: [],
   dirty: false,
   browsing: false,
   undoable: 0,
+  comparing: false,
+  comparable: false,
   leaving: null,
 };
 
@@ -188,10 +204,10 @@ function hold(key: string, value: string, sent: Promise<unknown> | undefined) {
   });
 }
 
-/** A change to the sound: what each key was before it. */
+/** A change to the sound: what each value was before it. */
 interface Change {
   at: number;
-  before: Map<string, number>;
+  before: Values;
 }
 let changes: Change[] = [];
 /** One turn of a knob is one change, and so is a preset of the EQ. */
@@ -199,27 +215,82 @@ const SAME_TURN_MS = 700;
 const SAME_TAP_MS = 30;
 
 function noteChange(key: string) {
-  const was = num(statusFields, key);
-  if (was == null) return;
+  const before = valuesWith(key, presetValues(statusFields));
+  if (!before.has(key)) return;
   const at = Date.now();
   const last = changes.at(-1);
   if (last && at - last.at < (last.before.has(key) ? SAME_TURN_MS : SAME_TAP_MS)) {
     last.at = at;
-    if (!last.before.has(key)) last.before.set(key, was);
+    before.forEach((v, k) => last.before.has(k) || last.before.set(k, v));
   } else {
-    changes = [...changes.slice(-49), { at, before: new Map([[key, was]]) }];
+    changes = [...changes.slice(-49), { at, before }];
+  }
+}
+
+/** Before an edit of the chain: moving, adding or taking out blocks, or another kind of chain. */
+export function noteChainChange() {
+  endCompare();
+  changes = [...changes.slice(-49), { at: 0, before: chainValues(presetValues(statusFields)) }];
+  updateState({ undoable: changes.length, dirty: true });
+}
+
+/** Takes the pedal from the sound it has to these values. */
+function goTo(want: Values) {
+  for (const step of soundPlan(presetValues(statusFields), want)) {
+    // (one by one, in this order: a type before its knobs)
+    if ("key" in step) hold(step.key, encode(step.value), sendCommand(`${step.key} ${encode(step.value)}`));
+    else if (step.chain === "free" || step.chain === "fixed") hold("chain_free", step.chain === "free" ? "1" : "0", sendCommand(`chain ${step.chain}`));
+    else setChainOrder(step.chain === "empty" ? [] : (step.chain.split(",") as InstId[]));
   }
 }
 
 export function undo() {
+  if (endCompare()) return; // (the first press: back to the changes)
   const last = changes.pop();
   if (!last) return;
-  last.before.forEach((value, key) => fwSet(key, value, false));
-  updateState({ undoable: changes.length });
+  goTo(last.before);
+  updateState({ undoable: changes.length, dirty: true });
 }
 
-/** The chain changed: what came before it can't be put back value by value. */
-export function clearUndo() {
+/** The preset's scenes as the pedal has them saved: what they were whenever it said that nothing is edited. */
+let saved = new Map<string, Values>();
+/** The sound with the changes, while the saved one plays. */
+let edits: Values | null = null;
+let savedOf: string | undefined;
+
+function noteSaved() {
+  const { preset, scene, edited } = reported;
+  if (edited !== "0" || edits || holds.size || !preset) return;
+  saved.set(scene ?? "1", presetValues(reported));
+}
+
+function noteComparable() {
+  const comparable = edits != null || saved.has(statusFields.scene ?? "1");
+  if (comparable !== state.comparable) state = { ...state, comparable };
+}
+
+/** A / B: the saved sound, and back to the one with the changes. */
+export function toggleCompare() {
+  if (endCompare()) return;
+  const was = saved.get(statusFields.scene ?? "1");
+  if (!was) return;
+  const now = presetValues(statusFields);
+  goTo(was);
+  edits = now;
+  updateState({ comparing: true, comparable: true });
+}
+
+/** Back to the changes, if the saved sound plays. */
+function endCompare(): boolean {
+  if (!edits) return false;
+  const want = edits;
+  edits = null;
+  goTo(want);
+  updateState({ comparing: false, dirty: true });
+  return true;
+}
+
+function clearUndo() {
   changes = [];
   if (state.undoable) updateState({ undoable: 0 });
 }
@@ -227,6 +298,8 @@ export function clearUndo() {
 /** Another preset or scene: the values on their way were for the last one. */
 function forgetEdits() {
   holds.clear();
+  edits = null;
+  if (state.comparing) updateState({ comparing: false });
   clearUndo();
 }
 
@@ -239,6 +312,7 @@ function pushConsole(sent: boolean, text: string) {
 
 const midiTransport = new WebMidiTransport();
 const btTransport = new WebBluetoothTransport();
+const usbTransport = new WebSerialTransport();
 
 const linkCallbacks = {
   onStatusChange: (linkStatus: LinkStatus, detail?: string) => {
@@ -268,6 +342,11 @@ const linkCallbacks = {
       if (parsed.note && reported.t && parsed.note !== reported.note) updateState({ error: parseNote(parsed.note) });
       reported = { ...reported, ...parsed };
       if (["preset", "scene"].some((k) => parsed[k] != null && statusFields[k] != null && !holds.has(k) && parsed[k] !== statusFields[k])) forgetEdits();
+      if (parsed.preset != null && parsed.preset !== savedOf) {
+        saved = new Map();
+        savedOf = parsed.preset;
+      }
+      noteSaved();
       const shown = { ...statusFields };
       for (const k in parsed) {
         const h = holds.get(k);
@@ -275,6 +354,7 @@ const linkCallbacks = {
         else if (h.replied) h.late = parsed[k];
       }
       statusFields = shown;
+      noteComparable();
       notify();
       return;
     }
@@ -283,6 +363,7 @@ const linkCallbacks = {
       updateState({ loopWave: wave });
       return;
     }
+    if (/^(fb|fbsum|flash id) /.test(line)) return; // (many, and only for who asked)
     pushConsole(false, line);
     const set = parseSettings(line);
     if (set) {
@@ -316,9 +397,11 @@ function useTransport(next: LinkTransport) {
     link.disconnect();
     activeTransport = next;
     link = new OpenStompLink(activeTransport, linkCallbacks);
-    updateState({ transportKind: next.kind === "webbluetooth" ? "webbluetooth" : "webmidi" });
+    updateState({ transportKind: next.kind });
   }
 }
+
+export const getFwState = () => state;
 
 export function useFwStore<T>(selector: (s: WebFwState) => T): T {
   return useSyncExternalStore(subscribe, () => selector(state));
@@ -355,6 +438,10 @@ export function setSelectedBlock(selectedBlock: InstId) {
 
 export function setBlockOpen(blockOpen: boolean) {
   updateState({ blockOpen });
+}
+
+export function setLive(live: boolean) {
+  updateState({ live });
 }
 
 export function setSettingsSection(settingsSection: SettingsSection | null) {
@@ -399,9 +486,12 @@ export async function connectPedal(portId?: string): Promise<void> {
   }
 }
 
-export async function connectBluetooth(): Promise<void> {
+export const connectBluetooth = () => connectWith(btTransport);
+export const connectUsb = () => connectWith(usbTransport);
+
+async function connectWith(transport: LinkTransport): Promise<void> {
   updateState({ error: null });
-  useTransport(btTransport);
+  useTransport(transport);
   try {
     await link.connect();
   } catch (err) {
@@ -421,7 +511,7 @@ export function disconnectPedal(): void {
 /** Reads a list: what the person does meanwhile goes to the pedal first. */
 const readCommand = (line: string, matchEnd?: (line: string) => boolean) => link.sendCommand(line, undefined, matchEnd, true);
 
-async function refreshPresets(): Promise<void> {
+export async function refreshPresets(): Promise<void> {
   try {
     const lines = await readCommand("presets");
     updateState({ presets: parseNumbered(lines, PRESETS) });
@@ -539,6 +629,19 @@ async function readModules(live: () => boolean): Promise<void> {
   }
 }
 
+/** A command whose answer matters: throws what the pedal says against it. `background`: after what the person does. */
+export const askPedal = (line: string, matchEnd?: (line: string) => boolean, background = false) => link.sendCommand(line, undefined, matchEnd, background);
+
+/** The last values the pedal reported. */
+export const reportedFields = () => reported;
+
+/** Another preset takes the place of the one in use, by commands of the app's own. */
+export function startOver() {
+  forgetEdits();
+  saved = new Map();
+  updateState({ dirty: false });
+}
+
 export function sendCommand(line: string) {
   if (link.getStatus() === "disconnected") return Promise.resolve([] as string[]); // looking around
   pushConsole(true, line);
@@ -554,7 +657,10 @@ export function sendCommand(line: string) {
  */
 export function fwSet(key: string, value: number, undoable = true) {
   const enc = encode(value);
-  if (undoable && !(key in state.settings)) noteChange(key);
+  if (undoable && !(key in state.settings)) {
+    endCompare();
+    noteChange(key);
+  }
   const sent = sendValue(key, enc);
   hold(key, enc, sent);
   if (key in state.settings) {
@@ -595,10 +701,21 @@ export async function setBlockOn(key: string, on: boolean) {
 
 export function loadPreset(preset: number) {
   forgetEdits();
+  saved = new Map();
   const sent = sendCommand(`preset ${preset}`);
   hold("preset", String(preset), sent);
   holdUnedited(sent);
   updateState({ dirty: false });
+}
+
+/** The next preset that holds something, round the end. */
+export function stepPreset(by: 1 | -1) {
+  const n = state.presets.length;
+  const at = Math.round(num(statusFields, "preset") ?? 1) - 1;
+  for (let i = 1; i <= n; i++) {
+    const to = (((at + by * i) % n) + n) % n;
+    if (state.presets[to]) return leavePreset(() => loadPreset(to + 1));
+  }
 }
 
 /** Loaded or saved: no unsaved changes, though the pedal hasn't said so yet. */
@@ -611,7 +728,8 @@ export const isEdited = (edited: string | undefined, dirty: boolean) => (edited 
 
 /** Do something that loses the unsaved changes: at once if there are none, else once the person has decided. */
 export function leavePreset(go: () => void) {
-  if (state.connected && isEdited(statusFields.edited, state.dirty)) updateState({ leaving: go });
+  const waiting = endCompare(); // (the changes: the pedal says nothing is edited)
+  if (state.connected && (waiting || isEdited(statusFields.edited, state.dirty))) updateState({ leaving: go });
   else go();
 }
 
@@ -620,6 +738,7 @@ export function closeLeaving() {
 }
 
 export function savePreset(preset: number, name: string) {
+  endCompare();
   const clean = name.trim().replace(/\s+/g, "_").slice(0, 23);
   const next = [...state.presets];
   next[preset - 1] = clean || `Preset_${preset}`;
@@ -649,6 +768,7 @@ export function newPreset(preset: number, free: boolean) {
 }
 
 export function setScene(scene: number) {
+  endCompare();
   forgetEdits();
   hold("scene", String(scene), sendCommand(`scene ${scene}`));
   notify();
@@ -676,49 +796,36 @@ export function sendUi(action: string) {
   void sendCommand(`ui ${action}`);
 }
 
+/** What changed on the pedal's screen since `old`, the checksums of the last time. USB only. */
+export async function readScreen(old: string[]): Promise<{ sums: string[]; bands: { band: number; pixels: Uint8Array }[]; note?: ScreenNote }> {
+  const sums = (await askPedal("fbsum", (l) => l.startsWith("fbsum"), true)).map(parseSums).find((s) => s != null);
+  if (!sums) throw new Error("no checksums");
+  if (typeof sums === "string") return { sums: [], bands: [], note: sums };
+  const bands = [];
+  for (const [band, count] of changedRuns(old, sums)) {
+    const lines = await askPedal(`fb ${band} ${count}`, (l) => l.startsWith("fb "), true);
+    const pixels = lines.map((l) => parseBands(l, band, count)).find((p) => p != null);
+    if (!pixels) throw new Error("a garbled band");
+    bands.push({ band, pixels });
+  }
+  return { sums, bands };
+}
+
 export function chainAction(action: "free" | "fixed" | "clear") {
+  noteChainChange();
   void sendCommand(`chain ${action}`);
 }
 
 export function setChainOrder(order: InstId[]) {
-  void sendCommand(`chain ${order.join(",")}`);
+  const sent = sendCommand(`chain ${order.join(",") || "empty"}`);
+  if (!isFreeChain(statusFields)) return; // (a fixed chain: the pedal places the Wah itself)
+  for (const key in statusFields) {
+    if (key.startsWith("pos_")) hold(key, String(order.indexOf(key.slice(4) as InstId)), sent);
+  }
+  notify();
 }
 
 /** A preset's name as people write it: the pedal stores spaces as underscores. */
 export const presetTitle = (name: string) => name.replace(/_/g, " ");
 
-export function num(fields: Record<string, string>, key: string): number | null {
-  const t = fields[key];
-  if (t == null) return null;
-  const v = Number.parseFloat(t);
-  return Number.isFinite(v) ? v : null;
-}
-
-export function isFreeChain(fields: Record<string, string>): boolean {
-  return (num(fields, "chain_free") ?? 0) > 0.5;
-}
-
-export function chainOrder(fields: Record<string, string>): InstId[] {
-  const free = isFreeChain(fields);
-  return INSTANCES.map((id, i) => ({
-    id,
-    i,
-    pos: num(fields, `pos_${id}`) ?? (i < 8 ? i : -1),
-  }))
-    .filter((x) => (free || x.id === "wah" ? x.pos >= -0.5 : x.i < 8))
-    .sort((a, b) => a.pos - b.pos || a.i - b.i)
-    .map((x) => x.id);
-}
-
-export function chainRows(
-  fields: Record<string, string>,
-  order: InstId[]
-): Partial<Record<InstId, 0 | 1 | 2>> {
-  const out: Partial<Record<InstId, 0 | 1 | 2>> = {};
-  if (!order.includes("split")) return out;
-  for (const id of order) {
-    const r = Math.round(num(fields, `row_${id}`) ?? 0);
-    if (id !== "split" && (r === 1 || r === 2)) out[id] = r;
-  }
-  return out;
-}
+export { chainOrder, chainRows, isFreeChain, num } from "../fw/fwChain";

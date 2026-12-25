@@ -7,6 +7,7 @@ import {
   GaugeIcon,
   GearSixIcon,
   MetronomeIcon,
+  MonitorIcon,
   PlugIcon,
   StackIcon,
   ToolboxIcon,
@@ -19,6 +20,8 @@ import { clearError, setBrowsing, setSettingsSection, setTab, useFwField, useFwS
 import { PHONE, useMedia } from "./ui/hooks";
 import { PedalSheet, STATUS_LABELS, Welcome } from "./views/Connect";
 import { LeaveSheet, PresetList, PresetsView } from "./views/Presets";
+import { LiveView } from "./views/Live";
+import { ScreenView } from "./views/Screen";
 import { SettingsView } from "./views/Settings";
 import { BlockBar, SoundView } from "./views/Sound";
 import { DrumsView, LooperView, MixerView, TunerView } from "./views/Tools";
@@ -30,6 +33,7 @@ const VIEWS: Record<FwTab, () => React.ReactNode> = {
   looper: LooperView,
   drums: DrumsView,
   mixer: MixerView,
+  screen: ScreenView,
   settings: SettingsView,
 };
 
@@ -38,6 +42,7 @@ const SOUND: Page = { id: "sound", label: "Sound", Icon: WaveformIcon };
 const PRESETS: Page = { id: "presets", label: "Presets", Icon: StackIcon };
 const MIXER: Page = { id: "mixer", label: "Mixer", Icon: FadersIcon };
 const SETTINGS: Page = { id: "settings", label: "Settings", Icon: GearSixIcon };
+const SCREEN: Page = { id: "screen", label: "Screen", Icon: MonitorIcon };
 const TOOLS: Page[] = [
   { id: "tuner", label: "Tuner", Icon: GaugeIcon },
   { id: "looper", label: "Looper", Icon: CassetteTapeIcon },
@@ -67,6 +72,7 @@ function TopBar({ tab, editing }: { tab: FwTab; editing: boolean }) {
   const linked = status === "connected" || status === "reconnecting";
   const battery = bat != null && bat !== "?" ? Number(bat) : null;
   const dsp = Number.isFinite(load) ? load : null;
+  const usb = useFwStore((s) => s.transportKind === "webserial" && s.linkStatus !== "disconnected");
   const low = battery != null && battery <= 10;
   const Battery = low ? BatteryLowIcon : BatteryHighIcon;
 
@@ -81,7 +87,7 @@ function TopBar({ tab, editing }: { tab: FwTab; editing: boolean }) {
         </div>
       )}
       <nav className="top-nav" aria-label="Pages">
-        {[SOUND, ...TOOLS, MIXER, SETTINGS].map(({ id, label, Icon }) => (
+        {[SOUND, ...TOOLS, MIXER, ...(usb || tab === "screen" ? [SCREEN] : []), SETTINGS].map(({ id, label, Icon }) => (
           <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
             <Icon size={18} weight={tab === id ? "fill" : "regular"} />
             {label}
@@ -195,11 +201,12 @@ export default function App() {
   const linked = status === "connected" || status === "reconnecting";
   const View = VIEWS[tab];
 
+  const live = useFwStore((s) => s.live) && (linked || browsing);
   const editing = blockOpen && phone && (linked || browsing);
 
   return (
     <div className="app">
-      <TopBar tab={tab} editing={editing} />
+      {!live && <TopBar tab={tab} editing={editing} />}
       {updateReady && (
         <div className="banner" role="status">
           <span>A new version is ready.</span>
@@ -217,6 +224,8 @@ export default function App() {
         <main className="main main-welcome">
           <Welcome />
         </main>
+      ) : live ? (
+        <LiveView />
       ) : (
         <>
           <div className="app-body">

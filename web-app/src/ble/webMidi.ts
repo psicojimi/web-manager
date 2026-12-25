@@ -8,8 +8,11 @@ export interface MidiPortInfo {
 }
 
 export interface LinkTransport {
-  readonly kind: "webmidi" | "webbluetooth" | "replay";
+  readonly kind: "webmidi" | "webbluetooth" | "webserial" | "replay";
   onSysex: ((data: Uint8Array) => void) | null;
+  /** A plain line of text (USB) instead of the SysEx tunnel: what came in, and its way out. */
+  onText?: ((bytes: Uint8Array) => void) | null;
+  sendText?(bytes: Uint8Array): void;
   onStateChange: ((connected: boolean) => void) | null;
   onDebug?: ((msg: string) => void) | null;
   listPorts(): Promise<MidiPortInfo[]>;

@@ -1,4 +1,4 @@
-import { DotsThreeIcon, MagnifyingGlassIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
+import { ArchiveIcon, DotsThreeIcon, MagnifyingGlassIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import Sheet, { ConfirmSheet } from "../components/Sheet";
 import {
@@ -15,6 +15,7 @@ import {
   useFwField,
   useFwStore,
 } from "../store/fwStore";
+import { BackupSheet } from "./Backup";
 import { NameForm } from "./Controls";
 
 export const slotText = (n: number) => String(n).padStart(2, "0");
@@ -26,7 +27,8 @@ export function useActivePreset() {
 }
 
 export function useEdited(): boolean {
-  return isEdited(useFwField("edited"), useFwStore((s) => s.dirty));
+  const comparing = useFwStore((s) => s.comparing);
+  return isEdited(useFwField("edited"), useFwStore((s) => s.dirty)) || comparing;
 }
 
 /** Asks what happens to the unsaved changes before another preset takes their place. */
@@ -86,13 +88,14 @@ export function SaveAsSheet({ onClose }: { onClose: () => void }) {
 function PresetSheet({ id, onClose }: { id: number; onClose: () => void }) {
   const active = useActivePreset();
   const stored = useFwStore((s) => s.presets[id - 1]);
-  const [step, setStep] = useState<"menu" | "rename" | "delete" | "replace">("menu");
+  const [step, setStep] = useState<"menu" | "rename" | "delete" | "replace" | "export">("menu");
   const title = `${slotText(id)} · ${stored ? presetTitle(stored) : "Empty"}`;
   const done = (action: () => void) => () => {
     action();
     onClose();
   };
 
+  if (step === "export") return <BackupSheet only={id} onClose={onClose} />;
   if (step === "delete")
     return (
       <ConfirmSheet
@@ -127,6 +130,7 @@ function PresetSheet({ id, onClose }: { id: number; onClose: () => void }) {
             <button onClick={done(() => leavePreset(() => loadPreset(id)))}>Load</button>
             <button onClick={() => setStep("rename")}>Rename</button>
             <button onClick={() => (id === active.id ? done(() => savePreset(id, active.name))() : setStep("replace"))}>Save the current sound here</button>
+            <button onClick={() => setStep("export")}>Export</button>
             <button className="menu-danger" onClick={() => setStep("delete")}>
               Delete
             </button>
@@ -151,6 +155,7 @@ export function PresetList({ onLoad }: { onLoad?: () => void }) {
   const [filter, setFilter] = useState("");
   const [empties, setEmpties] = useState(false);
   const [menu, setMenu] = useState<number | null>(null);
+  const [backups, setBackups] = useState(false);
   const list = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
@@ -186,6 +191,9 @@ export function PresetList({ onLoad }: { onLoad?: () => void }) {
         >
           <PlusIcon size={18} />
         </button>
+        <button className="icon-btn icon-btn-filled" aria-label="Backups" title="Back up, restore and import presets" onClick={() => setBackups(true)}>
+          <ArchiveIcon size={18} />
+        </button>
       </div>
       <ul className="preset-list" ref={list}>
         {items.map((p) => (
@@ -218,6 +226,7 @@ export function PresetList({ onLoad }: { onLoad?: () => void }) {
           </li>
         )}
       </ul>
+      {backups && <BackupSheet onClose={() => setBackups(false)} />}
       {menu != null && <PresetSheet id={menu} onClose={() => setMenu(null)} />}
     </div>
   );
