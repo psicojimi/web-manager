@@ -11,7 +11,7 @@ import { findInstalledModule, isInstalledNum, knobKey, knobParam, typeChoicesFor
 import { meterText, parseLvb } from "../fw/fwLevels";
 import { EQ_PRESETS, instBlock, isSlotBlock, rowOk, SCENE_NAMES, sceneNameKey, SCENES, SLOT_PICKERS, type InstId, type FwParam, type SlotBlock } from "../fw/fwParams";
 import { locate, models, switchModel } from "../fw/fwSlots";
-import { fwSet, leavePreset, loadPreset, num, savePreset, setBlockOn, setBlockOpen, setScene, setSelectedBlock, setTab, undo, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
+import { fwSet, num, savePreset, setBlockOn, setBlockOpen, setLive, setScene, setSelectedBlock, setTab, stepPreset, toggleCompare, undo, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
 import { laneList, laneOf, useChain, type Chain } from "../ui/chain";
 import { PHONE, SIDEWAYS, useMedia } from "../ui/hooks";
 import { Switch } from "./Controls";
@@ -64,6 +64,25 @@ function UndoButton() {
   );
 }
 
+/** A / B: the saved sound, against the one with the changes. */
+function CompareButton() {
+  const comparing = useFwStore((s) => s.comparing);
+  const comparable = useFwStore((s) => s.comparable);
+  const edited = useEdited();
+  return (
+    <button
+      className={`icon-btn compare ${comparing ? "compare-saved" : ""}`}
+      aria-label="Compare with the saved sound"
+      aria-pressed={comparing}
+      title={comparing ? "You hear the saved sound. Press to go back to your changes" : "Hear the saved sound"}
+      disabled={!comparing && !(edited && comparable)}
+      onClick={toggleCompare}
+    >
+      <span>{comparing ? "Saved" : "A/B"}</span>
+    </button>
+  );
+}
+
 /** Phones, over a block's page: the scenes and Save, in the place of the app's name. */
 export function BlockBar() {
   return (
@@ -75,7 +94,6 @@ export function BlockBar() {
 }
 
 function PresetBar() {
-  const presets = useFwStore((s) => s.presets);
   const connected = useFwStore((s) => s.connected);
   const active = useActivePreset();
   const [saveAs, setSaveAs] = useState(false);
@@ -95,19 +113,10 @@ function PresetBar() {
     return () => document.removeEventListener("keydown", onKey);
   }, [connected, active.id, active.name]);
 
-  /** The next preset that holds something, round the end. */
-  const step = (by: 1 | -1) => {
-    const n = presets.length;
-    for (let i = 1; i <= n; i++) {
-      const at = (((active.id - 1 + by * i) % n) + n) % n;
-      if (presets[at]) return leavePreset(() => loadPreset(at + 1));
-    }
-  };
-
   return (
     <section className="preset-bar" aria-label="Current preset">
       <div className="preset-now">
-        <button className="icon-btn" aria-label="Previous preset" disabled={!connected} onClick={() => step(-1)}>
+        <button className="icon-btn" aria-label="Previous preset" disabled={!connected} onClick={() => stepPreset(-1)}>
           <CaretLeftIcon size={20} weight="bold" />
         </button>
         <button className="preset-title" title="All presets" onClick={() => setTab("presets")}>
@@ -115,7 +124,7 @@ function PresetBar() {
           <span className="preset-title-name">{active.name}</span>
           <CaretDownIcon className="for-touch" size={14} weight="bold" aria-hidden="true" />
         </button>
-        <button className="icon-btn" aria-label="Next preset" disabled={!connected} onClick={() => step(1)}>
+        <button className="icon-btn" aria-label="Next preset" disabled={!connected} onClick={() => stepPreset(1)}>
           <CaretRightIcon size={20} weight="bold" />
         </button>
       </div>
@@ -123,7 +132,11 @@ function PresetBar() {
       <Scenes />
 
       <div className="preset-save">
+        <button className="btn live-open" title="Large buttons for playing" onClick={() => setLive(true)}>
+          Live
+        </button>
         <UndoButton />
+        <CompareButton />
         <button className="icon-btn" aria-label="Preset options" title="Preset options" disabled={!connected} onClick={() => setOptions(true)}>
           <SlidersHorizontalIcon size={20} />
         </button>
@@ -399,6 +412,7 @@ const BlockStrip = memo(function BlockStrip({ chain }: { chain: Chain }) {
         )}
         {lanes.main.slice(at + 1).map(stop)}
       </nav>
+      <CompareButton />
       <UndoButton />
       <DragGhost drag={drag} name={drag ? names[drag.id] : ""} />
     </header>

@@ -20,9 +20,9 @@ import {
 import {
   chainOrder,
   chainRows,
-  clearUndo,
   fwSet,
   isFreeChain,
+  noteChainChange,
   num,
   setChainOrder,
   setSelectedBlock,
@@ -93,7 +93,7 @@ export function useChain() {
     const nextOrder = joinLanes(next);
     const moved = row && !row.added && row.lane !== laneOf(live, row.id);
     if (!moved && !row?.added && nextOrder.join() === liveOrder.join()) return;
-    clearUndo();
+    noteChainChange();
     if (moved) fwSet(rowKey(row.id), row.lane, false);
     if (nextOrder.join() !== liveOrder.join()) setChainOrder(nextOrder);
     if (row?.added && row.lane) fwSet(rowKey(row.id), row.lane, false);

@@ -1,8 +1,8 @@
-import { ArrowsClockwiseIcon, BluetoothConnectedIcon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, BluetoothConnectedIcon, UsbIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import Sheet from "../components/Sheet";
 import { FOOTSWITCH_MODES } from "../fw/fwParams";
-import { connectBluetooth, connectPedal, disconnectPedal, num, refreshAll, scanPorts, setBrowsing, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
+import { connectBluetooth, connectPedal, connectUsb, disconnectPedal, num, refreshAll, scanPorts, setBrowsing, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
 import type { LinkStatus } from "../ble/link";
 
 export const STATUS_LABELS: Record<LinkStatus, string> = {
@@ -21,6 +21,7 @@ export function Welcome() {
   const ports = useFwStore((s) => s.ports);
   const webBt = useFwStore((s) => s.webBluetoothSupported);
   const webMidi = useFwStore((s) => s.webMidiSupported);
+  const usb = useFwStore((s) => s.webSerialSupported);
   const [port, setPort] = useState("");
   const busy = status === "connecting" || status === "syncing";
 
@@ -56,6 +57,11 @@ export function Welcome() {
             <BluetoothConnectedIcon size={20} weight="bold" />
             {busy ? STATUS_LABELS[status] : "Connect"}
           </button>
+          {usb && !busy && (
+            <button className="btn" onClick={() => void connectUsb()}>
+              <UsbIcon size={18} /> Connect with a USB cable
+            </button>
+          )}
           {!webBt && (
             <button className="btn btn-quiet" onClick={() => void scanPorts()}>
               Look for ports again

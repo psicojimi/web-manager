@@ -134,6 +134,12 @@ export class OpenStompLink {
     this.transport = transport;
     this.cb = cb;
     this.transport.onSysex = (data) => this.handleSysex(data);
+    if (this.transport.sendText) {
+      this.transport.onText = (bytes) => {
+        this.lastRxAt = Date.now();
+        this.pushRxBytes(bytes);
+      };
+    }
     this.transport.onDebug = (msg) => this.cb.onDebug?.(msg);
     this.transport.onStateChange = (connected) => {
       if (!connected && this.status !== "disconnected" && !this.retrying) this.dropped();
@@ -188,6 +194,7 @@ export class OpenStompLink {
       if (session !== this.session) return;
       this.retrying = false;
       this.lastRxAt = Date.now();
+      if (this.transport.sendText) return this.openText("USB");
       this.startTimers();
       this.startResync("Connected again");
       return;
@@ -221,14 +228,23 @@ export class OpenStompLink {
     this.setStatus("connecting");
     try {
       const port = await this.transport.connect(portId);
-      this.setStatus("syncing", port.name);
       this.lastRxAt = Date.now();
+      if (this.transport.sendText) return this.openText(port.name);
+      this.setStatus("syncing", port.name);
       this.startTimers();
       this.sendSyncAttempt();
     } catch (err) {
       this.setStatus("disconnected", err instanceof Error ? err.message : String(err));
       throw err;
     }
+  }
+
+  /** Over USB there is nothing to agree on first. (the empty line ends what another program may have left half sent) */
+  private openText(name: string) {
+    this.answered = true;
+    this.transport.sendText!(this.encoder.encode("\n"));
+    this.setStatus("connected", name);
+    this.pumpQueue();
   }
 
   disconnect(): void {
@@ -562,6 +578,7 @@ export class OpenStompLink {
   }
 
   sendRaw(raw: Uint8Array): void {
+    if (this.transport.sendText) return this.transport.sendText(raw);
     if (raw.length === 0) {
       const frame = this.caps.checked ? buildCheckedFrame(this.txNext, raw) : buildToPedalFrame(raw);
       if (this.caps.checked) {

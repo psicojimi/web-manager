@@ -22,9 +22,9 @@ import { SettingControl, shownSettings, Switch } from "./Controls";
 
 const TICKS = Array.from({ length: 21 }, (_, i) => (i - 10) * 5);
 
-export function TunerView() {
+/** What the tuner hears. */
+export function useTuner() {
   const f = useFwStatus();
-  const connected = useFwStore((s) => s.connected);
   const on = f.tuner === "1";
   const note = f.tun_note && f.tun_note !== "-" ? f.tun_note : null;
   const live = on && f.tun_live === "1" && note != null;
@@ -33,6 +33,12 @@ export function TunerView() {
   const hz = num(f, "tun_hz") ?? 0;
   const inTune = live && Math.abs(shown) <= 5;
   const says = !live ? "" : inTune ? "In tune" : shown < 0 ? "Flat: tune up" : "Sharp: tune down";
+  return { on, note, live, cents, shown, hz, inTune, says };
+}
+
+export function TunerView() {
+  const { on, note, live, cents, shown, hz, inTune, says } = useTuner();
+  const connected = useFwStore((s) => s.connected);
 
   return (
     <section className={`panel page-narrow tuner ${inTune ? "tuner-in" : ""}`}>

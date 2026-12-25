@@ -19,14 +19,17 @@ export const PHONE = "(max-width: 819px), (max-height: 500px)";
 export const SIDEWAYS = "(max-height: 500px) and (min-width: 560px)";
 export const WIDE = "(min-width: 820px) and (min-height: 501px)";
 
+const SEND_MS = 45;
+
 /**
  * A control's position while it is being moved. The position is held locally during the gesture (so status lines
- * don't fight the finger) and values go out at most once a frame.
+ * don't fight the finger) and drawn at every frame; values go out, and through the whole page, less often.
  */
 export function usePosition(param: FwParam, value: number | null, onChange: (v: number) => void, home?: number | null) {
   const max = Math.max(1, positions(param));
   const [local, setLocal] = useState<number | null>(null);
-  const raf = useRef<number | null>(null);
+  const timer = useRef<number | null>(null);
+  const sentAt = useRef(0);
   const pending = useRef<number | null>(null);
   const send = useRef(onChange);
   useEffect(() => {
@@ -39,11 +42,12 @@ export function usePosition(param: FwParam, value: number | null, onChange: (v: 
   const shown = local != null ? fromPosition(param, pos) : cur;
 
   const flush = () => {
-    if (raf.current != null) cancelAnimationFrame(raf.current);
-    raf.current = null;
+    if (timer.current != null) clearTimeout(timer.current);
+    timer.current = null;
     if (pending.current != null) {
       const p = pending.current;
       pending.current = null;
+      sentAt.current = performance.now();
       send.current(fromPosition(param, p));
     }
   };
@@ -60,7 +64,7 @@ export function usePosition(param: FwParam, value: number | null, onChange: (v: 
       if (next === pos && local != null) return;
       setLocal(next);
       pending.current = next;
-      raf.current ??= requestAnimationFrame(flush);
+      timer.current ??= window.setTimeout(flush, Math.max(0, sentAt.current + SEND_MS - performance.now()));
     },
     release: () => {
       flush();
