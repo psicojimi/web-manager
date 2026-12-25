@@ -197,6 +197,8 @@ export function typeChoicesForBlock(
       fixed.forEach((label, value) => {
         if (!list.some((m) => m.val === value)) out.push({ value, label, module: null });
       });
+    // the Gate's own Noise Gate is part of the firmware, not a module: the pedal doesn't list it
+    if (blockKind === "gate" && fixed[0] && !out.some((c) => c.value === 0)) out.unshift({ value: 0, label: fixed[0], module: null });
     const rank = (c: TypeChoice) => (isInstalledNum(c.value) ? fixed.length : c.value);
     out.sort((a, b) => rank(a) - rank(b));
   }
