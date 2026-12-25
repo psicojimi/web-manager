@@ -84,12 +84,34 @@ export interface TypeChoice {
   missing?: boolean;
 }
 
+/** Firmware build 178: the Gate takes modules. Its own Noise Gate is part of the firmware, not a module, so the pedal
+ * doesn't list it (`fxlist`): this stands for it on the Modules page and in the Gate's Type list. */
+export const GATE_MODULES_BUILD = 178;
+export const NOISE_GATE: FxModule = {
+  i: -1,
+  num: 0,
+  val: 0,
+  kind: 0,
+  flags: 0,
+  ver: 1,
+  where: "factory",
+  size: 0,
+  cost: 0,
+  id: "",
+  name: "Noise Gate",
+  author: "",
+  knobs: [{ name: "Threshold", lo: -80, hi: -20, def: -60, unit: UNITS.indexOf("dB"), taper: 0, labels: [] }],
+};
+/** Part of the firmware itself: it can't be deleted, and has no size of its own. */
+export const isFixed = (m: FxModule) => m === NOISE_GATE;
+
 /** The pedal's modules of this block's kind; null: use the fixed list (firmware without modules, or a pedal that lists
  * none of this kind at all: no factory pack, as in the emulator). */
 function ofKind(block: FwBlock, modules: FxModule[] | null): FxModule[] | null {
   const kind = kindNumber(block.kind);
   const mine = kind == null ? [] : (modules ?? []).filter((m) => m.kind === kind);
-  return mine.length ? mine : null;
+  if (!mine.length) return null;
+  return kind === NOISE_GATE.kind ? [NOISE_GATE, ...mine] : mine;
 }
 
 /**

@@ -16,6 +16,8 @@ For Open Stomp firmware 1.2.2-beta.1.
   a row. Pedal Settings › MIDI assignments lists them by block, with the actions.
 - **AMP and Comp blocks**, modules in the Gate, Wah and EQ blocks, and modules with up to 16 knobs.
 - **Several .osfx files at once** in Modules › Install from Files.
+- The Gate's own **Noise Gate** shows in Modules, though it is part of the firmware and can't be deleted, and stays in
+  the Gate's Type list once a gate module is installed.
 - **Normalize** on the Amp block (and the second Amp's), for Open Stomp firmware 1.2.2 on: a knob for the model's
   level, saved to the model rather than the preset, and a **Learn Normalize** button that sets it from your playing.
   Pedal Settings › Amp and Cab › **Normalize level** sets how loud learning makes models

@@ -9,8 +9,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fwJob, useFw, type FxFile, type FxKnob, type FxModule, type FxStore } from "../fw";
+import { buildOf } from "../fwData";
 import { formatValue } from "../fwParams";
-import { dspShare, INSTR_PER_PCT, isInstalledNum, isStereo, kindInst, knobParam, MODULE_KINDS, sizeText } from "../fwModules";
+import { dspShare, GATE_MODULES_BUILD, INSTR_PER_PCT, isFixed, isInstalledNum, isStereo, kindInst, knobParam, MODULE_KINDS, NOISE_GATE, sizeText } from "../fwModules";
 import { fetchLibraryEffect, loadLibrary, type Library, type LibraryEffect } from "../fxLibrary";
 import { setLibraryChannel, usePrefs, type LibraryChannel } from "../prefs";
 import { openLink } from "../store";
@@ -279,7 +280,7 @@ function PedalAction({ m, busy, wide }: { m: FxModule; busy: boolean; wide?: boo
         Install
       </button>
     );
-  if (m.where === "replaced") return null;
+  if (m.where === "replaced" || isFixed(m)) return null;
   const why = !m.id ? "This module has no id (an older module format): the pedal can't tell it apart to delete it" : `Delete ${m.name} from the pedal`;
   return wide ? (
     <button className="button button-danger-quiet flush-end" disabled={busy || !m.id} title={why} onClick={remove}>
@@ -304,7 +305,7 @@ function PedalRow({ m, busy, onOpen }: { m: FxModule; busy: boolean; onOpen: () 
       <NameCell kind={m.kind} name={m.name} onOpen={onOpen} sub={fromFile ? `${m.id}, version ${m.ver}${m.author ? `, by ${m.author}` : ""}` : null} />
       <td>{blockOf(m.kind).name}</td>
       <td>{isStereo(m) ? "Stereo" : "Mono"}</td>
-      <td className="fx-num">{sizeText(m.size)}</td>
+      <td className="fx-num">{isFixed(m) ? "—" : sizeText(m.size)}</td>
       <td className="fx-num">{dspCell(m.cost)}</td>
       <td
         className={`fx-source ${m.where === "factory" ? "fx-source-plain" : ""}`}
@@ -442,7 +443,7 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
 
       <p className={`fx-detail-text ${e?.description || builtIn ? "" : "fx-detail-none"}`}>
         {e?.description || (builtIn
-          ? `Comes with the firmware. Choose it in the ${block.name} block's Type list. Deleting it only hides it from the pedal's lists, and Install brings it back without a file.`
+          ? `Comes with the firmware. ${m && isFixed(m) ? `It's what the ${block.name} block plays unless you choose another module there, and it can't be deleted.` : `Choose it in the ${block.name} block's Type list. Deleting it only hides it from the pedal's lists, and Install brings it back without a file.`}`
           : "Its author didn't write a description.")}
       </p>
       {e?.offer === "needsFirmware" && <Message tone="warn">{formatText(e, null)}.</Message>}
@@ -498,7 +499,7 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
               {e?.costStereo ? `; ${dspCell(e.costStereo)} as a stereo block` : ""}
             </dd>
             <dt>Size</dt>
-            <dd>{sizeText(m?.size ?? e!.size)}</dd>
+            <dd>{m && isFixed(m) ? "Part of the firmware" : sizeText(m?.size ?? e!.size)}</dd>
             {(m?.id || e?.id) && (
               <>
                 <dt>ID</dt>
@@ -582,7 +583,10 @@ function Head({ source }: { source: string }) {
 }
 
 export default function FwEffects() {
-  const modules = useFw((s) => s.modules);
+  const listed = useFw((s) => s.modules);
+  const gate = useFw((s) => (buildOf(s.version) ?? 0) >= GATE_MODULES_BUILD);
+  // the Gate's own Noise Gate isn't a module, so the pedal doesn't list it: shown with the others all the same
+  const modules = useMemo(() => (listed && gate ? [NOISE_GATE, ...listed] : listed), [listed, gate]);
   const store = useFw((s) => s.fxStore);
   const pedalFormat = useFw((s) => s.fxStore?.format ?? null);
   const busy = useFw((s) => s.busy != null);
