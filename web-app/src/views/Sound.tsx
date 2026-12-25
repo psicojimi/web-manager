@@ -309,26 +309,39 @@ function BlockPanel({ chain, id, levels }: { chain: Chain; id: InstId; levels: [
 
 /** Phones: the way back to the chain, and every block one tap away. */
 function BlockStrip({ chain }: { chain: Chain }) {
-  const { f, order, names, activeId } = chain;
+  const { f, lanes, names, activeId } = chain;
   const row = useRef<HTMLElement>(null);
   useEffect(() => {
     row.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [activeId]);
+
+  const stop = (id: InstId) => {
+    const b = instBlock(id);
+    const on = b.on ? (num(f, b.on) ?? 1) > 0.5 : true;
+    return (
+      <button key={id} className={on ? "strip-on" : ""} data-module={b.module} aria-label={names[id]} aria-current={id === activeId || undefined} onClick={() => setSelectedBlock(id)}>
+        <BlockIcon module={b.module} />
+      </button>
+    );
+  };
+  const at = lanes.main.indexOf("split");
   return (
     <header className="block-strip">
       <button className="icon-btn" aria-label="Back to the chain" onClick={() => setBlockOpen(false)}>
         <ArrowLeftIcon size={22} weight="bold" />
       </button>
       <nav ref={row} aria-label="Blocks">
-        {order.map((id) => {
-          const b = instBlock(id);
-          const on = b.on ? (num(f, b.on) ?? 1) > 0.5 : true;
-          return (
-            <button key={id} className={on ? "strip-on" : ""} data-module={b.module} aria-label={names[id]} aria-current={id === activeId || undefined} onClick={() => setSelectedBlock(id)}>
-              <BlockIcon module={b.module} />
-            </button>
-          );
-        })}
+        {lanes.main.slice(0, at + 1).map(stop)}
+        {at >= 0 && (
+          <div className="strip-lanes">
+            {([1, 2] as const).map((l) => (
+              <div key={l} className="strip-row" role="group" aria-label={`Row ${l === 1 ? "A" : "B"}`}>
+                {laneList(lanes, l).map(stop)}
+              </div>
+            ))}
+          </div>
+        )}
+        {lanes.main.slice(at + 1).map(stop)}
       </nav>
     </header>
   );
