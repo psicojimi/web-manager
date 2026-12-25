@@ -6,8 +6,6 @@ interface KnobProps {
   param: FwParam;
   value: number | null;
   onChange: (value: number) => void;
-  /** A finger, the mouse or the keyboard is on it. */
-  onGrab?: () => void;
 }
 
 const SWEEP = 270;
@@ -34,7 +32,7 @@ const TRAVEL = 160;
 const sameParam = (a: FwParam, b: FwParam) =>
   a === b || (a.key === b.key && a.label === b.label && a.lo === b.lo && a.hi === b.hi && a.fmt === b.fmt && a.step === b.step && a.unit === b.unit && a.log === b.log && a.def === b.def);
 
-function Knob({ param, value, onChange, onGrab }: KnobProps) {
+function Knob({ param, value, onChange }: KnobProps) {
   const c = usePosition(param, value, onChange, resetValue(param));
   const drag = useRef<{ x: number; y: number; pos: number; touch: boolean; moved: boolean } | null>(null);
   const tap = useDoubleTap(c.reset);
@@ -49,14 +47,12 @@ function Knob({ param, value, onChange, onGrab }: KnobProps) {
       tabIndex={0}
       {...c.aria}
       title="Drag up or down · Shift for fine steps · Double-click to reset"
-      onFocus={onGrab}
       onKeyDown={c.onKeyDown}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         drag.current = { x: e.clientX, y: e.clientY, pos: c.pos, touch: e.pointerType !== "mouse", moved: false };
         touched.current = drag.current.touch;
-        onGrab?.();
       }}
       onPointerMove={(e) => {
         const d = drag.current;
