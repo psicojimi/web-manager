@@ -179,6 +179,12 @@ export function typeChoicesForBlock(
         out.push({ value: m.val, label: moduleLabel(fixed, m), module: m });
       }
     }
+    // the factory types not read yet (every one is in a complete list, the hidden ones too)
+    fixed.forEach((label, value) => {
+      if (!list.some((m) => m.val === value)) out.push({ value, label, module: null });
+    });
+    const rank = (c: TypeChoice) => (isInstalledNum(c.value) ? fixed.length : c.value);
+    out.sort((a, b) => rank(a) - rank(b));
   }
   if (current != null && !out.some((c) => c.value === current) && (fxLoaded || !isInstalledNum(current))) {
     out.push({

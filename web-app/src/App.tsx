@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { downloadDebugLog } from "./ble/debugLog";
 import { applyPwaUpdate, usePwaState } from "./pwa";
 import { clearError, num, setBrowsing, setSettingsSection, setTab, useFwStatus, useFwStore, type FwTab } from "./store/fwStore";
-import { useMedia } from "./ui/hooks";
+import { PHONE, useMedia } from "./ui/hooks";
 import { PedalSheet, STATUS_LABELS, Welcome } from "./views/Connect";
 import { PresetList, PresetsView } from "./views/Presets";
 import { SettingsView } from "./views/Settings";
@@ -151,6 +151,8 @@ function BottomNav({ tab }: { tab: FwTab }) {
 export default function App() {
   const tab = useFwStore((s) => s.activeTab);
   const section = useFwStore((s) => s.settingsSection);
+  const blockOpen = useFwStore((s) => s.blockOpen && s.activeTab === "sound");
+  const phone = useMedia(PHONE);
   const status = useFwStore((s) => s.linkStatus);
   const browsing = useFwStore((s) => s.browsing);
   const error = useFwStore((s) => s.error);
@@ -160,7 +162,7 @@ export default function App() {
 
   useEffect(() => {
     main.current?.scrollTo(0, 0);
-  }, [tab, section]);
+  }, [tab, section, blockOpen]);
 
   useEffect(() => {
     let lock: WakeLockSentinel | null = null;
@@ -178,9 +180,11 @@ export default function App() {
   const linked = status === "connected" || status === "reconnecting";
   const View = VIEWS[tab];
 
+  const editing = blockOpen && phone && (linked || browsing);
+
   return (
     <div className="app">
-      <TopBar tab={tab} />
+      {!editing && <TopBar tab={tab} />}
       {updateReady && (
         <div className="banner" role="status">
           <span>A new version is ready.</span>
@@ -219,7 +223,7 @@ export default function App() {
               <View />
             </main>
           </div>
-          <BottomNav tab={tab} />
+          {!editing && <BottomNav tab={tab} />}
         </>
       )}
       {error && (

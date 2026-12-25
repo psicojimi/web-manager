@@ -13,6 +13,8 @@ export function useMedia(query: string): boolean {
   );
 }
 
+export const PHONE = "(max-width: 819px)";
+
 /** Phones, and anything driven by a finger: sliders instead of knobs, no hover-only controls. */
 export const useTouchLayout = () => useMedia("(max-width: 819px), (pointer: coarse)");
 

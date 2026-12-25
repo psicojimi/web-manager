@@ -2,7 +2,7 @@ import { PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { meterFrac } from "../fw/fwLevels";
 import { CHAIN_MAX, instBlock, ROW_MAX, rowOk, type InstId } from "../fw/fwParams";
-import { chainAction, num, setBlockOn, setSelectedBlock, useFwStore } from "../store/fwStore";
+import { chainAction, num, setBlockOn, setBlockOpen, setSelectedBlock, useFwStore } from "../store/fwStore";
 import { blockSummary, laneList, laneOf, withLane, without, type Chain, type Lane, type Lanes } from "../ui/chain";
 import BlockIcon from "./BlockIcon";
 import Sheet, { ConfirmSheet } from "./Sheet";
@@ -37,8 +37,9 @@ function dropAt(root: HTMLElement, chain: Chain, id: InstId, x: number, y: numbe
     const r = root.querySelector(`[data-id="${other}"]`)?.getBoundingClientRect();
     if (!r) continue;
     const mid = r.left + r.width / 2;
-    if (Math.abs(x - mid) < best) {
-      best = Math.abs(x - mid);
+    const far = Math.hypot(x - mid, 3 * (y - (r.top + r.height / 2))); // (on phones the chain takes several lines)
+    if (far < best) {
+      best = far;
       mark = { id: other, after: x > mid };
     }
   }
@@ -168,7 +169,9 @@ export default function SignalChain({ chain, lvb }: { chain: Chain; lvb: Map<str
           aria-pressed={id === activeId}
           aria-label={`${names[id]}, ${on ? "on" : "off"}`}
           onClick={() => {
-            if (!swallowClick.current) setSelectedBlock(id);
+            if (swallowClick.current) return;
+            setSelectedBlock(id);
+            setBlockOpen(true);
           }}
         >
           <BlockIcon module={b.module} />

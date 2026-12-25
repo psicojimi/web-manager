@@ -20,6 +20,7 @@ import {
   type FxListHeader,
   type FxModuleInfo,
 } from "../fw/fwFx";
+import { keepList, keptLists, nextStep, usableList } from "../fw/fwFxCache";
 
 export type FwTab =
   | "sound"
@@ -61,6 +62,8 @@ export interface WebFwState {
   error: string | null;
   activeTab: FwTab;
   selectedBlock: InstId;
+  /** Phones: the selected block's controls take the whole screen. */
+  blockOpen: boolean;
   /** The Settings page's open section: a group's index, or a page of the app's own; null: the list (phones). */
   settingsSection: SettingsSection | null;
   consoleLog: ConsoleEntry[];
@@ -91,6 +94,7 @@ const INITIAL_STATE: WebFwState = {
   error: null,
   activeTab: "sound",
   selectedBlock: "amp",
+  blockOpen: false,
   settingsSection: null,
   consoleLog: [],
   dirty: false,
@@ -166,7 +170,7 @@ const linkCallbacks = {
       return;
     }
     if (line.includes("build ") || /^\d+\.\d+\.\d+/.test(line)) {
-      updateState({ version: line.trim() });
+      updateState({ version: line.replace(/^ok version /, "").replace(/ model=.*/, "").trim() });
     }
   },
   onError: (error: string) => {
@@ -211,11 +215,15 @@ export function setTab(activeTab: FwTab) {
     if (state.connected && statusFields.tuner === "1") setTuner(false);
     tunerByPage = false;
   }
-  updateState({ activeTab });
+  updateState({ activeTab, blockOpen: false });
 }
 
 export function setSelectedBlock(selectedBlock: InstId) {
   updateState({ selectedBlock });
+}
+
+export function setBlockOpen(blockOpen: boolean) {
+  updateState({ blockOpen });
 }
 
 export function setSettingsSection(settingsSection: SettingsSection | null) {
@@ -286,122 +294,111 @@ async function refreshPresets(): Promise<void> {
   }
 }
 
+let refreshes = 0;
+
+/** Read everything from the pedal. The lists and the effects take turns, so neither waits for all of the other. */
 export async function refreshAll(): Promise<void> {
   if (link.getStatus() !== "connected") return;
-  try {
-    const vLines = await readCommand("version");
-    const v = vLines.find((l) => !l.startsWith("ok") && !l.startsWith("err"));
-    if (v) updateState({ version: v.trim() });
-  } catch {
-    // older firmware
-  }
-  await refreshPresets();
-  try {
-    const namLines = await readCommand("slots");
-    updateState({ namSlots: parseSlots(namLines) });
-  } catch {
-    // ignore
-  }
-  try {
-    const irLines = await readCommand("slots ir");
-    updateState({ irSlots: parseSlots(irLines) });
-  } catch {
-    // ignore
-  }
-  try {
-    await readCommand("settings");
-  } catch {
-    // ignore
-  }
-  try {
-    await readCommand("themes");
-  } catch {
-    // ignore
-  }
-  await readModules();
+  const run = ++refreshes;
+  const from = link;
+  const live = () => run === refreshes && from === link && link.getStatus() === "connected";
+  const read = async (command: string, use?: (lines: string[]) => void) => {
+    if (!live()) return;
+    try {
+      const lines = await readCommand(command);
+      if (live()) use?.(lines);
+    } catch {
+      // older firmware, or no reply: the rest is still worth reading
+    }
+  };
+  await read("version");
+  const lists = async () => {
+    await refreshPresets();
+    await read("settings");
+    await read("slots", (l) => updateState({ namSlots: parseSlots(l) }));
+    await read("slots ir", (l) => updateState({ irSlots: parseSlots(l) }));
+    await read("themes");
+  };
+  await Promise.all([readModules(live), lists()]);
 }
 
-const FX_CACHE_PREFIX = "os-web-fx-cache-v3:";
+const parseAll = (raws: (string | null)[]): FxModuleInfo[] =>
+  raws.flatMap((raw, i) => {
+    const m = raw && parseFxInfo(raw, i);
+    return m ? [m] : [];
+  });
 
-async function readModules(): Promise<void> {
-  if (link.getStatus() !== "connected") return;
+async function readModules(live: () => boolean): Promise<void> {
+  if (!live()) return;
   let header: FxListHeader | null = null;
   try {
     const lines = await readCommand(
       "fxlist",
       (l) => parseFxList(l) != null || l.startsWith("ok") || l.startsWith("err") || l.startsWith("?")
     );
-    for (const l of lines) {
-      if (l.startsWith("?")) {
-        updateState({ fxLoaded: true });
-        return; // older firmware
-      }
-      const parsed = parseFxList(l);
-      if (parsed) {
-        header = parsed;
-        break;
-      }
-    }
+    header = lines.map(parseFxList).find((h) => h != null) ?? null; // (none: older firmware)
   } catch (err) {
     logDebug("FX", `fxlist failed: ${err instanceof Error ? err.message : String(err)}`);
-    updateState({ fxLoaded: true });
-    return;
   }
+  if (!live()) return;
   if (!header) {
     updateState({ fxLoaded: true });
     return;
   }
 
-  if (header.sum) {
-    try {
-      const cached = localStorage.getItem(FX_CACHE_PREFIX + header.sum);
-      if (cached) {
-        const parsed = JSON.parse(cached) as FxModuleInfo[];
-        if (Array.isArray(parsed) && parsed.length === header.count) {
-          logDebug("FX", `loaded ${parsed.length} modules from cache (sum=${header.sum})`);
-          updateState({ fxModules: parsed, fxStore: header, fxLoaded: true });
-          return;
-        }
-      }
-    } catch {
-      // ignore corrupted cache
-    }
-  }
-
+  const { sum } = header;
   const count = Math.min(header.count, 256);
-  const list: FxModuleInfo[] = [];
-  for (let i = 0; i < count; i++) {
-    let mod: FxModuleInfo | null = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const lines = await readCommand(
-          `fxinfo ${i}`,
-          (l) => parseFxInfo(l, i) != null || l.startsWith("err") || l.startsWith("?")
-        );
-        const infoLine = lines.find((l) => l.trim().startsWith("fxinfo "));
-        if (infoLine) {
-          mod = parseFxInfo(infoLine, i);
-          if (mod) break;
-        }
-      } catch (err) {
-        logDebug("FX", `fxinfo ${i} try ${attempt + 1} failed: ${err instanceof Error ? err.message : String(err)}`);
-      }
+  const kept = keptLists();
+  const same = kept.find((l) => l.sum === sum && l.raws.length === count);
+  const raws: (string | null)[] = same ? [...same.raws] : new Array(count).fill(null);
+  const old = same ? null : usableList(kept);
+  // what is known shows at once; a kept list stands in until the new one is put together
+  const show = (fxLoaded: boolean, list: (string | null)[] = raws) => {
+    const read = parseAll(list);
+    const seen = new Set(read.map((m) => m.num));
+    const standIn = fxLoaded || !old ? [] : parseAll(old).filter((m) => !seen.has(m.num));
+    updateState({ fxModules: [...read, ...standIn], fxStore: header, fxLoaded });
+  };
+  const keep = (list = raws) => {
+    if (sum) keepList({ sum, raws: list });
+  };
+
+  let reads = 0;
+  let failed = 0;
+  for (;;) {
+    const step = nextStep(raws, sum, header.storeUsed ?? 0, old);
+    if ("done" in step) {
+      logDebug("FX", `${count} modules, ${reads} read from the pedal (sum=${sum ?? "none"})`);
+      show(true, step.done);
+      keep(step.done);
+      return;
     }
-    if (!mod) break;
-    list.push(mod);
-  }
-  logDebug("FX", `loaded ${list.length}/${count} modules from pedal`);
-  if (list.length === count) {
-    updateState({ fxModules: list, fxStore: header, fxLoaded: true });
-    if (header.sum) {
-      try {
-        localStorage.setItem(FX_CACHE_PREFIX + header.sum, JSON.stringify(list));
-      } catch {
-        // ignore storage quota errors
-      }
+    show(false);
+    const i = step.next;
+    try {
+      const lines = await readCommand(
+        `fxinfo ${i}`,
+        (l) => parseFxInfo(l, i) != null || l.startsWith("err") || l.startsWith("?")
+      );
+      raws[i] = lines.map((l) => l.trim()).find((l) => parseFxInfo(l, -1)?.index === i) ?? null;
+    } catch (err) {
+      logDebug("FX", `fxinfo ${i} failed: ${err instanceof Error ? err.message : String(err)}`);
     }
-  } else {
-    updateState({ fxModules: list.length > 0 ? list : state.fxModules, fxStore: header, fxLoaded: true });
+    if (!live()) {
+      // the next connection goes on from here
+      keep();
+      return;
+    }
+    if (raws[i]) {
+      failed = 0;
+      reads += 1;
+      if (reads % 8 === 0) keep();
+    } else if (++failed === 3) {
+      logDebug("FX", `gave up at module ${i}`);
+      keep();
+      show(true);
+      return;
+    }
   }
 }
 
