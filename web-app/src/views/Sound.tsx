@@ -10,7 +10,7 @@ import { findInstalledModule, isInstalledNum, knobKey, knobParam, typeChoicesFor
 import { meterText, parseLvb } from "../fw/fwLevels";
 import { EQ_PRESETS, instBlock, isSlotBlock, PRESET_VOLUME, rowOk, SCENES, SLOT_PICKERS, type InstId, type SlotBlock } from "../fw/fwParams";
 import { locate, models, switchModel } from "../fw/fwSlots";
-import { fwSet, loadPreset, num, savePreset, setScene, setTab, useFwStatus, useFwStore } from "../store/fwStore";
+import { fwSet, loadPreset, num, savePreset, setBlockOn, setScene, setTab, useFwStatus, useFwStore } from "../store/fwStore";
 import { laneList, laneOf, useChain, type Chain } from "../ui/chain";
 import { useMedia, useTouchLayout } from "../ui/hooks";
 import { ParamControl, Switch } from "./Controls";
@@ -205,7 +205,7 @@ function BlockPanel({ chain, id, levels }: { chain: Chain; id: InstId; levels: [
         </span>
         <h2>{chain.names[id]}</h2>
         {chain.free && !phone && <BlockTools chain={chain} id={id} />}
-        {block.on && <Switch on={on} label={`${chain.names[id]} on`} onChange={(v) => fwSet(block.on, v ? 1 : 0)} />}
+        {block.on && <Switch on={on} label={`${chain.names[id]} on`} onChange={(v) => setBlockOn(block.on, v)} />}
       </header>
 
       <div className="block-body">

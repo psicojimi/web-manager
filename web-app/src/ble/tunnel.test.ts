@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildCheckedFrame,
   buildControlFrame,
@@ -15,7 +15,7 @@ import {
   unpack,
   whole,
 } from "./tunnel";
-import { parseNumbered, parseSettings, parseSlots, parseStatus, parseThemes } from "./fwProto";
+import { endsReply, parseNote, parseNumbered, parseSettings, parseSlots, parseStatus, parseThemes } from "./fwProto";
 import { OpenStompLink } from "./link";
 import { decodeBleMidiPacket, encodeBleMidiSysex } from "./webBluetooth";
 import { SysexAssembler, type LinkTransport, type MidiPortInfo } from "./webMidi";
@@ -241,5 +241,108 @@ describe("BLE-MIDI SysEx packetizer", () => {
       asm.push(decodeBleMidiPacket(pkt), (m) => out2.push(m));
     }
     expect(out2).toEqual([longMsg]);
+  });
+});
+
+describe("OpenStompLink: what the person does reaches the pedal", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  const flags = FLAG_PICKER | FLAG_CHECKED | FLAG_CTL_CHECK | FLAG_CONFIRM;
+  const synced = (seq = 0) => new Uint8Array([0xf0, 0x7d, 0x4f, 0x53, KIND.SYNCED, seq, flags, ctlCheck(KIND.SYNCED, new Uint8Array([seq, flags])), 0xf7]);
+  const reply = (seq: number, text: string) => {
+    const body = new Uint8Array([seq, ...new TextEncoder().encode(`${text}\r\n`)]);
+    return new Uint8Array([0xf0, 0x7d, 0x4f, 0x53, KIND.NUMBERED, ...body, ...fletcher(body), 0xf7]);
+  };
+  /** The command lines sent in checked frames, with their numbers. */
+  const commands = (tr: FakeTransport) =>
+    tr.sent.filter((m) => m[4] === KIND.CHECKED).map((m) => [m[5], new TextDecoder().decode(unpack(m.subarray(6, m.length - 3))).trim()] as const);
+
+  it("knows the replies that have no ok (commands.h)", () => {
+    expect(endsReply("settings", "settings theme=0 fs_mode=1")).toBe(true);
+    expect(endsReply("themes", " 0=Midnight, 1=Amber")).toBe(true);
+    expect(endsReply("loop wave", "loopwave 00ff")).toBe(true);
+    expect(endsReply("chain free", "chain free gate,amp")).toBe(true);
+    expect(endsReply("presets", "1 Clean_Funk")).toBe(false);
+    expect(endsReply("presets", "ok presets")).toBe(true);
+    expect(parseNote("3:Overload:_Reverb_kept_off")).toBe("Overload: Reverb kept off");
+  });
+
+  it("sends a change right after settings answers, and before the lists still to read", async () => {
+    const tr = new FakeTransport();
+    const link = new OpenStompLink(tr);
+    await link.connect();
+    tr.emit(synced());
+    const settings = link.sendCommand("settings", undefined, undefined, true);
+    void link.sendCommand("themes", undefined, undefined, true).catch(() => {});
+    void link.sendCommand("amp 0", "set:amp").catch(() => {});
+    tr.emit(reply(0, "settings theme=0"));
+    await settings;
+    expect(commands(tr).map(([, c]) => c)).toEqual(["", "settings", "amp 0"]);
+    link.disconnect();
+  });
+
+  it("keeps its numbers when the pedal answers a second sync late", async () => {
+    const tr = new FakeTransport();
+    const link = new OpenStompLink(tr);
+    await link.connect();
+    tr.emit(synced());
+    void link.sendCommand("version").catch(() => {});
+    tr.emit(synced());
+    tr.emit(reply(0, "ok version"));
+    void link.sendCommand("amp 0").catch(() => {});
+    expect(commands(tr).map(([n]) => n)).toEqual([0, 1, 2]);
+    link.disconnect();
+  });
+
+  it("starts over after a silence, and sends what was asked for meanwhile", async () => {
+    vi.useFakeTimers();
+    const tr = new FakeTransport();
+    const link = new OpenStompLink(tr);
+    await link.connect();
+    tr.emit(synced());
+    vi.advanceTimersByTime(30000);
+    expect(link.getStatus()).toBe("reconnecting");
+    void link.sendCommand("amp 0", "set:amp").catch(() => {});
+    tr.sent = [];
+    vi.advanceTimersByTime(20000);
+    expect(tr.sent.some((m) => m[4] === KIND.SYNC)).toBe(true);
+    expect(commands(tr)).toEqual([]);
+    tr.emit(synced(9));
+    expect(link.getStatus()).toBe("connected");
+    expect(commands(tr).map(([, c]) => c)).toContain("amp 0");
+    link.disconnect();
+  });
+
+  it("tries the pedal's other port, and says so when the pedal only talks", async () => {
+    vi.useFakeTimers();
+    const tr = new FakeTransport() as FakeTransport & { nextOutput: () => void };
+    tr.nextOutput = vi.fn();
+    const errors: string[] = [];
+    const link = new OpenStompLink(tr, { onError: (e) => errors.push(e) });
+    await link.connect();
+    tr.emit(reply(5, "t=1.0 amp=1"));
+    vi.advanceTimersByTime(12000);
+    expect(tr.nextOutput).toHaveBeenCalled();
+    expect(link.getStatus()).toBe("syncing");
+    expect(errors).toHaveLength(1);
+    tr.emit(synced());
+    expect(link.getStatus()).toBe("connected");
+    link.disconnect();
+  });
+
+  it("starts over when commands get no reply though the pedal still talks", async () => {
+    vi.useFakeTimers();
+    const tr = new FakeTransport();
+    const link = new OpenStompLink(tr);
+    await link.connect();
+    tr.emit(synced());
+    void link.sendCommand("amp 0").catch(() => {});
+    void link.sendCommand("amp 1").catch(() => {});
+    for (let i = 0; i < 11; i++) {
+      tr.emit(reply(i, "t=1.0 amp=1"));
+      vi.advanceTimersByTime(1000);
+    }
+    expect(link.getStatus()).toBe("reconnecting");
+    link.disconnect();
   });
 });

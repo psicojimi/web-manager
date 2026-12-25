@@ -3,6 +3,7 @@ import { logDebug } from "../ble/debugLog";
 import { hasWebBluetooth, WebBluetoothTransport } from "../ble/webBluetooth";
 import {
   parseLoopWave,
+  parseNote,
   parseNumbered,
   parseSettings,
   parseSlots,
@@ -98,6 +99,8 @@ const INITIAL_STATE: WebFwState = {
 
 let state: WebFwState = INITIAL_STATE;
 let statusFields: Record<string, string> = {};
+/** The same, only as the pedal reported them: `statusFields` shows a change before the pedal has it. */
+let reported: Record<string, string> = {};
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 const subscribe = (l: () => void) => {
@@ -131,6 +134,7 @@ const linkCallbacks = {
           ? (detail ?? state.portName)
           : state.portName,
     });
+    if (linkStatus === "connecting") reported = {};
     if (linkStatus === "connected") {
       void refreshAll();
     }
@@ -138,6 +142,9 @@ const linkCallbacks = {
   onLine: (line: string) => {
     const parsed = parseStatus(line);
     if (parsed) {
+      // (not on the first line: an old message)
+      if (parsed.note && reported.t && parsed.note !== reported.note) updateState({ error: parseNote(parsed.note) });
+      reported = { ...reported, ...parsed };
       statusFields = { ...statusFields, ...parsed };
       notify();
       return;
@@ -267,9 +274,12 @@ export function disconnectPedal(): void {
   link.disconnect();
 }
 
+/** Reads a list: what the person does meanwhile goes to the pedal first. */
+const readCommand = (line: string, matchEnd?: (line: string) => boolean) => link.sendCommand(line, undefined, matchEnd, true);
+
 async function refreshPresets(): Promise<void> {
   try {
-    const lines = await link.sendCommand("presets");
+    const lines = await readCommand("presets");
     updateState({ presets: parseNumbered(lines, PRESETS) });
   } catch {
     // ignore
@@ -279,7 +289,7 @@ async function refreshPresets(): Promise<void> {
 export async function refreshAll(): Promise<void> {
   if (link.getStatus() !== "connected") return;
   try {
-    const vLines = await link.sendCommand("version");
+    const vLines = await readCommand("version");
     const v = vLines.find((l) => !l.startsWith("ok") && !l.startsWith("err"));
     if (v) updateState({ version: v.trim() });
   } catch {
@@ -287,24 +297,24 @@ export async function refreshAll(): Promise<void> {
   }
   await refreshPresets();
   try {
-    const namLines = await link.sendCommand("slots");
+    const namLines = await readCommand("slots");
     updateState({ namSlots: parseSlots(namLines) });
   } catch {
     // ignore
   }
   try {
-    const irLines = await link.sendCommand("slots ir");
+    const irLines = await readCommand("slots ir");
     updateState({ irSlots: parseSlots(irLines) });
   } catch {
     // ignore
   }
   try {
-    await link.sendCommand("settings");
+    await readCommand("settings");
   } catch {
     // ignore
   }
   try {
-    await link.sendCommand("themes");
+    await readCommand("themes");
   } catch {
     // ignore
   }
@@ -317,9 +327,8 @@ async function readModules(): Promise<void> {
   if (link.getStatus() !== "connected") return;
   let header: FxListHeader | null = null;
   try {
-    const lines = await link.sendCommand(
+    const lines = await readCommand(
       "fxlist",
-      undefined,
       (l) => parseFxList(l) != null || l.startsWith("ok") || l.startsWith("err") || l.startsWith("?")
     );
     for (const l of lines) {
@@ -365,9 +374,8 @@ async function readModules(): Promise<void> {
     let mod: FxModuleInfo | null = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const lines = await link.sendCommand(
+        const lines = await readCommand(
           `fxinfo ${i}`,
-          undefined,
           (l) => parseFxInfo(l, i) != null || l.startsWith("err") || l.startsWith("?")
         );
         const infoLine = lines.find((l) => l.trim().startsWith("fxinfo "));
@@ -398,6 +406,7 @@ async function readModules(): Promise<void> {
 }
 
 export function sendCommand(line: string) {
+  if (link.getStatus() === "disconnected") return Promise.resolve([] as string[]); // looking around
   pushConsole(true, line);
   return link.sendCommand(line).catch((err) => {
     updateState({ error: err instanceof Error ? err.message : String(err) });
@@ -417,10 +426,28 @@ export function fwSet(key: string, value: number) {
   } else {
     updateState({ dirty: true });
   }
+  if (link.getStatus() === "disconnected") return; // looking around
   pushConsole(true, `${key} ${enc}`);
-  void link.sendCommand(`${key} ${enc}`, `set:${key}`).catch((err) => {
+  return link.sendCommand(`${key} ${enc}`, `set:${key}`).catch((err) => {
     updateState({ error: err instanceof Error ? err.message : String(err) });
   });
+}
+
+/** How long the pedal may take to report a block it switched. */
+const SWITCH_MS = 2500;
+
+/**
+ * Switch a block on or off. The pedal can keep it off (its Overload Guard) and then reports nothing, as nothing
+ * changed: the app goes back to what the pedal has.
+ */
+export async function setBlockOn(key: string, on: boolean) {
+  const want = on ? "1" : "0";
+  await fwSet(key, on ? 1 : 0);
+  await new Promise((r) => setTimeout(r, SWITCH_MS));
+  const has = reported[key];
+  if (has == null || statusFields[key] !== want || Number(has) > 0.5 === on) return;
+  statusFields = { ...statusFields, [key]: has };
+  notify();
 }
 
 export function loadPreset(preset: number) {

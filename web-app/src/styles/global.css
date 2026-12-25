@@ -1062,9 +1062,15 @@ svg {
   color: var(--text);
 }
 @media (pointer: coarse) {
-  /* too small for a finger: a light there, the switch is in the block's panel */
+  /* room for a finger, the light where it was */
   .tile-led {
-    pointer-events: none;
+    top: -8px;
+    right: -8px;
+    width: 34px;
+    height: 34px;
+  }
+  .tile-led::after {
+    transform: translate(-4px, 4px);
   }
 }
 .add-tile {

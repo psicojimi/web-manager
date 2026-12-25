@@ -1,4 +1,5 @@
 import { logDebug } from "./debugLog";
+import { endsReply } from "./fwProto";
 import {
   buildCheckedFrame,
   buildControlFrame,
@@ -48,10 +49,16 @@ interface PendingOut {
 interface QueuedCommand {
   key?: string; // if present, coalesced with newer pending command for same key
   line: string;
+  /** Part of reading the pedal's lists: what the person does goes first. */
+  background?: boolean;
   matchEnd?: (line: string) => boolean;
   resolve: (lines: string[]) => void;
   reject: (err: Error) => void;
 }
+
+/** This many commands in a row without a reply: the pedal isn't getting them. */
+const UNANSWERED_COMMANDS = 2;
+const DEAF = "The pedal can be read, but it isn't getting what this app sends. Turn its Bluetooth off and on, then connect again.";
 
 /**
  * High-level reliable BLE-MIDI tunnel session:
@@ -77,8 +84,13 @@ export class OpenStompLink {
   };
 
   // Sync state
+  private resync = false; // a link that went quiet, not a new one
   private syncTimer: ReturnType<typeof setTimeout> | null = null;
   private syncTries = 0;
+  /** Numbered text came: a pedal that answers a sync, if it gets one. */
+  private heardNumbered = false;
+  /** Commands in a row with no reply. */
+  private unanswered = 0;
 
   // RX sequencer state
   private rxNext = 0;
@@ -117,8 +129,9 @@ export class OpenStompLink {
     this.transport.onDebug = (msg) => this.cb.onDebug?.(msg);
     this.transport.onStateChange = (connected) => {
       if (!connected && this.status !== "disconnected") {
-        this.setStatus("disconnected", "Port disconnected");
         this.stopTimers();
+        this.setStatus("disconnected", "Port disconnected");
+        this.rejectAllCommands(new Error("Disconnected"));
       }
     };
   }
@@ -136,6 +149,7 @@ export class OpenStompLink {
   async connect(portId?: string): Promise<void> {
     this.stopTimers();
     this.resetSession();
+    this.rejectAllCommands(new Error("Disconnected"));
     this.setStatus("connecting");
     try {
       const port = await this.transport.connect(portId);
@@ -160,6 +174,9 @@ export class OpenStompLink {
   private resetSession() {
     this.caps = { picker: false, checked: false, ctlCheck: false, confirm: false, synced: false };
     this.syncTries = 0;
+    this.resync = false;
+    this.heardNumbered = false;
+    this.unanswered = 0;
     this.rxNext = 0;
     this.rxHeld.clear();
     this.rxConfirmCount = 0;
@@ -179,8 +196,7 @@ export class OpenStompLink {
         const silentMs = Date.now() - this.lastRxAt;
         if (silentMs > QUIET_LOST_MS) {
           this.cb.onDebug?.(`Watchdog: no RX data for ${Math.round(silentMs / 1000)}s`);
-          this.setStatus("reconnecting", "Link quiet for 15s");
-          this.cb.onError?.("Connection lost (no data for 15s). Check the Console tab or download the debug log.");
+          this.startResync("Link quiet for 15s");
         }
       }
     }, 2000);
@@ -210,18 +226,35 @@ export class OpenStompLink {
     this.txResendTimer = null;
   }
 
+  /** Nothing came for a while (the phone slept, say), or no replies: ask the pedal to start over, until it answers. */
+  private startResync(why: string) {
+    this.resync = true;
+    this.caps.synced = false;
+    this.syncTries = 0;
+    this.txUnanswered = [];
+    this.rxBuf = "";
+    this.unanswered = 0;
+    this.setStatus("reconnecting", why);
+    this.sendSyncAttempt();
+  }
+
   private sendSyncAttempt() {
     if (this.caps.synced) return;
     this.syncTries += 1;
-    const msg = `TX SYNC 09 01 (try ${this.syncTries}/${SYNC_TRIES})`;
+    const msg = `TX SYNC 09 01 (try ${this.syncTries}${this.resync ? "" : `/${SYNC_TRIES}`})`;
     logDebug("SYNC", msg);
     this.cb.onDebug?.(msg);
+    if (this.syncTries > 1) this.transport.nextOutput?.(); // (that one may lead nowhere)
+    if (this.syncTries === SYNC_TRIES && this.heardNumbered) {
+      this.resync = true; // (not an old pedal: no use going on without its answer)
+      this.cb.onError?.(DEAF);
+    }
     this.transport.send(buildSyncFrame(true));
     if (this.syncTries === 1) {
       // Matches fw_ble.rs:691 — opens the tunnel on v48/v49 firmware which don't answer 09
       this.transport.send(buildToPedalFrame(new Uint8Array(0)));
     }
-    if (this.syncTries >= SYNC_TRIES) {
+    if (this.syncTries >= SYNC_TRIES && !this.resync) {
       this.syncTimer = setTimeout(() => {
         if (!this.caps.synced) {
           this.caps.synced = true;
@@ -290,6 +323,8 @@ export class OpenStompLink {
   }
 
   private handleSynced(payload: Uint8Array) {
+    // a late answer to a sync sent again: starting the numbers over would lose the commands sent since
+    if (this.caps.synced) return;
     if (this.syncTimer) {
       clearTimeout(this.syncTimer);
       this.syncTimer = null;
@@ -301,6 +336,7 @@ export class OpenStompLink {
     this.caps.ctlCheck = (flags & FLAG_CTL_CHECK) !== 0;
     this.caps.confirm = (flags & FLAG_CONFIRM) !== 0;
     this.caps.synced = true;
+    this.resync = false;
     this.lastRxAt = Date.now();
     this.cb.onDebug?.(
       `RX SYNCED seq=${seq} flags=0x${flags.toString(16)} (picker=${this.caps.picker} checked=${this.caps.checked} ctlCheck=${this.caps.ctlCheck} confirm=${this.caps.confirm})`
@@ -314,10 +350,12 @@ export class OpenStompLink {
     this.setStatus("connected", this.caps.confirm ? "BLE v137+" : "BLE synced");
     // Send an empty frame to announce host presence so pedal starts ~1Hz status lines
     this.sendRaw(new Uint8Array(0));
+    this.pumpQueue(); // (what was asked for while the link was quiet)
   }
 
   private handleNumbered(payload: Uint8Array) {
     if (payload.length < 3) return;
+    this.heardNumbered = true;
     const seq = payload[0] & 0x7f;
     const body = payload.subarray(0, payload.length - 2);
     const [ea, eb] = fletcher(body);
@@ -420,10 +458,10 @@ export class OpenStompLink {
       // Status lines can arrive interleaved with replies; don't capture them as reply end
       if (line.startsWith("t=")) return;
       this.activeCmd.lines.push(line);
-      const isStdEnd = line.startsWith("ok") || line.startsWith("err") || line.startsWith("?");
-      const isCustomEnd = this.activeCmd.cmd.matchEnd?.(line) ?? false;
-      if (isStdEnd || isCustomEnd) {
+      const { cmd } = this.activeCmd;
+      if (endsReply(cmd.line, line) || cmd.matchEnd?.(line)) {
         clearTimeout(this.activeCmd.timer);
+        this.unanswered = 0;
         const done = this.activeCmd;
         this.activeCmd = null;
         if (line.startsWith("err")) {
@@ -482,12 +520,15 @@ export class OpenStompLink {
   /**
    * Queue a text command (1 in-flight at a time).
    * If `coalesceKey` is provided, any queued (not yet sent) command with the same key is replaced.
+   * `background` ones wait for the rest.
    */
   sendCommand(
     line: string,
     coalesceKey?: string,
-    matchEnd?: (line: string) => boolean
+    matchEnd?: (line: string) => boolean,
+    background = false
   ): Promise<string[]> {
+    if (this.status === "disconnected") return Promise.reject(new Error("Not connected"));
     return new Promise((resolve, reject) => {
       if (coalesceKey) {
         const existingIdx = this.queue.findIndex((q) => q.key === coalesceKey);
@@ -499,7 +540,7 @@ export class OpenStompLink {
           return;
         }
       }
-      this.queue.push({ key: coalesceKey, line, matchEnd, resolve, reject });
+      this.queue.push({ key: coalesceKey, line, background, matchEnd, resolve, reject });
       this.pumpQueue();
     });
   }
@@ -507,11 +548,17 @@ export class OpenStompLink {
   private pumpQueue() {
     if (this.activeCmd || this.queue.length === 0) return;
     if (this.status !== "connected") return;
-    const cmd = this.queue.shift()!;
+    const first = this.queue.findIndex((c) => !c.background);
+    const [cmd] = this.queue.splice(Math.max(first, 0), 1);
     const timer = setTimeout(() => {
       if (this.activeCmd?.cmd === cmd) {
         this.activeCmd = null;
         cmd.reject(new Error(`Command timed out: ${cmd.line}`));
+        this.unanswered += 1;
+        if (this.unanswered >= UNANSWERED_COMMANDS && this.heardNumbered && this.status === "connected") {
+          this.startResync(`${this.unanswered} commands without a reply`);
+          return;
+        }
         this.pumpQueue();
       }
     }, 5000);

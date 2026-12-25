@@ -2,7 +2,7 @@ import { PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { meterFrac } from "../fw/fwLevels";
 import { CHAIN_MAX, instBlock, ROW_MAX, rowOk, type InstId } from "../fw/fwParams";
-import { chainAction, fwSet, num, setSelectedBlock, useFwStore } from "../store/fwStore";
+import { chainAction, num, setBlockOn, setSelectedBlock, useFwStore } from "../store/fwStore";
 import { blockSummary, laneList, laneOf, withLane, without, type Chain, type Lane, type Lanes } from "../ui/chain";
 import BlockIcon from "./BlockIcon";
 import Sheet, { ConfirmSheet } from "./Sheet";
@@ -185,7 +185,7 @@ export default function SignalChain({ chain, lvb }: { chain: Chain; lvb: Map<str
             aria-label={`Turn ${names[id]} ${on ? "off" : "on"}`}
             title={on ? "Turn off" : "Turn on"}
             onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => fwSet(b.on, on ? 0 : 1)}
+            onClick={() => setBlockOn(b.on, !on)}
           />
         )}
         <span className="node-caption">{blockSummary(id, f, nam, ir, fxModules, fxLoaded)}</span>

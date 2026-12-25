@@ -2,6 +2,9 @@ import { hexBytes, logDebug } from "./debugLog";
 import { BLE_MIDI_CHAR_UUID, BLE_MIDI_SERVICE_UUID } from "./tunnel";
 import { SysexAssembler, type LinkTransport, type MidiPortInfo } from "./webMidi";
 
+/** How long a write may take. */
+const WRITE_MS = 1500;
+
 export function hasWebBluetooth(): boolean {
   return typeof navigator !== "undefined" && typeof (navigator as any).bluetooth?.requestDevice === "function";
 }
@@ -172,11 +175,14 @@ export class WebBluetoothTransport implements LinkTransport {
       this.txChain = this.txChain
         .then(async () => {
           if (!this.characteristic) return;
-          if (typeof this.characteristic.writeValueWithoutResponse === "function") {
-            await this.characteristic.writeValueWithoutResponse(pkt);
-          } else {
-            await this.characteristic.writeValue(pkt);
-          }
+          const c = this.characteristic;
+          const write: Promise<void> = c.writeValueWithoutResponse ? c.writeValueWithoutResponse(pkt) : c.writeValue(pkt);
+          // some browsers never settle a write: the ones after it would wait for ever
+          let timer: ReturnType<typeof setTimeout>;
+          const late = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("no answer from the browser")), WRITE_MS);
+          });
+          await Promise.race([write, late]).finally(() => clearTimeout(timer));
         })
         .catch((err) => {
           const msg = `BT write error: ${err instanceof Error ? err.message : String(err)}`;
