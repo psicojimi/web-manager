@@ -107,12 +107,53 @@ const INITIAL_STATE: WebFwState = {
   leaving: null,
 };
 
-let state: WebFwState = INITIAL_STATE;
+/** The pedal's lists as they were last read: on screen at once, until they have been read again. */
+const LISTS_KEY = "os-web-lists";
+const LISTS = ["presets", "namSlots", "irSlots", "settings", "themes", "version"] as const;
+
+function keptState(): Partial<WebFwState> {
+  try {
+    const kept = JSON.parse(localStorage.getItem(LISTS_KEY) ?? "null");
+    const names = (v: unknown) => Array.isArray(v) && v.every((x) => x === null || typeof x === "string");
+    if (!names(kept?.presets) || kept.presets.length !== PRESETS || !names(kept.namSlots) || !names(kept.irSlots) || !names(kept.themes)) return {};
+    const { settings, version } = kept;
+    if (typeof settings !== "object" || !settings || !Object.values(settings).every(Number.isFinite)) return {};
+    return { presets: kept.presets, namSlots: kept.namSlots, irSlots: kept.irSlots, themes: kept.themes, settings, version: typeof version === "string" ? version : null };
+  } catch {
+    return {};
+  }
+}
+
+function keepState() {
+  try {
+    localStorage.setItem(LISTS_KEY, JSON.stringify(Object.fromEntries(LISTS.map((k) => [k, state[k]]))));
+  } catch {
+    // no room, or storage is off: they are read again next time
+  }
+}
+
+let state: WebFwState = { ...INITIAL_STATE, ...keptState() };
 let statusFields: Record<string, string> = {};
+/** The same without news in the meters and counters: a new object only when something else changed. */
+let steadyFields = statusFields;
+/** What the pedal reports all the time (main.c ble_live_keys and ble_slow_keys, the ones with a use here). */
+const LIVE = new Set(["t", "full", "dsp", "lv", "lvb", "in", "in4", "exp", "pd", "knob", "bat", "loop_pos_ms", "max", "late", "rate", "enc", "bat_now", "bat_mv", "bat_adc", "bat_raw", "bat_mvf"]);
+const LIVE_PREFIX = /^(ovl|ble_|midi_[rt]x|ua_|lcd_|px_|draw_|ui_ms|pass_ms|dma_ms|cpu_send)/;
+const isLive = (key: string) => LIVE.has(key) || LIVE_PREFIX.test(key);
 /** The same, only as the pedal reported them: `statusFields` shows a change before the pedal has it. */
 let reported: Record<string, string> = {};
 const listeners = new Set<() => void>();
-const notify = () => listeners.forEach((l) => l());
+const notify = () => {
+  if (steadyFields !== statusFields) {
+    for (const k in statusFields) {
+      if (statusFields[k] !== steadyFields[k] && !isLive(k)) {
+        steadyFields = statusFields;
+        break;
+      }
+    }
+  }
+  listeners.forEach((l) => l());
+};
 const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => listeners.delete(l);
@@ -213,6 +254,8 @@ const linkCallbacks = {
     if (linkStatus === "connecting") {
       reported = {};
       forgetEdits();
+      const modules = state.fxModules.length ? null : usableList(keptLists());
+      if (modules) updateState({ fxModules: parseAll(modules) });
     }
     if (linkStatus === "connected") {
       void refreshAll();
@@ -281,8 +324,14 @@ export function useFwStore<T>(selector: (s: WebFwState) => T): T {
   return useSyncExternalStore(subscribe, () => selector(state));
 }
 
+/** The status line's fields. The meters and counters in it may be old: read those with `useFwField`. */
 export function useFwStatus(): Record<string, string> {
-  return useSyncExternalStore(subscribe, () => statusFields);
+  return useSyncExternalStore(subscribe, () => steadyFields);
+}
+
+/** One field of the status line, always as it is now. */
+export function useFwField(key: string): string | undefined {
+  return useSyncExternalStore(subscribe, () => statusFields[key]);
 }
 
 let tunerByPage = false;
@@ -405,6 +454,7 @@ export async function refreshAll(): Promise<void> {
     await read("slots", (l) => updateState({ namSlots: parseSlots(l) }));
     await read("slots ir", (l) => updateState({ irSlots: parseSlots(l) }));
     await read("themes");
+    if (live()) keepState();
   };
   await Promise.all([readModules(live), lists()]);
 }
@@ -557,11 +607,11 @@ function holdUnedited(sent: Promise<unknown>) {
 }
 
 /** Changes not saved in the preset: as the pedal says, or older firmware, what was changed here. */
-export const isEdited = (fields: Record<string, string>, dirty: boolean) => (fields.edited == null ? dirty : fields.edited === "1");
+export const isEdited = (edited: string | undefined, dirty: boolean) => (edited == null ? dirty : edited === "1");
 
 /** Do something that loses the unsaved changes: at once if there are none, else once the person has decided. */
 export function leavePreset(go: () => void) {
-  if (state.connected && isEdited(statusFields, state.dirty)) updateState({ leaving: go });
+  if (state.connected && isEdited(statusFields.edited, state.dirty)) updateState({ leaving: go });
   else go();
 }
 

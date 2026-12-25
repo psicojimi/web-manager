@@ -1,7 +1,26 @@
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { memo, useCallback, useEffect, useRef } from "react";
+
+interface StepperProps {
+  what: string;
+  value: number;
+  options: string[];
+  blank?: string;
+  onPick: (i: number) => void;
+}
 
 /** A list with arrows to try the next one. */
-export default function Stepper({ what, value, options, blank, onPick }: { what: string; value: number; options: string[]; blank?: string; onPick: (i: number) => void }) {
+export default function Stepper({ onPick, ...rest }: StepperProps) {
+  const pick = useRef(onPick);
+  useEffect(() => {
+    pick.current = onPick;
+  });
+  return <List {...rest} onPick={useCallback((i) => pick.current(i), [])} />;
+}
+
+/** (up to a hundred options: drawn again only when one of them changed) */
+const List = memo(
+  function List({ what, value, options, blank, onPick }: StepperProps) {
   const n = options.length;
   return (
     <div className="stepper" role="group" aria-label={what}>
@@ -21,4 +40,6 @@ export default function Stepper({ what, value, options, blank, onPick }: { what:
       </button>
     </div>
   );
-}
+},
+  (a, b) => a.what === b.what && a.value === b.value && a.blank === b.blank && a.options.length === b.options.length && a.options.every((o, i) => o === b.options[i])
+);

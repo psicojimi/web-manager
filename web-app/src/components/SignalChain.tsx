@@ -1,8 +1,8 @@
 import { PlusIcon, TrashIcon } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
-import { meterFrac } from "../fw/fwLevels";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { meterFrac, parseLvb } from "../fw/fwLevels";
 import { CHAIN_MAX, instBlock, ROW_MAX, rowOk, type InstId } from "../fw/fwParams";
-import { chainAction, num, setBlockOn, setBlockOpen, setSelectedBlock, useFwStore } from "../store/fwStore";
+import { chainAction, num, setBlockOn, setBlockOpen, setSelectedBlock, useFwField, useFwStore } from "../store/fwStore";
 import { blockSummary, laneList, laneOf, withLane, without, type Chain, type Lane, type Lanes } from "../ui/chain";
 import BlockIcon from "./BlockIcon";
 import Sheet, { ConfirmSheet } from "./Sheet";
@@ -46,7 +46,59 @@ function dropAt(root: HTMLElement, chain: Chain, id: InstId, x: number, y: numbe
   return { lanes: withLane(base, lane, [...list.slice(0, at), id, ...list.slice(at)]), lane, mark };
 }
 
-export default function SignalChain({ chain, lvb }: { chain: Chain; lvb: Map<string, [number, number]> | null }) {
+function TileLevel({ id }: { id: InstId }) {
+  const out = parseLvb(useFwField("lvb"))?.get(id)?.[1];
+  if (out == null) return null;
+  return (
+    <span className="tile-level" aria-hidden="true">
+      <span style={{ width: `${meterFrac(out) * 100}%` }} />
+    </span>
+  );
+}
+
+interface TileProps {
+  id: InstId;
+  name: string;
+  caption: string;
+  on: boolean;
+  active: boolean;
+  movable: boolean;
+  /** While a block is dragged: this one, or where it would go. */
+  drag: string;
+  onPress: (id: InstId, e: React.PointerEvent) => void;
+  onOpen: (id: InstId) => void;
+}
+
+/** A block in the chain. (memo: turning a knob draws only the tile it changes) */
+const Tile = memo(function Tile({ id, name, caption, on, active, movable, drag, onPress, onOpen }: TileProps) {
+  const b = instBlock(id);
+  return (
+    <div
+      data-id={id}
+      data-module={b.module}
+      className={`node ${on ? "node-on" : ""} ${active ? "node-active" : ""} ${movable ? "node-movable" : ""} ${drag}`}
+      onPointerDown={(e) => onPress(id, e)}
+    >
+      <button className="tile" aria-pressed={active} aria-label={`${name}, ${on ? "on" : "off"}`} onClick={() => onOpen(id)}>
+        <BlockIcon module={b.module} />
+        <span className="tile-name">{name}</span>
+        <TileLevel id={id} />
+      </button>
+      {b.on && (
+        <button
+          className="tile-led"
+          aria-label={`Turn ${name} ${on ? "off" : "on"}`}
+          title={on ? "Turn off" : "Turn on"}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => setBlockOn(b.on, !on)}
+        />
+      )}
+      <span className="node-caption">{caption}</span>
+    </div>
+  );
+});
+
+export default function SignalChain({ chain }: { chain: Chain }) {
   const { f, free, lanes, order, names, activeId } = chain;
   const nam = useFwStore((s) => s.namSlots);
   const ir = useFwStore((s) => s.irSlots);
@@ -89,9 +141,9 @@ export default function SignalChain({ chain, lvb }: { chain: Chain; lvb: Map<str
   }, [activeId, order.length]);
 
   /** A mouse drags at once; a finger holds the block first, so a swipe still scrolls. */
-  const press = (id: InstId, e: React.PointerEvent) => {
+  const press = useCallback((id: InstId, e: React.PointerEvent) => {
     swallowClick.current = false;
-    if (!free || e.button !== 0) return;
+    if (!latest.current.free || e.button !== 0) return;
     stop.current?.();
     const touch = e.pointerType !== "mouse";
     const pointer = e.pointerId;
@@ -148,50 +200,29 @@ export default function SignalChain({ chain, lvb }: { chain: Chain; lvb: Map<str
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
     stop.current = end;
-  };
+  }, []);
+  const open = useCallback((id: InstId) => {
+    if (swallowClick.current) return;
+    setSelectedBlock(id);
+    setBlockOpen(true);
+  }, []);
 
   const tile = (id: InstId) => {
     const b = instBlock(id);
-    const on = b.on ? (num(f, b.on) ?? 1) > 0.5 : true;
-    const out = lvb?.get(id)?.[1];
     const mark = drag?.drop.mark?.id === id ? (drag.drop.mark.after ? "drop-after" : "drop-before") : "";
     return (
-      <div
+      <Tile
         key={id}
-        data-id={id}
-        data-module={b.module}
-        className={`node ${on ? "node-on" : ""} ${id === activeId ? "node-active" : ""} ${free ? "node-movable" : ""} ${drag?.id === id ? "node-held" : ""} ${mark}`}
-        onPointerDown={(e) => press(id, e)}
-      >
-        <button
-          className="tile"
-          aria-pressed={id === activeId}
-          aria-label={`${names[id]}, ${on ? "on" : "off"}`}
-          onClick={() => {
-            if (swallowClick.current) return;
-            setSelectedBlock(id);
-            setBlockOpen(true);
-          }}
-        >
-          <BlockIcon module={b.module} />
-          <span className="tile-name">{names[id]}</span>
-          {out != null && (
-            <span className="tile-level" aria-hidden="true">
-              <span style={{ width: `${meterFrac(out) * 100}%` }} />
-            </span>
-          )}
-        </button>
-        {b.on && (
-          <button
-            className="tile-led"
-            aria-label={`Turn ${names[id]} ${on ? "off" : "on"}`}
-            title={on ? "Turn off" : "Turn on"}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => setBlockOn(b.on, !on)}
-          />
-        )}
-        <span className="node-caption">{blockSummary(id, f, nam, ir, fxModules, fxLoaded)}</span>
-      </div>
+        id={id}
+        name={names[id]}
+        caption={blockSummary(id, f, nam, ir, fxModules, fxLoaded)}
+        on={b.on ? (num(f, b.on) ?? 1) > 0.5 : true}
+        active={id === activeId}
+        movable={free}
+        drag={`${drag?.id === id ? "node-held" : ""} ${mark}`}
+        onPress={press}
+        onOpen={open}
+      />
     );
   };
 
