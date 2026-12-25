@@ -2479,6 +2479,32 @@ svg {
     border-radius: 11px;
     background: var(--raised);
     color: var(--text-3);
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .block-strip .drop-before::after,
+  .block-strip .drop-after::after {
+    top: -2px;
+    height: calc(100% + 4px);
+  }
+  .block-strip .drop-before::after {
+    left: -7px;
+  }
+  .block-strip .drop-after::after {
+    right: -7px;
+  }
+  /* small and above the finger, so where the block goes stays in sight */
+  .block-strip .drag-ghost {
+    --tile: 50px;
+    transform: translate(-50%, -125%);
+  }
+  .block-strip .drag-ghost .tile-name {
+    display: none;
+  }
+  .strip-row.lane-target {
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--c-split) 22%, transparent);
   }
   /* the cable, as in the chain: each block draws its piece to the left */
   .block-strip button + button::before,
@@ -2524,6 +2550,7 @@ svg {
     display: flex;
     align-items: center;
     gap: 10px;
+    min-width: 44px;
     height: 40px;
   }
   /* the row's cable, on to the merge */

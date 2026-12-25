@@ -106,6 +106,8 @@ export function useChain() {
   return {
     f,
     free,
+    /** The chain as the pedal has it. */
+    liveKey,
     lanes,
     order,
     split,

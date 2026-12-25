@@ -1,6 +1,7 @@
 import { ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, SlidersHorizontalIcon, TrashIcon } from "@phosphor-icons/react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import BlockIcon from "../components/BlockIcon";
+import { DragGhost, useChainDrag } from "../components/chainDrag";
 import EqEditor, { EqPresetPicker } from "../components/EqEditor";
 import Knob from "../components/Knob";
 import { LevelMeter } from "../components/LevelMeter";
@@ -350,21 +351,31 @@ const isOn = (chain: Chain, id: InstId) => {
   return on ? (num(chain.f, on) ?? 1) > 0.5 : true;
 };
 /** All that the strip shows. */
-const stripKey = (c: Chain) => JSON.stringify([c.lanes, c.activeId, c.order.map((id) => [c.names[id], isOn(c, id)])]);
+const stripKey = (c: Chain) => JSON.stringify([c.free, c.liveKey, c.lanes, c.activeId, c.order.map((id) => [c.names[id], isOn(c, id)])]);
 
 /** Phones: the way back to the chain, and every block one tap away. */
 const BlockStrip = memo(function BlockStrip({ chain }: { chain: Chain }) {
   const { lanes, names, activeId } = chain;
   const row = useRef<HTMLElement>(null);
+  const { drag, press, dragged, mark } = useChainDrag(chain, row);
   useEffect(() => {
     row.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [activeId]);
+  }, [activeId, chain.liveKey]);
 
   const stop = (id: InstId) => {
     const b = instBlock(id);
     const on = isOn(chain, id);
     return (
-      <button key={id} className={on ? "strip-on" : ""} data-module={b.module} aria-label={names[id]} aria-current={id === activeId || undefined} onClick={() => setSelectedBlock(id)}>
+      <button
+        key={id}
+        data-id={id}
+        className={`${on ? "strip-on" : ""} ${mark(id)}`}
+        data-module={b.module}
+        aria-label={names[id]}
+        aria-current={id === activeId || undefined}
+        onPointerDown={(e) => press(id, e)}
+        onClick={() => dragged.current || setSelectedBlock(id)}
+      >
         <BlockIcon module={b.module} />
       </button>
     );
@@ -380,7 +391,7 @@ const BlockStrip = memo(function BlockStrip({ chain }: { chain: Chain }) {
         {at >= 0 && (
           <div className="strip-lanes">
             {([1, 2] as const).map((l) => (
-              <div key={l} className="strip-row" role="group" aria-label={`Row ${l === 1 ? "A" : "B"}`}>
+              <div key={l} data-lane={l} className={`strip-row ${drag?.drop.lane === l ? "lane-target" : ""}`} role="group" aria-label={`Row ${l === 1 ? "A" : "B"}`}>
                 {laneList(lanes, l).map(stop)}
               </div>
             ))}
@@ -389,6 +400,7 @@ const BlockStrip = memo(function BlockStrip({ chain }: { chain: Chain }) {
         {lanes.main.slice(at + 1).map(stop)}
       </nav>
       <UndoButton />
+      <DragGhost drag={drag} name={drag ? names[drag.id] : ""} />
     </header>
   );
 }, (a, b) => stripKey(a.chain) === stripKey(b.chain));
