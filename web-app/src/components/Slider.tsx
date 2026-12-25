@@ -1,105 +1,83 @@
-import { useRef, useState } from "react";
-import { formatValue, fromPosition, positions, toPosition, type FwParam } from "../fw/fwParams";
+import { useRef } from "react";
+import { resetValue, toPosition, type FwParam } from "../fw/fwParams";
+import { isCentred, useDoubleTap, usePosition } from "../ui/hooks";
 
 interface SliderProps {
   param: FwParam;
   value: number | null;
-  color?: string;
-  disabled?: boolean;
+  home?: number | null;
   onChange: (value: number) => void;
 }
 
-export default function Slider({ param, value, color, disabled = false, onChange }: SliderProps) {
-  const maxPos = Math.max(1, positions(param));
-  const [localPos, setLocalPos] = useState<number | null>(null);
-  const track = useRef<HTMLDivElement>(null);
-  const dragging = useRef(false);
-  const raf = useRef<number | null>(null);
-  const pending = useRef<number | null>(null);
+/**
+ * A wide row whose whole surface is the control. A mouse sets the value where it clicks; a finger moves it from where
+ * it is, sideways only, so scrolling past a slider never changes the sound.
+ */
+export default function Slider({ param, value, home = resetValue(param), onChange }: SliderProps) {
+  const c = usePosition(param, value, onChange, home);
+  const el = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; pos: number; touch: boolean; moved: boolean } | null>(null);
+  const tap = useDoubleTap(c.reset);
+  const zero = isCentred(param) ? toPosition(param, 0) / c.max : 0;
 
-  const curVal = value ?? param.def ?? param.lo;
-  const shownPos = Math.max(0, Math.min(maxPos, localPos ?? toPosition(param, curVal)));
-  const shownVal = localPos != null ? fromPosition(param, shownPos) : curVal;
-  const frac = shownPos / maxPos;
-  const centred = param.lo < 0 && param.hi > 0;
-  const zeroFrac = centred ? toPosition(param, 0) / maxPos : 0;
-
-  const at = (clientX: number) => {
-    const r = track.current!.getBoundingClientRect();
-    const f = Math.max(0, Math.min(1, (clientX - r.left) / (r.width || 1)));
-    return Math.round(f * maxPos);
+  const at = (x: number) => {
+    const r = el.current!.getBoundingClientRect();
+    return ((x - r.left) / (r.width || 1)) * c.max;
   };
-
-  const scheduleSend = (pos: number) => {
-    pending.current = pos;
-    if (raf.current !== null) return;
-    raf.current = requestAnimationFrame(() => {
-      raf.current = null;
-      if (pending.current !== null) {
-        onChange(fromPosition(param, pending.current));
-        pending.current = null;
-      }
-    });
-  };
-
-  const fillStyle = centred
-    ? {
-        left: `${Math.min(frac, zeroFrac) * 100}%`,
-        width: `${Math.abs(frac - zeroFrac) * 100}%`,
-      }
-    : { left: "0%", width: `${frac * 100}%` };
 
   return (
     <div
-      className={`slider ${disabled ? "slider-off" : ""} ${localPos != null ? "slider-active" : ""}`}
-      style={color ? ({ "--mod": color } as React.CSSProperties) : undefined}
+      ref={el}
+      className={`slider ${c.active ? "slider-active" : ""}`}
+      tabIndex={0}
+      {...c.aria}
+      onKeyDown={c.onKeyDown}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        const touch = e.pointerType !== "mouse";
+        drag.current = { x: e.clientX, pos: c.pos, touch, moved: false };
+        if (!touch) {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          c.move(at(e.clientX));
+        }
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d) return;
+        if (!d.touch) return c.move(at(e.clientX));
+        const dx = e.clientX - d.x;
+        if (!d.moved) {
+          if (Math.abs(dx) < 6) return;
+          d.moved = true;
+          d.x = e.clientX;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          c.hold();
+          return;
+        }
+        c.move(d.pos + (dx / (el.current!.clientWidth || 1)) * c.max);
+      }}
+      onPointerUp={() => {
+        const d = drag.current;
+        drag.current = null;
+        c.release();
+        if (d?.touch && !d.moved) tap();
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+        c.release();
+      }}
+      onDoubleClick={(e) => {
+        if ((e.nativeEvent as PointerEvent).pointerType !== "touch") c.reset();
+      }}
     >
       <span className="slider-label">{param.label}</span>
-      <div
-        ref={track}
-        className="slider-track"
-        role="slider"
-        tabIndex={disabled ? -1 : 0}
-        aria-label={param.label}
-        aria-valuemin={0}
-        aria-valuemax={maxPos}
-        aria-valuenow={shownPos}
-        aria-valuetext={formatValue(param, shownVal)}
-        onPointerDown={(e) => {
-          if (disabled || (e.button !== 0 && e.pointerType === "mouse")) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          dragging.current = true;
-          const p = at(e.clientX);
-          setLocalPos(p);
-          scheduleSend(p);
-        }}
-        onPointerMove={(e) => {
-          if (!dragging.current) return;
-          const p = at(e.clientX);
-          setLocalPos(p);
-          scheduleSend(p);
-        }}
-        onPointerUp={() => {
-          if (!dragging.current) return;
-          dragging.current = false;
-          if (pending.current !== null) {
-            onChange(fromPosition(param, pending.current));
-            pending.current = null;
-          }
-          setLocalPos(null);
-        }}
-        onPointerCancel={() => {
-          dragging.current = false;
-          setLocalPos(null);
-        }}
-      >
-        <div className="slider-rail">
-          <div className="slider-fill" style={fillStyle} />
-          <div className="slider-thumb" style={{ left: `${frac * 100}%` }} />
-        </div>
-      </div>
-      <span className="slider-value">
-        {value == null && localPos == null ? "—" : formatValue(param, shownVal)}
+      <span className="slider-value">{c.text}</span>
+      <span className="slider-rail">
+        <span
+          className="slider-fill"
+          style={{ left: `${Math.min(c.frac, zero) * 100}%`, width: `${Math.abs(c.frac - zero) * 100}%` }}
+        />
+        <span className="slider-thumb" style={{ left: `${c.frac * 100}%` }} />
       </span>
     </div>
   );

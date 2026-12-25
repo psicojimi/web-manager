@@ -1,106 +1,73 @@
-import { useRef, useState } from "react";
-import { formatValue, fromPosition, positions, toPosition, type FwParam } from "../fw/fwParams";
+import { useRef } from "react";
+import { formatValue, toPosition, type FwParam } from "../fw/fwParams";
+import { isCentred, useDoubleTap, usePosition } from "../ui/hooks";
 
 interface VerticalFaderProps {
   param: FwParam;
   value: number | null;
   home?: number;
-  disabled?: boolean;
   onChange: (v: number) => void;
 }
 
-export default function VerticalFader({
-  param,
-  value,
-  home = param.def ?? 0,
-  disabled = false,
-  onChange,
-}: VerticalFaderProps) {
-  const maxPos = Math.max(1, positions(param));
-  const [localPos, setLocalPos] = useState<number | null>(null);
-  const track = useRef<HTMLDivElement>(null);
-  const drag = useRef<boolean>(false);
-  const raf = useRef<number | null>(null);
-  const pending = useRef<number | null>(null);
+export default function VerticalFader({ param, value, home = param.def ?? 0, onChange }: VerticalFaderProps) {
+  const c = usePosition(param, value, onChange, home);
+  const el = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ y: number; pos: number; touch: boolean; moved: boolean } | null>(null);
+  const tap = useDoubleTap(c.reset);
+  const homeAt = toPosition(param, home) / c.max;
+  const from = isCentred(param) ? homeAt : 0;
 
-  const curVal = value ?? home;
-  const shownPos = Math.max(0, Math.min(maxPos, localPos ?? toPosition(param, curVal)));
-  const shownVal = localPos != null ? fromPosition(param, shownPos) : curVal;
-  const frac = shownPos / maxPos;
-  const homeFrac = toPosition(param, home) / maxPos;
-
-  const at = (clientY: number) => {
-    const r = track.current!.getBoundingClientRect();
-    const f = Math.max(0, Math.min(1, (r.bottom - clientY) / (r.height || 1)));
-    return Math.round(f * maxPos);
-  };
-
-  const scheduleSend = (pos: number) => {
-    pending.current = pos;
-    if (raf.current !== null) return;
-    raf.current = requestAnimationFrame(() => {
-      raf.current = null;
-      if (pending.current !== null) {
-        onChange(fromPosition(param, pending.current));
-        pending.current = null;
-      }
-    });
+  const at = (y: number) => {
+    const r = el.current!.getBoundingClientRect();
+    return ((r.bottom - y) / (r.height || 1)) * c.max;
   };
 
   return (
     <div className="vfader">
+      <span className="vfader-val">{c.text}</span>
       <div
-        ref={track}
+        ref={el}
         className="vfader-track"
-        role="slider"
-        tabIndex={disabled ? -1 : 0}
-        aria-label={param.label}
+        tabIndex={0}
+        {...c.aria}
         aria-orientation="vertical"
-        aria-valuemin={0}
-        aria-valuemax={maxPos}
-        aria-valuenow={shownPos}
-        aria-valuetext={formatValue(param, shownVal)}
         title={`Double-click to reset to ${formatValue(param, home)}`}
+        onKeyDown={c.onKeyDown}
         onPointerDown={(e) => {
-          if (disabled || (e.button !== 0 && e.pointerType === "mouse")) return;
+          if (e.button !== 0) return;
+          const touch = e.pointerType !== "mouse";
           e.currentTarget.setPointerCapture(e.pointerId);
-          drag.current = true;
-          const p = at(e.clientY);
-          setLocalPos(p);
-          scheduleSend(p);
+          drag.current = { y: e.clientY, pos: c.pos, touch, moved: false };
+          if (!touch) c.move(at(e.clientY));
         }}
         onPointerMove={(e) => {
-          if (!drag.current) return;
-          const p = at(e.clientY);
-          setLocalPos(p);
-          scheduleSend(p);
+          const d = drag.current;
+          if (!d) return;
+          if (!d.touch) return c.move(at(e.clientY));
+          const dy = d.y - e.clientY;
+          if (!d.moved && Math.abs(dy) < 4) return;
+          d.moved = true;
+          c.move(d.pos + (dy / (el.current!.clientHeight || 1)) * c.max);
         }}
         onPointerUp={() => {
-          if (!drag.current) return;
-          drag.current = false;
-          if (pending.current !== null) {
-            onChange(fromPosition(param, pending.current));
-            pending.current = null;
-          }
-          setLocalPos(null);
+          const d = drag.current;
+          drag.current = null;
+          c.release();
+          if (d?.touch && !d.moved) tap();
         }}
         onPointerCancel={() => {
-          drag.current = false;
-          setLocalPos(null);
+          drag.current = null;
+          c.release();
         }}
-        onDoubleClick={() => {
-          if (disabled) return;
-          onChange(home);
+        onDoubleClick={(e) => {
+          if ((e.nativeEvent as PointerEvent).pointerType !== "touch") c.reset();
         }}
       >
         <span className="vfader-groove" />
-        <span className="vfader-fill" style={{ height: `${frac * 100}%` }} />
-        <span className="vfader-home" style={{ bottom: `${homeFrac * 100}%` }} />
-        <span className="vfader-cap" style={{ bottom: `${frac * 100}%` }} />
+        <span className="vfader-fill" style={{ bottom: `${Math.min(c.frac, from) * 100}%`, height: `${Math.abs(c.frac - from) * 100}%` }} />
+        <span className="vfader-home" style={{ bottom: `${homeAt * 100}%` }} />
+        <span className="vfader-cap" style={{ bottom: `${c.frac * 100}%` }} />
       </div>
-      <span className="vfader-val">
-        {value == null && localPos == null ? "—" : formatValue(param, shownVal)}
-      </span>
     </div>
   );
 }
