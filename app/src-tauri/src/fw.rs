@@ -983,7 +983,8 @@ impl Worker {
 
     fn read_presets(&mut self) -> Io<()> {
         match self.with_link(|l| l.numbered("presets", None))? {
-            Ok(p) => self.set(|s| s.presets = p),
+            // (the web and iOS apps once saved spaces as '_': shown, and so saved again, as spaces)
+            Ok(p) => self.set(|s| s.presets = p.into_iter().map(|n| n.map(|n| n.replace('_', " "))).collect()),
             Err(e) => self.message(Err(format!("Couldn't read the presets: {e}"))),
         }
         Ok(())
