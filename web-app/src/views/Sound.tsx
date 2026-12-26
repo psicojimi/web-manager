@@ -215,7 +215,16 @@ function BlockTools({ chain, id, phone }: { chain: Chain; id: InstId; phone: boo
   const at = list.indexOf(id);
   return (
     <div className="block-tools">
-      {chain.split && rowOk(id) && (
+      {chain.split && rowOk(id) && phone && (
+        <select className="select" aria-label="Path" value={lane} onChange={(e) => chain.toLane(id, Number(e.target.value) as 0 | 1 | 2)}>
+          {(["Main", "A", "B"] as const).map((name, i) => (
+            <option key={name} value={i} disabled={lane !== i && !chain.canEnter(id, i as 0 | 1 | 2)}>
+              {name}
+            </option>
+          ))}
+        </select>
+      )}
+      {chain.split && rowOk(id) && !phone && (
         <div className="segmented" role="radiogroup" aria-label="Path">
           {(["Main", "A", "B"] as const).map((name, i) => {
             const to = i as 0 | 1 | 2;

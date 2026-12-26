@@ -1,4 +1,3 @@
-import Picker from "../components/Picker";
 import { useEffect, useState } from "react";
 import { readMemory, useFwStore, type MemoryType } from "../store/fwStore";
 
@@ -31,7 +30,13 @@ export function MemoryPage() {
 
   return (
     <div className="settings-page memory">
-      <Picker label="Memory type" value={at} options={types.map((t, i) => ({ value: i, label: t.name }))} onPick={(v) => setAt(Number(v))} />
+      <select aria-label="Memory type" value={at} onChange={(e) => setAt(Number(e.target.value))}>
+        {types.map((t, i) => (
+          <option key={t.name} value={i}>
+            {t.name}
+          </option>
+        ))}
+      </select>
       <p>
         {size(type.total - free.value, type.unit)} of {size(type.total, type.unit)} used
       </p>

@@ -1,4 +1,3 @@
-import Picker from "../components/Picker";
 import { useState } from "react";
 import { resetValue, SETTING_DEFAULTS, SETTING_HINTS, type FwParam, type FwSetting } from "../fw/fwParams";
 import { fwSet, useFwStore } from "../store/fwStore";
@@ -42,7 +41,13 @@ export function ParamControl({
       {param.fmt === "onoff" ? (
         <Switch on={cur > 0.5} label={param.label} onChange={(on) => onChange(on ? 1 : 0)} />
       ) : (
-        <Picker label={param.label} value={Math.round(cur)} options={param.labels!.map((l, i) => ({ value: param.lo + i, label: l }))} onPick={(v) => onChange(Number(v))} />
+        <select className="select" aria-label={param.label} value={Math.round(cur)} onChange={(e) => onChange(Number(e.target.value))}>
+          {param.labels!.map((l, i) => (
+            <option key={l} value={param.lo + i}>
+              {l}
+            </option>
+          ))}
+        </select>
       )}
     </div>
   );
