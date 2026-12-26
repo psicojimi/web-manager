@@ -693,6 +693,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       list("knob_fs", "Footswitches in menus", ["As on Home", "Left: back, right: Home", "Left: back, right: press"]),
       // build 111: the knob pressed twice fast on Home opens the menu
       { ...onoff("knob_dbl", "Double press opens it"), newer: true },
+      { ...onoff("dbl_default", "Double press resets"), newer: true },
     ],
   },
   {
@@ -824,7 +825,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       list("msg_time", "Message time", ["1 s", "1.5 s", "3 s", "5 s"]),
       list("show_scenes", "Scenes on Home", ["Always", "When the preset has them"]),
       // firmware #79 (build 142): the Performance Home and block icons
-      { ...list("home_view", "Home screen", ["Performance", "Chain (as before)"]), newer: true },
+      { ...list("home_view", "Home screen", ["Performance", "Chain", "Live"]), newer: true },
       { ...list("tile_names", "Tile labels", ["Icons", "Names (as before)"]), newer: true },
       list("lcd_whole", "Screen updates", ["Faster", "Whole frames"]),
       onoff("dcache", "CPU data cache"),
@@ -846,6 +847,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     title: "Audio",
     settings: [
+      { ...onoff("in_flat", "Input de-emphasis"), newer: true },
       db("in_trim", "Input trim", -12, 12),
       // firmware issue #49: three choices (1 was On, now Lighten first); older builds: on / off
       {
@@ -900,7 +902,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       onoff("screen_share", "Screen sharing"),
     ],
   },
-  { title: "Power", settings: [onoff("charge_usb", "Charge from computer"), list("low_bat", "Low battery warning", ["Off", "5%", "10%", "20%"])] },
+  { title: "Power", settings: [onoff("charge_usb", "Charge from computer"), list("low_bat", "Low battery warning", ["Off", "5%", "10%", "20%"]), { ...onoff("bat_exact", "Exact battery level"), newer: true }] },
   { title: "Info", page: "info", settings: [] },
   { title: "Reset all settings", page: "reset", settings: [] },
 ];
@@ -992,6 +994,9 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   pc_off: 0,
   midi_send: 79, // Program change, scenes, blocks, tuner, mapped CCs (not tap tempo, clock)
   midi_ports: 3, // USB and Bluetooth MIDI, no thru
+  bat_exact: 1,
+  dbl_default: 1,
+  in_flat: 1,
   knob_dbl: 1, // build 111
   fs_mode: 0,
   fs_both_tap: 0,
