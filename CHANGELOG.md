@@ -7,6 +7,11 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+- Preset folders for firmware build 193: folders in the preset list that open and close, drag presets within and
+  between them, create, rename, reorder and delete folders; backups keep them. Older firmware works as before.
+- Resetting the Split's Pan A or Pan B now centres it.
+- Web and iOS: an effect block's short lists show every option as buttons instead of a drop-down.
+- Bluetooth: long lists no longer give "Command timed out", and what you do no longer waits for the list being read.
 - For firmware build 186: 300 presets, 200 NAM and IR slots, up to 5 OD/FX and 5 Mod, effect descriptions. Older
   firmware works as before.
 
@@ -14,6 +19,8 @@ For Open Stomp firmware 1.2.2-beta.1.
 
 ### Added
 
+- **App for iPhone and iPad** ([ios-app](ios-app/README.md)), to install from Xcode: the web Manager over Bluetooth, and a
+  MIDI bridge that passes a Bluetooth MIDI controller's messages to the pedal, also with the screen locked.
 - **Ten more screen styles** in Pedal Settings, for firmware build 184: BOARD, METRO, TERMINAL, VINTAGE, NEON, INK,
   RACK, PADS, BLUEPRINT and STAGE.
 - **MIDI assignments from the app**, for firmware with the `ma` command: right click a knob, a block's switch, a scene

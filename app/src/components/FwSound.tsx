@@ -10,7 +10,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { useReveal } from "./useReveal";
 import { DRAG_START } from "../controls";
 import { FunnelSimpleIcon, InfoIcon, TrashIcon, WaveformIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
-import { chainOrder, chainRows, fwJob, fwNormalize, fwSet, isFreeChain, normalizeOf, num, setFwUi, useFw, useFwStatus, useFwUi, type FxModule } from "../fw";
+import { presetNumber, chainOrder, chainRows, fwJob, fwNormalize, fwSet, isFreeChain, normalizeOf, num, setFwUi, useFw, useFwStatus, useFwUi, type FxModule } from "../fw";
 import {
   ADD_KINDS,
   BLOCKS,
@@ -85,6 +85,7 @@ function StickySave() {
   const busy = useFw((s) => s.busy != null);
   const shown = useFwUi((s) => s.headerHidden);
   const preset = num(f, "preset") ?? 0;
+  const no = presetNumber(useFw((s) => s.folders), preset - 1);
   if (!shown || preset <= 0) return <div className="fw-sticky" />;
   const name = presets[preset - 1];
   const edited = f.edited === "1";
@@ -92,7 +93,7 @@ function StickySave() {
     <div className="fw-sticky">
       <div className="fw-sticky-save">
         <span className="fw-sticky-name">
-          <span className="current-label">P{two(preset)}</span> {name ?? "…"}
+          <span className="current-label">P{no}</span> {name ?? "…"}
           {edited && (
             <span className="fw-sticky-edited">
               <span className="current-dot" /> Unsaved changes
@@ -102,7 +103,7 @@ function StickySave() {
         <button
           className={`button button-small ${edited ? "button-primary" : ""}`}
           disabled={busy}
-          title={`Save into preset ${two(preset)} (Ctrl+S)`}
+          title={`Save into preset ${no} (Ctrl+S)`}
           onClick={() => fwJob({ type: "savePreset", preset: preset - 1, name: name ?? "" })}
         >
           Save
@@ -117,6 +118,7 @@ function Current() {
   const presets = useFw((s) => s.presets);
   const busy = useFw((s) => s.busy != null);
   const preset = num(f, "preset") ?? 0;
+  const no = presetNumber(useFw((s) => s.folders), preset - 1);
   const edited = f.edited === "1";
   const name = preset > 0 ? presets[preset - 1] : null;
   const canSave = preset > 0 && !busy;
@@ -157,7 +159,7 @@ function Current() {
     <header className="current">
       <div className="current-main">
         <div className="current-meta">
-          <span className="current-label">{preset > 0 ? `P${two(preset)}` : "No preset loaded"}</span>
+          <span className="current-label">{preset > 0 ? `P${no}` : "No preset loaded"}</span>
           {pvol != null && Math.abs(pvol) >= 0.25 && (
             <span className="current-volume" title="This preset's volume (Mixer), apart from the master knob">
               Volume {formatValue(PRESET_VOLUME, pvol)}
@@ -183,7 +185,7 @@ function Current() {
           >
             Save As…
           </button>
-          <button className={`button ${edited ? "button-primary" : ""}`} disabled={!canSave} title={preset > 0 ? (edited ? `Save into preset ${two(preset)} (Ctrl+S)` : `No unsaved changes; saves the sound as it is now into preset ${two(preset)} (Ctrl+S)`) : undefined} onClick={save}>
+          <button className={`button ${edited ? "button-primary" : ""}`} disabled={!canSave} title={preset > 0 ? (edited ? `Save into preset ${no} (Ctrl+S)` : `No unsaved changes; saves the sound as it is now into preset ${no} (Ctrl+S)`) : undefined} onClick={save}>
             Save
           </button>
         </div>

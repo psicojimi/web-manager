@@ -256,7 +256,7 @@ export const SPLIT_BLOCK: FwBlock = {
   name: "Split",
   module: "split",
   on: "split",
-  params: () => [db("split_lvl_a", "Level A", -60, 12), pan("split_pan_a", "Pan A", -1), db("split_lvl_b", "Level B", -60, 12), pan("split_pan_b", "Pan B", 1)],
+  params: () => [db("split_lvl_a", "Level A", -60, 12), pan("split_pan_a", "Pan A", 0), db("split_lvl_b", "Level B", -60, 12), pan("split_pan_b", "Pan B", 0)],
 };
 /** Firmware build 177: the AMP (a module's parametric amp; none comes with the pedal) and the Comp (its two left OD/FX). */
 const ampBlock = (id: "ampsim" | "ampsim2", name: string): FwBlock =>

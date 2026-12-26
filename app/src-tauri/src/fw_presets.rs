@@ -286,6 +286,11 @@ pub struct SlotRef {
 pub struct PresetEntry {
     /// Its number on the pedal it came from (1-based).
     pub number: Option<usize>,
+    /// Build 193: its folder's name (absent: General) and its place there (1-based).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<usize>,
     pub name: String,
     /// Every entry, in order: [key, value] (a list, not an object: the CC map's keys repeat).
     pub values: Vec<(String, f32)>,
@@ -597,7 +602,7 @@ pub fn preset_for(pack: &Pack, plan: &ImportPlan, i: usize) -> Result<Preset, St
     let mut p = e.preset();
     for (((_, key, _), r), s) in SLOT_KEYS.iter().zip(e.refs()).zip([pp.nam, pp.ir, pp.nam2, pp.ir2]) {
         if let (Some(r), Some(s)) = (r, s) {
-            p.remap(key, slot_entry(r.slot as usize - 1), slot_entry(plan.slots[s].slot - 1) as usize);
+            p.remap(key, slot_entry(r.slot - 1), slot_entry(plan.slots[s].slot - 1) as usize);
         }
     }
     Ok(p)
@@ -681,7 +686,7 @@ pub mod tests {
         assert_eq!(Preset::parse(&p.sector().unwrap()).unwrap(), p);
         let a = model(Kind::Nam, "Amp A", 3, 900);
         let ha = check_image(Kind::Nam, &a).unwrap();
-        let entry = PresetEntry { number: Some(1), name: "Future".into(), values: values.clone(), nam: Some(slot_ref(Kind::Nam, &ha, 0, true)), ir: None, nam2: None, ir2: None, notes: vec![] };
+        let entry = PresetEntry { number: Some(1), folder: None, place: None, name: "Future".into(), values: values.clone(), nam: Some(slot_ref(Kind::Nam, &ha, 0, true)), ir: None, nam2: None, ir2: None, notes: vec![] };
         let images: BTreeMap<String, Vec<u8>> = [(slot_file(Kind::Nam, ha.payload_crc, true), a)].into();
         let dir = std::env::temp_dir().join(format!("os-keys-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
@@ -720,6 +725,8 @@ pub mod tests {
         let hb = check_image(Kind::Ir, &b).unwrap();
         let entry = |n: usize, name: &str| PresetEntry {
             number: Some(n),
+            folder: None,
+            place: None,
             name: name.into(),
             values: vec![("amp_model".into(), 0.0), ("cab_ir".into(), 2.0)],
             nam: Some(slot_ref(Kind::Nam, &ha, 0, false)),
@@ -772,6 +779,8 @@ pub mod tests {
         let (fa, fa2, fc2) = ("nam.osslot".to_string(), "nam2.osslot".to_string(), "ir.osslot".to_string());
         let entry = PresetEntry {
             number: Some(1),
+            folder: None,
+            place: None,
             name: "Two".into(),
             values: values.clone(),
             nam: Some(slot_ref_in(fa.clone(), &ha, 0)),

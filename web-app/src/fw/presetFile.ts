@@ -20,6 +20,9 @@ export const kindOf = (role: SlotRole): SlotKind => (role.startsWith("nam") ? "n
 export interface FilePreset extends StoredPreset {
   /** Its number on the pedal it came from. */
   number: number | null;
+  /** Its folder on that pedal (build 193; none for General), and its place there (1-based). */
+  folder?: string;
+  place?: number;
   slots: Partial<Record<SlotRole, SlotName>>;
   /** What isn't in the file, and why. */
   notes?: string[];
@@ -51,7 +54,7 @@ const hex = (crc: number) => crc.toString(16).padStart(8, "0");
 
 export function packFile(pack: PresetPack): Uint8Array<ArrayBuffer> {
   const { exported, firmware, presets, images = new Map() } = pack;
-  const one = ({ number, name, values, slots, notes = [] }: FilePreset) => {
+  const one = ({ number, folder, place, name, values, slots, notes = [] }: FilePreset) => {
     const refs = ROLES.map((role) => {
       const s = slots[role];
       const image = s?.file && images.get(s.file);
@@ -61,6 +64,8 @@ export function packFile(pack: PresetPack): Uint8Array<ArrayBuffer> {
     const named = ROLES.filter((role) => slots[role] && !slots[role].file);
     return {
       number,
+      ...(folder ? { folder } : {}),
+      ...(place ? { place } : {}),
       name,
       values,
       nam: null,
@@ -120,7 +125,9 @@ function parsePack(json: string, files: Files): PresetPack {
       slots[role].file = from.file;
     }
     const number = Number.isInteger(p.number) && p.number >= 1 && p.number <= 300 ? p.number : null;
-    return { number, name: p.name, values: p.values, slots };
+    const folder = typeof p.folder === "string" && /^[\x20-\x7e]{1,23}$/.test(p.folder) ? p.folder : undefined;
+    const place = Number.isInteger(p.place) && p.place >= 1 && p.place <= 300 ? p.place : undefined;
+    return { number, name: p.name, values: p.values, slots, ...(folder ? { folder } : {}), ...(place ? { place } : {}) };
   });
   return { exported: String(d.exported ?? ""), firmware: typeof d.firmware === "string" ? d.firmware : null, presets, images };
 }

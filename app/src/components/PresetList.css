@@ -346,3 +346,48 @@
 .new-preset-text {
   margin: 0;
 }
+
+/* build 193: preset folders, each a card: a tinted heading, its presets indented below */
+.preset-folder {
+  margin-bottom: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.preset-folder ol {
+  margin: 0;
+  padding: 2px 2px 2px 10px;
+  list-style: none;
+}
+
+.preset-row.preset-folder-head {
+  display: flex;
+  align-items: center;
+  border-radius: 0;
+  background: var(--hover);
+}
+
+.preset-folder-name {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+}
+
+.preset-folder-icon {
+  flex: none;
+  color: var(--accent);
+}
+
+.preset-folder-head .preset-more {
+  position: static;
+}

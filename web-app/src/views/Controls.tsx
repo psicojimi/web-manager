@@ -80,7 +80,17 @@ export const shownSettings = (list: FwSetting[], settings: Record<string, number
 };
 
 /** A text field with its own button, for names. */
-export function NameForm({ initial, yes, onSubmit }: { initial: string; yes: string; onSubmit: (name: string) => void }) {
+export function NameForm({
+  initial,
+  yes,
+  onSubmit,
+  label = "Preset name",
+}: {
+  initial: string;
+  yes: string;
+  onSubmit: (name: string) => void;
+  label?: string;
+}) {
   const [name, setName] = useState(initial);
   return (
     <form
@@ -90,7 +100,7 @@ export function NameForm({ initial, yes, onSubmit }: { initial: string; yes: str
         if (name.trim()) onSubmit(name);
       }}
     >
-      <input className="input" aria-label="Preset name" placeholder="Preset name" maxLength={23} value={name} onChange={(e) => setName(e.target.value)} />
+      <input className="input" aria-label={label} placeholder={label} maxLength={23} value={name} onChange={(e) => setName(e.target.value)} />
       <button className="btn btn-primary" disabled={!name.trim()}>
         {yes}
       </button>

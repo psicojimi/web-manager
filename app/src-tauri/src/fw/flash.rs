@@ -274,7 +274,10 @@ impl Worker {
                 }
             }
             let [nam, ir, nam2, ir2] = refs;
-            entries.push(PresetEntry { number: Some(i + 1), name: p.name, values: p.values, nam, ir, nam2, ir2, notes });
+            let at = self.state().folders.iter().enumerate().find_map(|(f, x)| x.places.iter().position(|s| *s == Some(i as u16 + 1)).map(|p| (f, p)));
+            let folder = at.filter(|a| a.0 > 0).map(|a| self.state().folders[a.0].name.clone());
+            let place = at.map(|a| a.1 + 1);
+            entries.push(PresetEntry { number: Some(i + 1), folder, place, name: p.name, values: p.values, nam, ir, nam2, ir2, notes });
         }
         let version = self.state().version.clone();
         if let Err(e) = fw_presets::write_file(Path::new(path), single, &entries, &images, version.as_deref(), chrono::Local::now()) {
@@ -399,13 +402,49 @@ impl Worker {
         }
         self.read_slots()?;
         self.read_presets()?;
+        let unplaced = self.place_imported(&pack, &plan)?;
         let reused = plan.slots.len() - new.len();
         Ok(Some(Ok(format!(
-            "Imported {} into {}. {} new models and IRs saved, {reused} already on the pedal.",
+            "Imported {} into {}. {} new models and IRs saved, {reused} already on the pedal.{unplaced}",
             if plan.presets.len() == 1 { format!("“{}”", plan.presets[0].name) } else { format!("{} presets", plan.presets.len()) },
             if plan.presets.len() == 1 { format!("preset {}", plan.presets[0].to) } else { "the pedal".into() },
             new.len()
         ))))
+    }
+
+    /// Build 193: the imported presets back into their folders (made when missing), in their places' order. A pedal
+    /// without folders leaves them. Says what didn't fit.
+    fn place_imported(&mut self, pack: &fw_presets::Pack, plan: &ImportPlan) -> Io<String> {
+        if self.state().folders.is_empty() {
+            return Ok(String::new());
+        }
+        let mut order: Vec<usize> = (0..plan.presets.len()).collect();
+        order.sort_by_key(|&i| pack.presets[i].place.unwrap_or(usize::MAX));
+        let mut left = 0;
+        for i in order {
+            let (slot, e) = (plan.presets[i].to, &pack.presets[i]);
+            let folders = self.state().folders.clone();
+            let cmd = match &e.folder {
+                None => match e.place {
+                    Some(p) if p >= 1 && folders[0].places.get(p - 1).is_none_or(|s| s.is_none()) => format!("preset_place {slot} 0 {p}"),
+                    _ => continue,
+                },
+                Some(name) => {
+                    let name = folder_name(name);
+                    let find = |f: &[proto::Folder]| f.iter().skip(1).position(|x| x.name == name).map(|k| k + 1);
+                    if find(&folders).is_none() {
+                        self.folder_command(format!("folder_new {name}"))?;
+                    }
+                    let Some(f) = find(&self.state().folders) else {
+                        left += 1;
+                        continue;
+                    };
+                    format!("preset_place {slot} {f} 0")
+                }
+            };
+            self.folder_command(cmd)?;
+        }
+        Ok(if left == 0 { String::new() } else { format!(" No room for the folders of {left}: they are in General.") })
     }
 
     /// `flashcrc <offset> <length>` for each region; Err when the firmware doesn't know it (before build 66).

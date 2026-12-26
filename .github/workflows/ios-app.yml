@@ -1,0 +1,59 @@
+name: iPhone and iPad app
+
+# Builds the app without signing it, and takes a screenshot of it on the simulators (which have no Bluetooth).
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: ["ios-app/**", "web-app/**", ".github/workflows/ios-app.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web-app/package-lock.json
+      - name: MIDI tests
+        working-directory: ios-app
+        run: swiftc OpenStomp/BleMidi.swift Tests/main.swift -o "$RUNNER_TEMP/midi-tests" && "$RUNNER_TEMP/midi-tests"
+      - name: Web Manager
+        run: npm ci --prefix web-app && ios-app/build-web.sh
+      - name: Build for a device
+        working-directory: ios-app
+        run: xcodebuild -project OpenStomp.xcodeproj -scheme OpenStomp -configuration Release -sdk iphoneos -destination generic/platform=iOS -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Build for the simulator
+        working-directory: ios-app
+        run: xcodebuild -project OpenStomp.xcodeproj -scheme OpenStomp -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Screenshots
+        working-directory: ios-app
+        run: |
+          mkdir -p shots
+          app=build/Build/Products/Debug-iphonesimulator/OpenStomp.app
+          for kind in iPhone iPad; do
+            id=$(xcrun simctl list devices available | grep -E "^ +$kind" | head -1 | grep -oE '[0-9A-F-]{36}')
+            xcrun simctl bootstatus "$id" -b
+            xcrun simctl install "$id" "$app"
+            for panel in none devices; do
+              xcrun simctl launch --terminate-running-process "$id" io.github.psicojimi.openstomp -panel $panel
+              sleep 12
+              xcrun simctl io "$id" screenshot "shots/$kind-$panel.png"
+            done
+            xcrun simctl shutdown "$id"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: ios-app/shots

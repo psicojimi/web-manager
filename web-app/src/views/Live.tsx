@@ -115,7 +115,7 @@ export function LiveView() {
     <main className="live" aria-label="Live">
       <h1 className="live-preset">
         <small>{!connected ? "Not connected" : edited ? "Not saved" : ""}</small>
-        <b>{slotText(active.id)}</b>
+        <b>{slotText(active.no)}</b>
         <BigName name={active.name} />
       </h1>
       <button {...prev} className="live-step live-prev" aria-label="Previous preset" disabled={!connected} onClick={() => stepPreset(-1)}>

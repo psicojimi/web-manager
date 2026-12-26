@@ -1,3 +1,4 @@
+import Picker from "../components/Picker";
 import { ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, SlidersHorizontalIcon, TrashIcon } from "@phosphor-icons/react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import BlockIcon from "../components/BlockIcon";
@@ -132,7 +133,7 @@ function PresetBar() {
           <CaretLeftIcon size={20} weight="bold" />
         </button>
         <button className="preset-title" title="All presets" onClick={() => setTab("presets")}>
-          <span className="preset-title-num">{slotText(active.id)}</span>
+          <span className="preset-title-num">{slotText(active.no)}</span>
           <span className="preset-title-name">{active.name}</span>
           <CaretDownIcon className="for-touch" size={14} weight="bold" aria-hidden="true" />
         </button>
@@ -258,13 +259,7 @@ function Choice({ param, value, onChange }: { param: FwParam; value: number | nu
       {param.fmt === "onoff" ? (
         <Switch on={cur > 0.5} label={param.label} onChange={(on) => onChange(on ? 1 : 0)} />
       ) : (
-        <select className="select" aria-label={param.label} value={Math.round(cur)} onChange={(e) => onChange(Number(e.target.value))}>
-          {(param.labels ?? []).map((l, i) => (
-            <option key={l} value={param.lo + i}>
-              {l}
-            </option>
-          ))}
-        </select>
+        <Picker label={param.label} value={Math.round(cur)} options={(param.labels ?? []).map((l, i) => ({ value: param.lo + i, label: l }))} onPick={(v) => onChange(Number(v))} />
       )}
     </div>
   );
