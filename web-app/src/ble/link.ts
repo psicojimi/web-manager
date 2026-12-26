@@ -132,7 +132,16 @@ export class OpenStompLink {
 
   // Command queue
   private queue: QueuedCommand[] = [];
-  private activeCmd: { cmd: QueuedCommand; lines: string[]; timer: ReturnType<typeof setTimeout> } | null = null;
+  private activeCmd: {
+    cmd: QueuedCommand;
+    lines: string[];
+    timer: ReturnType<typeof setTimeout>;
+    ms: number;
+    /** A status line ended since the command went: from then on only its reply keeps it waiting. */
+    statusEnded: boolean;
+  } | null = null;
+  /** Sent while a list was still coming: the pedal takes it at once, and its reply follows the list's. */
+  private ahead: QueuedCommand | null = null;
   private encoder = new TextEncoder();
   private decoder = new TextDecoder();
 
@@ -165,12 +174,15 @@ export class OpenStompLink {
     }
     const gone = new Error("Disconnected");
     const active = this.activeCmd;
+    const { ahead } = this;
     this.activeCmd = null;
-    if (active) {
-      clearTimeout(active.timer);
+    this.ahead = null;
+    if (active) clearTimeout(active.timer);
+    for (const cmd of [ahead, active?.cmd]) {
+      if (!cmd) continue;
       // (a value can be set twice; anything else may have been done already)
-      if (active.cmd.key && !this.queue.some((c) => c.key === active.cmd.key)) this.queue.unshift(active.cmd);
-      else active.cmd.reject(gone);
+      if (cmd.key && !this.queue.some((c) => c.key === cmd.key)) this.queue.unshift(cmd);
+      else cmd.reject(gone);
     }
     for (const c of this.queue.filter((c) => c.background)) c.reject(gone);
     this.queue = this.queue.filter((c) => !c.background);
@@ -543,17 +555,33 @@ export class OpenStompLink {
         this.handleLine(line);
       }
     }
+    this.stillComing(this.rxBuf);
+  }
+
+  /** A long list takes longer than the wait: it starts over while the reply (or the status line ahead of it) comes. */
+  private stillComing(text: string) {
+    const active = this.activeCmd;
+    if (!active || !text) return;
+    if (text.startsWith("t=") && active.statusEnded) return;
+    clearTimeout(active.timer);
+    active.timer = this.replyTimer(active.cmd, active.ms);
   }
 
   private handleLine(line: string) {
     this.cb.onLine?.(line);
     if (this.activeCmd) {
       // Status lines can arrive interleaved with replies; don't capture them as reply end
-      if (line.startsWith("t=")) return;
+      if (line.startsWith("t=")) {
+        this.stillComing(line);
+        this.activeCmd.statusEnded = true;
+        return;
+      }
+      this.stillComing(line);
       this.activeCmd.lines.push(line);
       const { cmd } = this.activeCmd;
       if (cmd.data && line.startsWith("ready")) {
         clearTimeout(this.activeCmd.timer);
+        this.activeCmd.ms = DATA_MS;
         this.activeCmd.timer = this.replyTimer(cmd, DATA_MS);
         for (let at = 0; at < cmd.data.length; at += DATA_PART) this.sendRaw(cmd.data.subarray(at, at + DATA_PART));
         return;
@@ -656,11 +684,35 @@ export class OpenStompLink {
   }
 
   private pumpQueue() {
-    if (this.activeCmd || this.queue.length === 0) return;
     if (this.status !== "connected") return;
+    if (this.activeCmd) return this.sendAhead();
+    if (this.ahead) {
+      this.activate(this.ahead);
+      this.ahead = null;
+      return;
+    }
+    if (this.queue.length === 0) return;
     const first = this.queue.findIndex((c) => !c.background);
     const [cmd] = this.queue.splice(Math.max(first, 0), 1);
-    this.activeCmd = { cmd, lines: [], timer: this.replyTimer(cmd, REPLY_MS) };
+    this.activate(cmd);
+    this.write(cmd);
+    this.sendAhead();
+  }
+
+  /** What the person does doesn't wait for the list being read: one command goes behind it. */
+  private sendAhead() {
+    if (this.transport.sendText || this.ahead || !this.activeCmd?.cmd.background) return;
+    const at = this.queue.findIndex((c) => !c.background && !c.data);
+    if (at < 0) return;
+    [this.ahead] = this.queue.splice(at, 1);
+    this.write(this.ahead);
+  }
+
+  private activate(cmd: QueuedCommand) {
+    this.activeCmd = { cmd, lines: [], timer: this.replyTimer(cmd, REPLY_MS), ms: REPLY_MS, statusEnded: false };
+  }
+
+  private write(cmd: QueuedCommand) {
     this.sendRaw(this.encoder.encode(cmd.line + "\n"));
   }
 
@@ -679,6 +731,8 @@ export class OpenStompLink {
   }
 
   private rejectAllCommands(err: Error) {
+    this.ahead?.reject(err);
+    this.ahead = null;
     if (this.activeCmd) {
       clearTimeout(this.activeCmd.timer);
       this.activeCmd.cmd.reject(err);

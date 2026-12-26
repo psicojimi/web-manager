@@ -7,6 +7,8 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+- Web and iOS: an effect block's short lists show every option as buttons instead of a drop-down.
+- Bluetooth: long lists no longer give "Command timed out", and what you do no longer waits for the list being read.
 - For firmware build 186: 300 presets, 200 NAM and IR slots, up to 5 OD/FX and 5 Mod, effect descriptions. Older
   firmware works as before.
 

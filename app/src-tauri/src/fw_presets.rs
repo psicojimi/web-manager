@@ -597,7 +597,7 @@ pub fn preset_for(pack: &Pack, plan: &ImportPlan, i: usize) -> Result<Preset, St
     let mut p = e.preset();
     for (((_, key, _), r), s) in SLOT_KEYS.iter().zip(e.refs()).zip([pp.nam, pp.ir, pp.nam2, pp.ir2]) {
         if let (Some(r), Some(s)) = (r, s) {
-            p.remap(key, slot_entry(r.slot as usize - 1), slot_entry(plan.slots[s].slot - 1) as usize);
+            p.remap(key, slot_entry(r.slot - 1), slot_entry(plan.slots[s].slot - 1) as usize);
         }
     }
     Ok(p)
