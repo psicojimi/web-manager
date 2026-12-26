@@ -38,6 +38,7 @@ import { InfoRows } from "./FwStatusPage";
 import { headingCase } from "../text";
 import { useTapTempo } from "./FwDrums";
 import "./Settings.css";
+import FwMemory from "./FwMemory";
 import { ask, tell } from "../dialogs";
 
 export function Row({ s: given }: { s: FwSetting }) {
@@ -48,7 +49,7 @@ export function Row({ s: given }: { s: FwSetting }) {
   const busy = useFw((st) => st.busy != null);
   const has = s.key in settings;
   const jobs = useFwField((f) => footswitchJobs(f).length);
-  if (s.newer && !has) return null;
+  if ((s.newer && !has) || (s.without && s.without in settings)) return null;
   // build 104: a switch packed in a setting with others (bit s.bit of its value)
   const packed = has ? Math.round(settings[s.key]) : 0;
   const value = !has ? null : s.bit != null ? (packed >> s.bit) & 1 : settings[s.key];
@@ -1097,7 +1098,9 @@ export default function FwSettings() {
   const values = useFw((s) => s.settings);
   const exp = "pd1" in values ? "1" : expField;
   const shown = SETTINGS_GROUPS.flatMap((x, i) => (groupShown(x, model, exp) && (!x.needs || x.needs in values) ? [i] : []));
-  const sel = group === SETTINGS_GROUPS.length || shown.includes(group) ? group : shown[0];
+  // (after the groups: Theme Colours, then Memory)
+  const MEMORY = SETTINGS_GROUPS.length + 1;
+  const sel = group === SETTINGS_GROUPS.length || group === MEMORY || shown.includes(group) ? group : shown[0];
   const g = SETTINGS_GROUPS[sel] ?? SETTINGS_GROUPS[0];
   return (
     <div className="fw-page">
@@ -1122,7 +1125,7 @@ export default function FwSettings() {
                 >
                   {headingCase(x.title)}
                 </button>
-                {x.title === "Display" && (
+                {x.title === "Display" && !("ui_style" in values) && (
                   <button className="fw-group" aria-current={sel === SETTINGS_GROUPS.length || undefined} onClick={() => setFwUi({ group: SETTINGS_GROUPS.length })}>
                     Theme Colours
                   </button>
@@ -1130,11 +1133,18 @@ export default function FwSettings() {
               </Fragment>
             );
           })}
+          {"ui_style" in values && (
+            <button className="fw-group" aria-current={sel === MEMORY || undefined} onClick={() => setFwUi({ group: MEMORY })}>
+              Memory
+            </button>
+          )}
         </nav>
         <div className="fw-group-body">
           {!known && <p className="fw-note">Reading the pedal's settings…</p>}
           {unsaved > 0 && <p className="fw-note">Writing to the pedal's flash a second after the last change…</p>}
-          {sel === SETTINGS_GROUPS.length ? (
+          {sel === MEMORY ? (
+            <FwMemory />
+          ) : sel === SETTINGS_GROUPS.length ? (
             <ThemeColours />
           ) : g.page === "info" ? (
             <section className="settings-group">

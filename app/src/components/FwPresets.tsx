@@ -10,6 +10,7 @@ import { PRESET_NAME_MAX, PRESETS } from "../fwParams";
 import { buildOf } from "../fwData";
 import { chooseImport, closeImport, exportAllPresets, exportPreset, runImport, setImportConfirm, setImportMode, useImport, type ImportPlan } from "../fwPresets";
 import Menu from "./Menu";
+import { useReorder } from "./PresetList";
 import { Message, Modal } from "./Modal";
 import "./PresetList.css";
 import { ask } from "../dialogs";
@@ -43,6 +44,11 @@ export default function FwPresets() {
   const currentRef = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const read = presets.length === PRESETS;
+  // build 185: drag a preset to another place (not while the list is filtered)
+  const canMove = useFw((s) => s.desc != null);
+  const list = useRef<HTMLOListElement>(null);
+  const reorder = useReorder(canMove && read && !busy && !query.trim(), list, (from, to) => fwJob({ type: "movePreset", from, to }));
+  const drag = reorder.drag;
   // the preset asked for, until the pedal's status says it is loaded (over Bluetooth that takes a moment, #84)
   const [loading, setLoading] = useState<number | null>(null);
   useEffect(() => {
@@ -127,14 +133,15 @@ export default function FwPresets() {
           />
         </label>
       </div>
-      <ol className="preset-items">
+      <ol className={`preset-items ${drag ? "preset-items-dragging" : ""}`} ref={list}>
         {items.map((i) => {
           const active = i === current;
           const n = name(i);
           return (
             <li
               key={i}
-              className={`preset-row ${active ? "preset-active" : ""} ${read && !n ? "preset-row-empty" : ""}`}
+              data-index={i}
+              className={`preset-row ${active ? "preset-active" : ""} ${read && !n ? "preset-row-empty" : ""} ${drag?.from === i ? "preset-dragged" : ""} ${drag && drag.over === i && drag.from !== i ? "preset-drop" : ""}`}
               onContextMenu={(e) => {
                 e.preventDefault();
                 setMenu({ i, x: e.clientX, y: e.clientY });
@@ -146,7 +153,8 @@ export default function FwPresets() {
                 aria-current={active || undefined}
                 disabled={busy || !read}
                 title={n ? undefined : "Empty: click to make a new preset here"}
-                onClick={() => load(i)}
+                onClick={() => !reorder.consumeClick() && load(i)}
+                {...(n ? reorder.handlers(i) : {})}
               >
                 <span className="preset-label">{label(i)}</span>
                 <span className={`preset-name ${n ? "" : "faint"}`}>{read ? n || "Empty" : "…"}</span>

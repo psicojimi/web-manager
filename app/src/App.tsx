@@ -10,7 +10,7 @@ import ToolPopup from "./components/Tools";
 import ConfirmHost from "./components/Confirm";
 import TopBar from "./components/TopBar";
 import UsbAccess from "./components/UsbAccess";
-import { setFwUi, useFw } from "./fw";
+import { setFwUi, descRev, useFw } from "./fw";
 import { MidiLayer } from "./midi/Midi";
 import { useInstall } from "./install";
 import { useStore } from "./store";
@@ -36,6 +36,7 @@ export default function App() {
   const showLog = useUi((s) => s.showLog);
   const customFirmware = useFw((s) => s.connected);
   // a pedal with Open Stomp was found on USB but the computer refused to open it (Linux: no udev rule yet)
+  const descKey = useFw(() => descRev);
   const usbDenied = useFw((s) => s.usbDenied && !s.connected);
   // ... or another program, most likely another Manager window, has it open (issue #52)
   const usbBusy = useFw((s) => s.usbBusy && !s.connected);
@@ -69,7 +70,7 @@ export default function App() {
     <div className={`app ${showLog ? "app-log" : ""} ${customFirmware ? "app-fw" : ""} ${installing ? "app-installing" : ""}`}>
       <TopBar />
       {customFirmware ? <FwPresets /> : <PresetList />}
-      <main className="main">
+      <main className="main" key={descKey}>
         {usbDenied && !installing && <UsbAccess what="the pedal's USB connection" />}
         {usbBusy && !installing && (
           <div className="usb-access">

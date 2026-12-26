@@ -20,7 +20,7 @@ function matches(label: string, name: string | null, query: string) {
 const EDGE = 40;
 
 /** Drag presets to reorder them: the dragged one goes to the slot it's dropped on, the rest shift. */
-function useReorder(enabled: boolean, list: React.RefObject<HTMLOListElement | null>, onDrop: (from: number, to: number) => void) {
+export function useReorder(enabled: boolean, list: React.RefObject<HTMLOListElement | null>, onDrop: (from: number, to: number) => void) {
   const press = useRef<{ from: number; x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<{ from: number; over: number; x: number; y: number } | null>(null);
   const dragged = useRef(false);

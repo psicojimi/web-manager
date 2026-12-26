@@ -168,6 +168,19 @@ impl Transport {
     }
 }
 
+/// The description this Manager was written for, and the file in the cache folder keeping the last one read.
+const DESC_BASELINE: &str = include_str!("../../src/desc-baseline.txt");
+const DESC_CACHE: &str = "desc";
+
+fn fnv(h: u32, text: &str) -> u32 {
+    text.bytes().fold(h, |h, b| (h ^ b as u32).wrapping_mul(16777619))
+}
+
+/// The pedal's checksum of a whole description (`desc sum=`).
+fn desc_sum(items: &[String]) -> u32 {
+    items.iter().fold(2166136261, |h, i| fnv(fnv(h, i), " "))
+}
+
 /// What the frontend shows (event `fw`); the status line comes separately ([`FwStatus`]).
 #[derive(Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -189,6 +202,10 @@ pub struct FwState {
     pub unsaved: Vec<String>,
     /// Theme names by number (`themes`), the last one being Custom.
     pub themes: Vec<String>,
+    /// The pedal's description of its settings and lists (`desc`, firmware build 185 on), item by item.
+    pub desc: Option<Vec<String>>,
+    /// The `mem` reply, as it came (asked for by the Memory page); empty: the firmware has none.
+    pub mem: Option<String>,
     /// The colours of the theme in use (`theme_colors`).
     pub theme_colors: Option<proto::ThemeColors>,
     /// The MIDI CC maps (v55 `cc`: the global map, then the current preset's) and the names a CC may drive.
@@ -330,6 +347,10 @@ pub enum Job {
     NewPreset { preset: u8, free: bool },
     RenamePreset { preset: u8, name: String },
     DeletePreset { preset: u8 },
+    /// Build 185: a preset to another place, the ones between moving one along (`preset_move`; 0-based).
+    MovePreset { from: u8, to: u8 },
+    /// Build 185: read the memory in use (`mem`).
+    Memory,
     /// Edit the Custom theme (the pedal copies the theme in use first).
     ThemeColor { role: String, color: String },
     ThemeCopy,
@@ -1054,6 +1075,7 @@ impl Worker {
         self.read_fsmap()?;
         self.read_theme_colors()?;
         if everything {
+            self.read_desc()?;
             self.read_modules()?;
         }
         Ok(())
@@ -1412,6 +1434,8 @@ impl Worker {
             Job::NewPreset { preset, free } => self.new_preset(preset, free),
             Job::RenamePreset { preset, name } => self.rename_preset(preset, &name),
             Job::DeletePreset { preset } => self.delete_preset(preset),
+            Job::MovePreset { from, to } => self.move_preset(from, to),
+            Job::Memory => self.read_memory(),
             Job::ThemeColor { role, color } => self.theme_color(&role, &color),
             Job::ThemeCopy => self.simple("theme_copy", "Copied the theme in use to Custom.").and_then(|o| {
                 self.read_settings()?;
@@ -1682,6 +1706,74 @@ impl Worker {
             }
             Err(e) => Ok(Some(Err(format!("Couldn't rename preset {n}: {}", preset_error(&e))))),
         }
+    }
+
+    fn move_preset(&mut self, from: u8, to: u8) -> Io<Outcome> {
+        let (a, b) = (from as usize + 1, to as usize + 1);
+        let r = self.with_link(|l| l.ask(&format!("preset_move {a} {b}"), Duration::from_secs(20)))?;
+        self.read_presets()?;
+        Ok(Some(match r {
+            Ok(_) => Ok(format!("Preset {a} moved to {b}.")),
+            Err(e) => Err(format!("Couldn't move preset {a}: {}", preset_error(&e))),
+        }))
+    }
+
+    fn read_memory(&mut self) -> Io<Outcome> {
+        let lines = self.with_link(|l| l.command("mem", Duration::from_secs(5), |x| x.starts_with("mem ") || proto::is_reply_end(x)))?;
+        let line = lines.into_iter().find(|x| x.starts_with("mem ")).unwrap_or_default();
+        self.set(|s| s.mem = Some(line));
+        Ok(None)
+    }
+
+    /// Build 185: what the pedal says about itself (`desc`). Kept in the cache folder; only the items not known are read.
+    fn read_desc(&mut self) -> Io<()> {
+        let line = |w: &mut Worker, c: String| -> Io<Option<String>> {
+            let lines = w.with_link(|l| l.command(&c, Duration::from_secs(10), |x| x.starts_with("desc ") || proto::is_reply_end(x)))?;
+            Ok(lines.into_iter().find(|x| x.starts_with("desc ")))
+        };
+        let Some(head) = line(self, "desc".into())? else { return Ok(()) };
+        let field = |name: &str| head.split_whitespace().find_map(|kv| kv.strip_prefix(name)).and_then(|v| v.parse::<u32>().ok());
+        let (Some(n), Some(sum)) = (field("n="), field("sum=")) else { return Ok(()) };
+        let n = n as usize;
+        let file = self.shared.cache_dir.lock().unwrap().clone().map(|d| d.join(DESC_CACHE));
+        let kept: Vec<String> = file.as_ref().and_then(|f| std::fs::read_to_string(f).ok()).map(|t| t.lines().map(str::to_string).collect()).unwrap_or_default();
+        let baseline: Vec<String> = DESC_BASELINE.lines().map(str::to_string).collect();
+        if let Some(whole) = [&kept, &baseline].into_iter().find(|k| k.len() == n && desc_sum(k) == sum) {
+            let whole = whole.clone();
+            self.set(|s| s.desc = Some(whole));
+            return Ok(());
+        }
+        let Some(sums) = line(self, "desc sums".into())?.and_then(|l| l.strip_prefix("desc sums=").map(str::to_string)) else { return Ok(()) };
+        if sums.len() != 8 * n || !sums.is_ascii() {
+            return Ok(());
+        }
+        let have: std::collections::HashMap<u32, &String> = kept.iter().chain(&baseline).map(|i| (fnv(2166136261, i), i)).collect();
+        let mut items: Vec<Option<String>> = (0..n).map(|i| u32::from_str_radix(&sums[8 * i..8 * i + 8], 16).ok().and_then(|h| have.get(&h).map(|s| (*s).clone()))).collect();
+        while let Some(from) = items.iter().position(Option::is_none) {
+            let to = items[from..].iter().position(Option::is_some).map_or(n, |k| from + k);
+            let Some(reply) = line(self, format!("desc {from} {to}"))? else { return Ok(()) };
+            if !reply.starts_with(&format!("desc i={from} ")) {
+                return Ok(());
+            }
+            let mut got = 0;
+            for (slot, item) in items[from..].iter_mut().zip(reply.split_whitespace().skip(3)) {
+                *slot = Some(item.to_string());
+                got += 1;
+            }
+            if got == 0 {
+                return Ok(());
+            }
+        }
+        let items: Vec<String> = items.into_iter().flatten().collect();
+        if desc_sum(&items) != sum {
+            return Ok(());
+        }
+        if let Some(f) = file {
+            let _ = f.parent().map(std::fs::create_dir_all);
+            let _ = std::fs::write(f, items.join("\n"));
+        }
+        self.set(|s| s.desc = Some(items));
+        Ok(())
     }
 
     fn delete_preset(&mut self, p: u8) -> Io<Outcome> {
@@ -2760,7 +2852,7 @@ mod tests {
     #[test]
     fn connecting_reads_the_pedal() {
         let r = rig();
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "fxlist"]);
+        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "desc", "fxlist"]);
         let s = r.state();
         assert!(s.connected);
         assert_eq!(s.port.as_deref(), Some("/dev/ttyACM9"));
@@ -4266,7 +4358,7 @@ mod tests {
         m.drop_with = vec![b"\r\n50 "];
         m.corrupt_with = vec![b"Ampeg 8x10"];
         let (r, module) = ble_rig_with(m);
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "fxlist"]);
+        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "desc", "fxlist"]);
         let s = r.state();
         assert!(s.message.is_none(), "{:?}", s.message.map(|m| m.text));
         assert_eq!(s.nam_slots.len(), 100);
@@ -4324,7 +4416,7 @@ mod tests {
     fn over_bluetooth() {
         let (mut r, module) = ble_rig();
         // the empty frame that starts the tunnel puts nothing into the pedal's line reader
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "fxlist"]);
+        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "desc", "fxlist"]);
         let s = r.state();
         assert_eq!((s.port.as_deref(), s.transport), (Some("Open Stomp (Bluetooth)"), Some(Transport::Bluetooth)));
         assert_eq!(s.nam_slots.len(), 100);

@@ -4,6 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useSyncExternalStore } from "react";
+import { applyDesc } from "./fwDesc";
 import { encode, INSTANCES, type InstId } from "./fwParams";
 
 export type FwKind = "nam" | "ir";
@@ -24,6 +25,10 @@ export interface FwState {
   settings: Record<string, number>;
   unsaved: string[];
   themes: string[];
+  /** The pedal's description (`desc`, build 185 on; fwDesc.ts), item by item; null: older firmware. */
+  desc: string[] | null;
+  /** The last `mem` reply (empty: the firmware has none). */
+  mem: string | null;
   /** The theme in use: [role, RRGGBB or null for a block's own colour]. */
   themeColors: { name: string; colors: [string, string | null][] } | null;
   /** The MIDI CC maps (v55): the global map's entries, then the current preset's. */
@@ -229,6 +234,8 @@ export type FwJob =
   /** Build 73, USB: make a NAM slot's fitted filter (the Amp's Fitted Filter engine), or every missing one. */
   | { type: "makeLight"; slot: number }
   | { type: "makeLightAll" }
+  | { type: "movePreset"; from: number; to: number }
+  | { type: "memory" }
   /** Build 77: effect modules: install a .osfx file (`fxput`), delete / hide one (`fxdel`), show the factory ones again. */
   | { type: "fxInstall"; path: string }
   | { type: "fxInstallMany"; paths: string[] }
@@ -246,6 +253,8 @@ const EMPTY: FwState = {
   settings: {},
   unsaved: [],
   themes: [],
+  desc: null,
+  mem: null,
   themeColors: null,
   ccMap: [],
   ccTargets: [],
@@ -283,8 +292,22 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
+/** The description changed: the tables in fwParams.ts follow it before anything draws. */
+let shownDesc = "";
+/** +1 each time, to draw the pages again. */
+export let descRev = 0;
+function take(next: FwState) {
+  const d = next.desc?.join(" ") ?? "";
+  if (d !== shownDesc) {
+    shownDesc = d;
+    descRev++;
+    applyDesc(next.desc);
+  }
+  fw = next;
+}
+
 listen<FwState>("fw", ({ payload }) => {
-  fw = payload;
+  take(payload);
   notify();
 });
 listen<FwStatus>("fw-status", ({ payload }) => {
@@ -293,7 +316,7 @@ listen<FwStatus>("fw-status", ({ payload }) => {
 });
 invoke<{ state: FwState; status: FwStatus }>("fw_snapshot")
   .then((s) => {
-    fw = s.state;
+    take(s.state);
     if (s.status.seq >= status.seq) status = s.status;
     notify();
   })
