@@ -193,6 +193,7 @@ export type FwJob =
   | { type: "set"; key: string; value: string }
   /** The chain's blocks in order: a fixed chain's eight (v60e: and the Wah), or a free chain's (v58: up to 12; empty: clear it). */
   | { type: "chain"; order: string[] }
+  | { type: "chainNew"; block: string }
   /** v58: convert the preset's chain to free / fixed, or clear a free one. */
   | { type: "chainAction"; action: "free" | "fixed" | "clear" }
   | { type: "loadPreset"; preset: number }

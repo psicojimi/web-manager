@@ -904,6 +904,11 @@ export function setChainOrder(order: InstId[]) {
   notify();
 }
 
+/** Build 185: a block just added takes the first type installed, as when added on the pedal. */
+export function newBlock(id: InstId) {
+  if (state.canMovePresets) void sendCommand(`chain new ${id}`);
+}
+
 /** A preset's name as people write it: the pedal stores spaces as underscores. */
 export const presetTitle = (name: string) => name.replace(/_/g, " ");
 

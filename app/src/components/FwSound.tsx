@@ -471,6 +471,7 @@ function Chain() {
     if (!moved && !row?.added && nextOrder.join() === liveOrder.join()) return;
     if (moved) fwSet(rowKey(row.id), row.lane);
     if (nextOrder.join() !== liveOrder.join()) fwJob({ type: "chain", order: nextOrder });
+    if (row?.added) fwJob({ type: "chainNew", block: row.id });
     if (row?.added && row.lane) fwSet(rowKey(row.id), row.lane);
     setSent(next);
   };

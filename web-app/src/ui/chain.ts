@@ -24,6 +24,7 @@ import {
   isFreeChain,
   noteChainChange,
   num,
+  newBlock,
   setChainOrder,
   setSelectedBlock,
   useFwStatus,
@@ -95,6 +96,7 @@ export function useChain() {
     noteChainChange();
     if (moved) fwSet(rowKey(row.id), row.lane, false);
     if (nextOrder.join() !== liveOrder.join()) setChainOrder(nextOrder);
+    if (row?.added) newBlock(row.id);
     if (row?.added && row.lane) fwSet(rowKey(row.id), row.lane, false);
     setOptimistic(next);
   };

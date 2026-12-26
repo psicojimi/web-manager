@@ -337,6 +337,8 @@ pub enum Job {
     /// The blocks in their new order (`chain` names): a fixed chain's eight (v60e: and the Wah, when it holds it), or
     /// a free chain's (v58: up to 12, the copies and the Wah included; empty: `chain clear`).
     Chain { order: Vec<String> },
+    /// Build 185: a block just added takes the first type installed (`chain new <block>`).
+    ChainNew { block: String },
     /// The preset's chain (v58): `free` / `fixed` converts it (as Settings > Chain), `clear` empties a free one.
     ChainAction { action: String },
     LoadPreset { preset: u8 },
@@ -1428,6 +1430,7 @@ impl Worker {
                 Ok(None)
             }
             Job::Chain { order } => self.chain(&order),
+            Job::ChainNew { block } => self.chain_new(&block),
             Job::ChainAction { action } => self.chain_action(&action),
             Job::LoadPreset { preset } => self.load_preset(preset),
             Job::SavePreset { preset, name } => self.save_preset(preset, &name),
@@ -1706,6 +1709,13 @@ impl Worker {
             }
             Err(e) => Ok(Some(Err(format!("Couldn't rename preset {n}: {}", preset_error(&e))))),
         }
+    }
+
+    fn chain_new(&mut self, block: &str) -> Io<Outcome> {
+        if self.state().desc.is_some() {
+            let _ = self.with_link(|l| l.ask(&format!("chain new {block}"), Duration::from_secs(5)))?;
+        }
+        Ok(None)
     }
 
     fn move_preset(&mut self, from: u8, to: u8) -> Io<Outcome> {
