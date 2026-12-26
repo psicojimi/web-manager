@@ -1,3 +1,4 @@
+import { applyDesc, BASELINE_ITEMS, readDesc } from "../fw/desc";
 import { useSyncExternalStore } from "react";
 import { logDebug } from "../ble/debugLog";
 import { hasWebBluetooth, WebBluetoothTransport } from "../ble/webBluetooth";
@@ -36,7 +37,7 @@ export type FwTab =
   | "screen"
   | "settings";
 
-export type SettingsSection = number | "look" | "remote" | "device" | "console";
+export type SettingsSection = number | "look" | "remote" | "device" | "memory" | "console";
 
 export interface ConsoleEntry {
   ts: string;
@@ -63,6 +64,10 @@ export interface WebFwState {
   settings: Record<string, number>;
   unsaved: string[];
   themes: string[];
+  /** +1 when the pedal's description changed the tables (fw/desc.ts). */
+  descRev: number;
+  /** Firmware with `desc` also has `preset_move`. */
+  canMovePresets: boolean;
   loopWave: number[];
   version: string | null;
   error: string | null;
@@ -106,6 +111,8 @@ const INITIAL_STATE: WebFwState = {
   settings: {},
   unsaved: [],
   themes: [],
+  descRev: 0,
+  canMovePresets: false,
   loopWave: [],
   version: null,
   error: null,
@@ -527,6 +534,79 @@ export async function readSlots(): Promise<void> {
 
 let refreshes = 0;
 
+/* The pedal's description (fw/desc.ts): the last ones kept, so it is read once a firmware. */
+const DESC_KEY = "os-web-desc";
+
+function keptDescs(): string[][] {
+  try {
+    const kept = JSON.parse(localStorage.getItem(DESC_KEY) ?? "[]");
+    return Array.isArray(kept) && kept.every((d) => Array.isArray(d) && d.every((i) => typeof i === "string")) ? kept : [];
+  } catch {
+    return [];
+  }
+}
+
+let shownDesc: string | null = null;
+function showDesc(items: string[] | null) {
+  const next = items ? items.join(" ") : null;
+  if (next === shownDesc) return;
+  shownDesc = next;
+  applyDesc(items);
+  updateState({ descRev: state.descRev + 1 });
+}
+// (the one last seen at once, before the pedal is connected)
+applyDesc(keptDescs()[0] ?? null);
+shownDesc = keptDescs()[0]?.join(" ") ?? null;
+
+async function readPedalDesc(live: () => boolean): Promise<void> {
+  if (!live()) return;
+  const kept = keptDescs();
+  try {
+    const items = await readDesc((line, end) => readCommand(line, end), [...kept, BASELINE_ITEMS], live);
+    if (!live()) return;
+    showDesc(items);
+    updateState({ canMovePresets: items != null });
+    if (!items) return;
+    const text = items.join(" ");
+    localStorage.setItem(DESC_KEY, JSON.stringify([items, ...kept.filter((k) => k.join(" ") !== text)].slice(0, 3)));
+  } catch (err) {
+    logDebug("FX", `desc failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+/** A preset to another place; the ones between move one along (to an empty place: it alone goes). */
+export async function movePreset(from: number, to: number): Promise<void> {
+  if (from === to) return;
+  const lines = await askPedal(`preset_move ${from} ${to}`, (l) => l.startsWith("ok preset_move") || l.startsWith("err"));
+  const bad = lines.find((l) => l.startsWith("err"));
+  if (bad) updateState({ error: bad });
+  await refreshPresets();
+}
+
+export interface MemoryType {
+  name: string;
+  /** "B" bytes, "n" a count. */
+  unit: string;
+  total: number;
+  /** The last one is what is free. */
+  segments: { name: string; value: number }[];
+}
+
+/** `mem`: one line, "mem name,unit,total,segment:value;.. name,..", names %XX-coded. */
+export async function readMemory(): Promise<MemoryType[]> {
+  const lines = await askPedal("mem", (l) => l.startsWith("mem ") || l.startsWith("err") || l.startsWith("?"));
+  const line = lines.find((l) => l.startsWith("mem "));
+  return (line?.trim().split(" ").slice(1) ?? []).flatMap((word) => {
+    const [name, unit, total, segs] = word.split(",");
+    if (segs === undefined) return [];
+    const segments = segs.split(";").map((s) => {
+      const [label, value] = s.split(":");
+      return { name: decodeURIComponent(label), value: Number(value) };
+    });
+    return [{ name: decodeURIComponent(name), unit, total: Number(total), segments }];
+  });
+}
+
 /** Read everything from the pedal. The lists and the effects take turns, so neither waits for all of the other. */
 export async function refreshAll(): Promise<void> {
   if (link.getStatus() !== "connected") return;
@@ -550,6 +630,7 @@ export async function refreshAll(): Promise<void> {
     await read("slots ir", (l) => updateState({ irSlots: parseSlots(l) }));
     await read("themes");
     if (live()) keepState();
+    await readPedalDesc(live);
   };
   await Promise.all([readModules(live), lists()]);
 }

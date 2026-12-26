@@ -164,6 +164,8 @@ function BottomNav({ tab }: { tab: FwTab }) {
 
 export default function App() {
   const tab = useFwStore((s) => s.activeTab);
+  // (the pedal's description changed the tables: draw everything again)
+  const descRev = useFwStore((s) => s.descRev);
   const section = useFwStore((s) => s.settingsSection);
   const blockOpen = useFwStore((s) => s.blockOpen && s.activeTab === "sound");
   const phone = useMedia(PHONE);
@@ -245,7 +247,7 @@ export default function App() {
                   ))}
                 </div>
               )}
-              <View />
+              <View key={descRev} />
             </main>
           </div>
           {!editing && <BottomNav tab={tab} />}

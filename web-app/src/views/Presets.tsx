@@ -1,4 +1,4 @@
-import { ArchiveIcon, DotsThreeIcon, MagnifyingGlassIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
+import { ArchiveIcon, DotsSixVerticalIcon, DotsThreeIcon, MagnifyingGlassIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import Sheet, { ConfirmSheet } from "../components/Sheet";
 import {
@@ -6,7 +6,7 @@ import {
   deletePreset,
   isEdited,
   leavePreset,
-  loadPreset,
+  loadPreset, movePreset,
   newPreset,
   presetTitle,
   renamePreset,
@@ -159,6 +159,9 @@ export function PresetList({ onLoad }: { onLoad?: () => void }) {
   const [backups, setBackups] = useState(false);
   const canBackUp = useBackups();
   const list = useRef<HTMLUListElement>(null);
+  const canMove = useFwStore((s) => s.canMovePresets);
+  // a preset being dragged by its grip, and the place under it
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
 
   useEffect(() => {
     list.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
@@ -171,6 +174,20 @@ export function PresetList({ onLoad }: { onLoad?: () => void }) {
   const items = all.filter((p) =>
     q ? (p.name ?? "").toLowerCase().includes(q) || String(p.id) === q || slotText(p.id) === q : p.name || empties || p.id === active.id
   );
+
+  const dragTo = (e: React.PointerEvent) => {
+    if (!drag) return;
+    const ul = list.current!;
+    const box = ul.getBoundingClientRect();
+    if (e.clientY < box.top + 40) ul.scrollBy(0, -12);
+    if (e.clientY > box.bottom - 40) ul.scrollBy(0, 12);
+    const to = Number(document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-preset]")?.dataset.preset);
+    if (to && to !== drag.to) setDrag({ ...drag, to });
+  };
+  const drop = () => {
+    if (drag) movePreset(drag.from, drag.to);
+    setDrag(null);
+  };
 
   return (
     <div className="presets">
@@ -201,7 +218,11 @@ export function PresetList({ onLoad }: { onLoad?: () => void }) {
       </div>
       <ul className="preset-list" ref={list}>
         {items.map((p) => (
-          <li key={p.id} className="preset" aria-current={p.id === active.id || undefined}>
+          <li
+            key={p.id}
+            data-preset={p.id}
+            className={`preset${drag?.from === p.id ? " preset-dragged" : drag?.to === p.id ? " preset-over" : ""}`}
+            aria-current={p.id === active.id || undefined}>
             <button
               className="preset-load"
               disabled={!connected}
@@ -216,6 +237,29 @@ export function PresetList({ onLoad }: { onLoad?: () => void }) {
               <span className="preset-num">{slotText(p.id)}</span>
               <span className={p.name ? "preset-name" : "preset-name preset-empty"}>{p.name ?? "Empty"}</span>
             </button>
+            {canMove && !q && p.name && (
+              <button
+                className="icon-btn preset-grip"
+                aria-label={`Move preset ${p.id}. Drag, or press the up and down arrows`}
+                title="Drag to reorder"
+                disabled={!connected}
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  setDrag({ from: p.id, to: p.id });
+                }}
+                onPointerMove={dragTo}
+                onPointerUp={drop}
+                onPointerCancel={() => setDrag(null)}
+                onKeyDown={(e) => {
+                  const by = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+                  if (!by || p.id + by < 1 || p.id + by > presets.length) return;
+                  e.preventDefault();
+                  movePreset(p.id, p.id + by);
+                }}
+              >
+                <DotsSixVerticalIcon size={18} />
+              </button>
+            )}
             <button className="icon-btn preset-more" aria-label={`More for preset ${p.id}`} disabled={!connected} onClick={() => setMenu(p.id)}>
               <DotsThreeIcon size={20} weight="bold" />
             </button>

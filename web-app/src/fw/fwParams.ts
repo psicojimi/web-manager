@@ -74,7 +74,7 @@ export interface FwBlock {
 }
 
 export const OD_TYPES = ["Drive", "Red Comp", "RS Comp", "Yellow Dist", "Boost RC", "Boost AC", "Red Drive", "Cruncher", "Face Fuzz", "ST Drive"] as const;
-const OD: FwParam[][] = [
+export const OD_PARAMS: FwParam[][] = [
   [tenth("drive", "Gain"), tenth("tone", "Tone"), pct("mix", "Blend")],
   [tenth("redcomp_output", "Output"), tenth("redcomp_sens", "Sensitivity")],
   [tenth("rscomp_sustain", "Sustain"), tenth("rscomp_level", "Level")],
@@ -122,10 +122,10 @@ const G10: FwParam[] = ["31 Hz:31", "62 Hz:62", "125 Hz:125", "250 Hz:250", "500
   .map((s) => s.split(":"))
   .map(([label, k]) => db(`eq10_${k}`, label, -12, 12))
   .concat([db("eq10_level", "Level", -12, 12)]);
-const EQ: FwParam[][] = [parametric("eq"), G6, G10];
+export const EQ_PARAMS: FwParam[][] = [parametric("eq"), G6, G10];
 
 export const MOD_TYPES = ["Chorus", "Vibrato", "Flanger", "Phaser", "Uni-Vibe", "Tremolo", "Rotary", "Envelope filter", "Detune"] as const;
-const MOD: FwParam[][] = [
+export const MOD_PARAMS: FwParam[][] = [
   [hz("mod_rate", "Rate", 0.1, 5), pct("mod_depth", "Depth"), pct("mod_mix", "Mix")],
   [hz("vib_rate", "Rate", 0.2, 10), pct("vib_depth", "Depth")],
   [hz("flg_rate", "Rate", 0.05, 5), pct("flg_depth", "Depth"), pct("flg_fb", "Feedback", 0.95), pct("flg_mix", "Mix")],
@@ -144,7 +144,7 @@ const NOTE = list("delay_note", "Tap note", TAP_NOTES);
 /** Build 86: Sync: Tempo (the time is the tempo x Tap note, once there is a tempo) or Own (the Time knob; no Tap note). */
 export const SYNC_CHOICES = ["Tempo", "Own"] as const;
 const SYNC = list("delay_sync", "Sync", SYNC_CHOICES);
-const DELAY: FwParam[][] = [
+export const DELAY_PARAMS: FwParam[][] = [
   [TIME, pct("delay_fb", "Feedback", 0.95), pct("delay_mix", "Mix"), SYNC, NOTE],
   [TIME, pct("ana_fb", "Feedback", 1.05), pct("ana_mix", "Mix"), pct("ana_tone", "Tone"), SYNC, NOTE],
   [TIME, pct("tape_fb", "Feedback", 1.05), pct("tape_mix", "Mix"), pct("tape_wow", "Wow/flutter"), pct("tape_age", "Age"), SYNC, NOTE],
@@ -154,7 +154,7 @@ const DELAY: FwParam[][] = [
 
 export const REV_TYPES = ["Room", "Hall", "Plate", "Spring", "Shimmer"] as const;
 const pre = (key: string) => p(key, "Pre-delay", 0, 99, "ms", 1);
-const REV: FwParam[][] = [
+export const REV_PARAMS: FwParam[][] = [
   [tenth("rev_decay", "Decay"), tenth("rev_tone", "Tone"), pct("rev_mix", "Mix")],
   [tenth("hall_decay", "Decay"), pre("hall_pre"), tenth("hall_tone", "Tone"), pct("hall_mix", "Mix")],
   [tenth("plate_decay", "Decay"), pre("plate_pre"), tenth("plate_tone", "Tone"), pct("plate_mix", "Mix")],
@@ -172,7 +172,7 @@ export const CAB_LENGTHS = ["Full", "43 ms", "21 ms", "11 ms", "5 ms"] as const;
 export const BLOCKS: (FwBlock & { id: BlockId })[] = [
   // (build 178: a Type once a gate module is installed)
   { id: "gate", kind: "gate", name: "Gate", module: "gate", on: "gate", type: list("gate_type", "Type", ["Noise Gate"]), params: () => [db("gate_thresh", "Threshold", -80, -20)] },
-  { id: "drive", kind: "drive", name: "OD/FX", module: "odfx", on: "drive_on", type: list("od_type", "Type", OD_TYPES), params: pick(OD) },
+  { id: "drive", kind: "drive", name: "OD/FX", module: "odfx", on: "drive_on", type: list("od_type", "Type", OD_TYPES), params: pick(OD_PARAMS) },
   {
     id: "amp",
     kind: "amp",
@@ -197,10 +197,10 @@ export const BLOCKS: (FwBlock & { id: BlockId })[] = [
       p("cab_hcut", "High cut", 1000, 20000, "hcut", 200),
     ],
   },
-  { id: "eq", kind: "eq", name: "EQ", module: "eq", on: "eq", type: list("eq_type", "Type", EQ_TYPES), params: pick(EQ) },
-  { id: "mod", kind: "mod", name: "Mod", module: "mod", on: "mod", type: list("mod_type", "Type", MOD_TYPES), params: pick(MOD) },
-  { id: "delay", kind: "delay", name: "Delay", module: "delay", on: "delay", type: list("delay_type", "Type", DELAY_TYPES), params: pick(DELAY) },
-  { id: "rev", kind: "rev", name: "Reverb", module: "reverb", on: "rev", type: list("rev_type", "Type", REV_TYPES), params: pick(REV) },
+  { id: "eq", kind: "eq", name: "EQ", module: "eq", on: "eq", type: list("eq_type", "Type", EQ_TYPES), params: pick(EQ_PARAMS) },
+  { id: "mod", kind: "mod", name: "Mod", module: "mod", on: "mod", type: list("mod_type", "Type", MOD_TYPES), params: pick(MOD_PARAMS) },
+  { id: "delay", kind: "delay", name: "Delay", module: "delay", on: "delay", type: list("delay_type", "Type", DELAY_TYPES), params: pick(DELAY_PARAMS) },
+  { id: "rev", kind: "rev", name: "Reverb", module: "reverb", on: "rev", type: list("rev_type", "Type", REV_TYPES), params: pick(REV_PARAMS) },
 ];
 
 /* ---- v58: the free chain (chain.h) ---- */
@@ -269,7 +269,7 @@ const compBlock = (id: "comp" | "comp2", name: string): FwBlock => ({
   module: "comp",
   on: id,
   type: list(`${id}_type`, "Type", COMP_TYPES),
-  params: (t) => OD[t === 1 ? 2 : 1].map((x, i) => ({ ...x, key: `${id}_k${i}` })),
+  params: (t) => OD_PARAMS[t === 1 ? 2 : 1].map((x, i) => ({ ...x, key: `${id}_k${i}` })),
 });
 const AMP_BLOCKS = [ampBlock("ampsim", "AMP"), ampBlock("ampsim2", "AMP 2")];
 const COMP_BLOCKS = [compBlock("comp", "Comp"), compBlock("comp2", "Comp 2")];
@@ -561,6 +561,8 @@ export interface FwSetting extends FwParam {
   themes?: boolean;
   /** Shown only when the pedal reports it (a setting newer builds have). */
   newer?: boolean;
+  /** Not shown when the pedal reports `without` (the custom UI has no Theme). */
+  without?: string;
   /** Firmware issue #49: shown like this only when the pedal reports `needs`; else as `fallback` (the same key, as
    * older builds have it). */
   needs?: string;
@@ -577,7 +579,6 @@ const bitOf = (key: string, bit: number, label: string): FwSetting => ({ ...onof
  */
 export const SETTING_HINTS: Record<string, string> = {
   ui_style: "The look of the pedal's screens",
-  scheme: "Auto: the colours of Theme. Original uses Theme",
   fs_mode: "What the footswitches do now: step presets, switch scenes, switch blocks (Stomp) or run the looper",
   fs_both_tap: "What tapping both footswitches together does",
   fs_both_hold: "What holding both footswitches together does",
@@ -802,10 +803,10 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     title: "Display",
     settings: [
-      { ...list("theme", "Theme", []), themes: true },
-      // the custom UI (main.c: ui_style as enum UI_CSTYLE_*, scheme 0 Auto, then ui_home_custom.c custom_themes)
+      { ...list("theme", "Theme", []), themes: true, without: "ui_style" },
+      // the custom UI (main.c: ui_style as enum UI_CSTYLE_*, scheme from 1, then ui_home_custom.c custom_themes)
       { ...list("ui_style", "Style", ["AEON", "LOFI", "Original", "BRUTAL", "SOFT", "GLASS", "BOARD", "METRO", "TERMINAL", "VINTAGE", "NEON", "INK", "RACK", "PADS", "BLUEPRINT", "STAGE"]), newer: true },
-      { ...list("scheme", "Colours", ["Auto", "Obsidian Cyan", "Studio Amber", "OLED Mono", "Emerald Stage", "Midnight Violet", "Cozy CRT", "Abyssal Gold", "Tokyo Neon", "Tokyo Night", "Cyber Lime", "Daylight Pure", "Tweed Paper", "E-Ink Mono", "Studio Mint", "Lavender Mist", "Rose Quartz", "Porcelain", "Solarized Light", "Braun Lab", "Retro LCD"]), newer: true },
+      { ...listFrom("scheme", "Colours", 1, ["Obsidian Cyan", "Studio Amber", "OLED Mono", "Emerald Stage", "Midnight Violet", "Cozy CRT", "Abyssal Gold", "Tokyo Neon", "Tokyo Night", "Cyber Lime", "Daylight Pure", "Tweed Paper", "E-Ink Mono", "Studio Mint", "Lavender Mist", "Rose Quartz", "Porcelain", "Solarized Light", "Braun Lab", "Retro LCD"]), newer: true },
       // the screen's light (fs_bright: the footswitches'); older builds have it on the pedal only
       { ...p("bright", "Screen brightness", 0.1, 1, "pct", 0.05), newer: true },
       list("name_size", "Preset name size", ["Auto", "Large", "Medium"]),

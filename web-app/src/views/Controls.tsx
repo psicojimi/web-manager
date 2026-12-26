@@ -76,7 +76,7 @@ export const shownSettings = (list: FwSetting[], settings: Record<string, number
   const known = Object.keys(settings).length > 0;
   return list
     .map((s) => (known && s.needs && s.fallback && !(s.needs in settings) ? s.fallback : s))
-    .filter((s) => !s.newer || !known || s.key in settings);
+    .filter((s) => (!s.newer || !known || s.key in settings) && !(s.without && s.without in settings));
 };
 
 /** A text field with its own button, for names. */
