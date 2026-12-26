@@ -12,6 +12,7 @@ import {
   parseThemes,
   PRESETS,
 } from "../ble/fwProto";
+import { findSlot, hasFolders, parseFolders, type Folder } from "../fw/folders";
 import { OpenStompLink, type LinkStatus } from "../ble/link";
 import { hasWebSerial, WebSerialTransport } from "../ble/webSerial";
 import { hasWebMidi, WebMidiTransport, type LinkTransport, type MidiPortInfo } from "../ble/webMidi";
@@ -56,6 +57,8 @@ export interface WebFwState {
   transportKind: LinkTransport["kind"];
   connected: boolean;
   presets: (string | null)[];
+  /** Firmware build 193: the preset folders; null: a pedal without them. */
+  folders: Folder[] | null;
   namSlots: (string | null)[];
   irSlots: (string | null)[];
   fxModules: FxModuleInfo[];
@@ -103,6 +106,7 @@ const INITIAL_STATE: WebFwState = {
   transportKind: "webmidi",
   connected: false,
   presets: new Array(PRESETS).fill(null),
+  folders: null,
   namSlots: [],
   irSlots: [],
   fxModules: [],
@@ -132,7 +136,7 @@ const INITIAL_STATE: WebFwState = {
 
 /** The pedal's lists as they were last read: on screen at once, until they have been read again. */
 const LISTS_KEY = "os-web-lists";
-const LISTS = ["presets", "namSlots", "irSlots", "settings", "themes", "version"] as const;
+const LISTS = ["presets", "folders", "namSlots", "irSlots", "settings", "themes", "version"] as const;
 
 function keptState(): Partial<WebFwState> {
   try {
@@ -141,7 +145,8 @@ function keptState(): Partial<WebFwState> {
     if (!names(kept?.presets) || (kept.presets.length !== PRESETS && kept.presets.length !== 300) || !names(kept.namSlots) || !names(kept.irSlots) || !names(kept.themes)) return {};
     const { settings, version } = kept;
     if (typeof settings !== "object" || !settings || !Object.values(settings).every(Number.isFinite)) return {};
-    return { presets: kept.presets, namSlots: kept.namSlots, irSlots: kept.irSlots, themes: kept.themes, settings, version: typeof version === "string" ? version : null };
+    const folders = Array.isArray(kept.folders) && kept.folders.every((f: Folder) => typeof f?.name === "string" && Array.isArray(f.places)) ? kept.folders : null;
+    return { folders, presets: kept.presets, namSlots: kept.namSlots, irSlots: kept.irSlots, themes: kept.themes, settings, version: typeof version === "string" ? version : null };
   } catch {
     return {};
   }
@@ -525,7 +530,36 @@ export async function refreshPresets(): Promise<void> {
   } catch {
     // ignore
   }
+  await refreshFolders();
 }
+
+const foldersEnd = (l: string) => l.startsWith("ok folders") || l.startsWith("err") || l.startsWith("?");
+
+export async function refreshFolders(): Promise<void> {
+  // (a pedal before them isn't asked: it would only answer with its help)
+  if (!hasFolders(state.version)) return void (state.folders && updateState({ folders: null }));
+  try {
+    updateState({ folders: parseFolders(await readCommand("folders", foldersEnd)) });
+  } catch {
+    // ignore
+  }
+}
+
+async function folderCommand(line: string, verb: string): Promise<boolean> {
+  const lines = await askPedal(line, (l) => l.startsWith(`ok ${verb}`) || l.startsWith("err"));
+  const bad = lines.find((l) => l.startsWith("err"));
+  if (bad) updateState({ error: bad });
+  await refreshFolders();
+  return !bad;
+}
+
+/** The preset in `slot` to a folder, at `place` (1-based; 0: the end, in General the first empty one). */
+export const placePreset = (slot: number, folder: number, place = 0) => folderCommand(`preset_place ${slot} ${folder} ${place}`, "preset_place");
+const folderName = (name: string) => name.replace(/[^\x20-\x7e]/g, "?").replace(/\s+/g, " ").trim().slice(0, 23).trimEnd();
+export const newFolder = (name: string) => folderCommand(`folder_new ${folderName(name)}`, "folder_new");
+export const renameFolder = (folder: number, name: string) => folderCommand(`folder_name ${folder} ${folderName(name)}`, "folder_name");
+export const deleteFolder = (folder: number) => folderCommand(`folder_delete ${folder}`, "folder_delete");
+export const moveFolder = (folder: number, to: number) => folderCommand(`folder_move ${folder} ${to}`, "folder_move");
 
 /** The names in the pedal's NAM and IR slots, after some were saved. */
 export async function readSlots(): Promise<void> {
@@ -789,11 +823,15 @@ export function loadPreset(preset: number) {
 
 /** The next preset that holds something, round the end. */
 export function stepPreset(by: 1 | -1) {
-  const n = state.presets.length;
-  const at = Math.round(num(statusFields, "preset") ?? 1) - 1;
+  const slot = Math.round(num(statusFields, "preset") ?? 1);
+  // (with folders: the places of the folder of the preset in use, as the pedal's footswitches)
+  const where = findSlot(state.folders, slot);
+  const list = where ? state.folders![where.folder].places : state.presets.map((_, i) => i + 1);
+  const n = list.length;
+  const at = where ? where.place : slot - 1;
   for (let i = 1; i <= n; i++) {
-    const to = (((at + by * i) % n) + n) % n;
-    if (state.presets[to]) return leavePreset(() => loadPreset(to + 1));
+    const to = list[(((at + by * i) % n) + n) % n];
+    if (to && state.presets[to - 1]) return leavePreset(() => loadPreset(to));
   }
 }
 
@@ -816,7 +854,7 @@ export function closeLeaving() {
   updateState({ leaving: null });
 }
 
-export function savePreset(preset: number, name: string) {
+export function savePreset(preset: number, name: string, at?: { folder: number; place: number }) {
   endCompare();
   const clean = name.replace(/\s+/g, " ").trim().slice(0, 23).trimEnd();
   const next = [...state.presets];
@@ -824,6 +862,7 @@ export function savePreset(preset: number, name: string) {
   const sent = sendCommand(clean ? `preset_save ${preset} ${clean}` : `preset_save ${preset}`);
   holdUnedited(sent);
   updateState({ presets: next, dirty: false });
+  if (at) void sent.then(refreshFolders).then(() => placePreset(preset, at.folder, at.place));
 }
 
 export function renamePreset(preset: number, name: string) {
@@ -842,8 +881,10 @@ export function deletePreset(preset: number) {
   void sendCommand(`preset_delete ${preset}`);
 }
 
-export function newPreset(preset: number, free: boolean) {
-  void sendCommand(`preset_new ${preset} ${free ? "free" : "fixed"}`).then(refreshPresets);
+export function newPreset(preset: number, free: boolean, at?: { folder: number; place: number }) {
+  void sendCommand(`preset_new ${preset} ${free ? "free" : "fixed"}`)
+    .then(refreshPresets)
+    .then(() => at && placePreset(preset, at.folder, at.place));
 }
 
 export function setScene(scene: number) {

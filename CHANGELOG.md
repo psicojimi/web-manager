@@ -7,6 +7,9 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+- Preset folders for firmware build 193: folders in the preset list that open and close, drag presets within and
+  between them, create, rename, reorder and delete folders; backups keep them. Older firmware works as before.
+- Resetting the Split's Pan A or Pan B now centres it.
 - Web and iOS: an effect block's short lists show every option as buttons instead of a drop-down.
 - Bluetooth: long lists no longer give "Command timed out", and what you do no longer waits for the list being read.
 - For firmware build 186: 300 presets, 200 NAM and IR slots, up to 5 OD/FX and 5 Mod, effect descriptions. Older

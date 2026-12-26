@@ -133,7 +133,7 @@ function PresetBar() {
           <CaretLeftIcon size={20} weight="bold" />
         </button>
         <button className="preset-title" title="All presets" onClick={() => setTab("presets")}>
-          <span className="preset-title-num">{slotText(active.id)}</span>
+          <span className="preset-title-num">{slotText(active.no)}</span>
           <span className="preset-title-name">{active.name}</span>
           <CaretDownIcon className="for-touch" size={14} weight="bold" aria-hidden="true" />
         </button>

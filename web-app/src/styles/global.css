@@ -3564,3 +3564,37 @@ svg {
     font-size: 13px;
   }
 }
+
+/* ---- preset folders ---- */
+
+.preset-list .folder > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.folder-head {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+}
+.folder-head.preset-over {
+  background: var(--fill);
+}
+.folder-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  text-transform: uppercase;
+}
+.folder-name small,
+.preset-where {
+  color: var(--text-3);
+  font-weight: 400;
+}
