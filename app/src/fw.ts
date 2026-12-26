@@ -4,12 +4,31 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useSyncExternalStore } from "react";
+import { applyDesc } from "./fwDesc";
 import { encode, INSTANCES, type InstId } from "./fwParams";
 
 export type FwKind = "nam" | "ir";
 
 /** What `loop` takes: v45 a (record / play / overdub), b (stop / play), undo, clear; build 140 the rest. */
 export type LoopAction = "a" | "b" | "undo" | "clear" | "redo" | "half on" | "half off" | "rev on" | "rev off";
+
+/** A preset folder: its places hold slot numbers (1-based). Folder 0, General, has places that may be empty. */
+export interface Folder {
+  name: string;
+  places: (number | null)[];
+}
+
+/** Where preset `i` (0-based) is: its folder, and its place there (1-based). */
+export function folderPlace(folders: Folder[] | undefined, i: number): { folder: number; place: number } | null {
+  for (const [folder, f] of (folders ?? []).entries()) {
+    const at = f.places.indexOf(i + 1);
+    if (at >= 0) return { folder, place: at + 1 };
+  }
+  return null;
+}
+
+/** The number the pedal shows for preset `i` (0-based): with folders, its place in its folder. */
+export const presetNumber = (folders: Folder[] | undefined, i: number) => String(folderPlace(folders, i)?.place ?? i + 1).padStart(2, "0");
 
 export interface FwState {
   connected: boolean;
@@ -21,9 +40,15 @@ export interface FwState {
   namSlots: (string | null)[];
   irSlots: (string | null)[];
   presets: (string | null)[];
+  /** Build 193: the preset folders; empty (or absent): a pedal without them. */
+  folders?: Folder[];
   settings: Record<string, number>;
   unsaved: string[];
   themes: string[];
+  /** The pedal's description (`desc`, build 185 on; fwDesc.ts), item by item; null: older firmware. */
+  desc: string[] | null;
+  /** The last `mem` reply (empty: the firmware has none). */
+  mem: string | null;
   /** The theme in use: [role, RRGGBB or null for a block's own colour]. */
   themeColors: { name: string; colors: [string, string | null][] } | null;
   /** The MIDI CC maps (v55): the global map's entries, then the current preset's. */
@@ -106,6 +131,8 @@ export interface FxModule {
   id: string;
   name: string;
   author: string;
+  /** Build 186: the short description, "" or absent: none. */
+  about?: string;
   knobs: FxKnob[];
 }
 
@@ -188,6 +215,7 @@ export type FwJob =
   | { type: "set"; key: string; value: string }
   /** The chain's blocks in order: a fixed chain's eight (v60e: and the Wah), or a free chain's (v58: up to 12; empty: clear it). */
   | { type: "chain"; order: string[] }
+  | { type: "chainNew"; block: string }
   /** v58: convert the preset's chain to free / fixed, or clear a free one. */
   | { type: "chainAction"; action: "free" | "fixed" | "clear" }
   | { type: "loadPreset"; preset: number }
@@ -229,6 +257,14 @@ export type FwJob =
   /** Build 73, USB: make a NAM slot's fitted filter (the Amp's Fitted Filter engine), or every missing one. */
   | { type: "makeLight"; slot: number }
   | { type: "makeLightAll" }
+  | { type: "movePreset"; from: number; to: number }
+  | { type: "folderNew"; name: string }
+  | { type: "folderName"; folder: number; name: string }
+  | { type: "folderDelete"; folder: number }
+  | { type: "folderMove"; folder: number; to: number }
+  /** `place` 1-based; 0: the end (in General the first empty place). */
+  | { type: "placePreset"; preset: number; folder: number; place: number }
+  | { type: "memory" }
   /** Build 77: effect modules: install a .osfx file (`fxput`), delete / hide one (`fxdel`), show the factory ones again. */
   | { type: "fxInstall"; path: string }
   | { type: "fxInstallMany"; paths: string[] }
@@ -246,6 +282,8 @@ const EMPTY: FwState = {
   settings: {},
   unsaved: [],
   themes: [],
+  desc: null,
+  mem: null,
   themeColors: null,
   ccMap: [],
   ccTargets: [],
@@ -283,8 +321,22 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
+/** The description changed: the tables in fwParams.ts follow it before anything draws. */
+let shownDesc = "";
+/** +1 each time, to draw the pages again. */
+export let descRev = 0;
+function take(next: FwState) {
+  const d = next.desc?.join(" ") ?? "";
+  if (d !== shownDesc) {
+    shownDesc = d;
+    descRev++;
+    applyDesc(next.desc);
+  }
+  fw = next;
+}
+
 listen<FwState>("fw", ({ payload }) => {
-  fw = payload;
+  take(payload);
   notify();
 });
 listen<FwStatus>("fw-status", ({ payload }) => {
@@ -293,7 +345,7 @@ listen<FwStatus>("fw-status", ({ payload }) => {
 });
 invoke<{ state: FwState; status: FwStatus }>("fw_snapshot")
   .then((s) => {
-    fw = s.state;
+    take(s.state);
     if (s.status.seq >= status.seq) status = s.status;
     notify();
   })
@@ -393,7 +445,8 @@ export function chainRows(fields: Record<string, string>, order: InstId[]): Part
 /* ---- UI-only state: the page shown and the block selected ---- */
 
 export type FwTab = "sound" | "models" | "modules" | "settings" | "screen" | "status";
-export type FwDialog = { kind: "save"; preset: number; name: string } | { kind: "rename"; preset: number; name: string } | { kind: "new"; preset: number };
+/** `folder`: the folder the preset goes to once saved or made (build 193). */
+export type FwDialog = { kind: "save"; preset: number; name: string; folder?: number } | { kind: "rename"; preset: number; name: string } | { kind: "new"; preset: number; folder?: number };
 interface FwUi {
   tab: FwTab;
   block: InstId;

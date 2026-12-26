@@ -48,7 +48,7 @@ export type BlockId = "gate" | "drive" | "amp" | "cab" | "eq" | "mod" | "delay" 
 /** v58: the extra copies a free chain may hold (main.c chain_name after the eight, os_dsp.h DSP_XKIND order); firmware
  * build 139: a second Amp and Cab. */
 export type CopyId = "drive2" | "drive3" | "eq2" | "eq3" | "mod2" | "mod3" | "delay2" | "delay3" | "rev2" | "amp2" | "cab2"
-  | "drive4" | "drive5" | "drive6" | "drive7" | "drive8" | "drive9" | "drive10";
+  | "drive4" | "drive5" | "drive6" | "drive7" | "drive8" | "drive9" | "drive10" | "mod4" | "mod5";
 /** Firmware build 177: the parametric amps and the compressors, two of each. */
 export type NewId = "ampsim" | "ampsim2" | "comp" | "comp2";
 /** v60e: the Wah block: its own kind, no main block among the eight (one, instance 17); build 83: the Split (18);
@@ -74,7 +74,7 @@ export interface FwBlock {
 }
 
 export const OD_TYPES = ["Drive", "Red Comp", "RS Comp", "Yellow Dist", "Boost RC", "Boost AC", "Red Drive", "Cruncher", "Face Fuzz", "ST Drive"] as const;
-const OD: FwParam[][] = [
+export const OD_PARAMS: FwParam[][] = [
   [tenth("drive", "Gain"), tenth("tone", "Tone"), pct("mix", "Blend")],
   [tenth("redcomp_output", "Output"), tenth("redcomp_sens", "Sensitivity")],
   [tenth("rscomp_sustain", "Sustain"), tenth("rscomp_level", "Level")],
@@ -122,10 +122,10 @@ const G10: FwParam[] = ["31 Hz:31", "62 Hz:62", "125 Hz:125", "250 Hz:250", "500
   .map((s) => s.split(":"))
   .map(([label, k]) => db(`eq10_${k}`, label, -12, 12))
   .concat([db("eq10_level", "Level", -12, 12)]);
-const EQ: FwParam[][] = [parametric("eq"), G6, G10];
+export const EQ_PARAMS: FwParam[][] = [parametric("eq"), G6, G10];
 
 export const MOD_TYPES = ["Chorus", "Vibrato", "Flanger", "Phaser", "Uni-Vibe", "Tremolo", "Rotary", "Envelope filter", "Detune"] as const;
-const MOD: FwParam[][] = [
+export const MOD_PARAMS: FwParam[][] = [
   [hz("mod_rate", "Rate", 0.1, 5), pct("mod_depth", "Depth"), pct("mod_mix", "Mix")],
   [hz("vib_rate", "Rate", 0.2, 10), pct("vib_depth", "Depth")],
   [hz("flg_rate", "Rate", 0.05, 5), pct("flg_depth", "Depth"), pct("flg_fb", "Feedback", 0.95), pct("flg_mix", "Mix")],
@@ -144,7 +144,7 @@ const NOTE = list("delay_note", "Tap note", TAP_NOTES);
 /** Build 86: Sync: Tempo (the time is the tempo x Tap note, once there is a tempo) or Own (the Time knob; no Tap note). */
 export const SYNC_CHOICES = ["Tempo", "Own"] as const;
 const SYNC = list("delay_sync", "Sync", SYNC_CHOICES);
-const DELAY: FwParam[][] = [
+export const DELAY_PARAMS: FwParam[][] = [
   [TIME, pct("delay_fb", "Feedback", 0.95), pct("delay_mix", "Mix"), SYNC, NOTE],
   [TIME, pct("ana_fb", "Feedback", 1.05), pct("ana_mix", "Mix"), pct("ana_tone", "Tone"), SYNC, NOTE],
   [TIME, pct("tape_fb", "Feedback", 1.05), pct("tape_mix", "Mix"), pct("tape_wow", "Wow/flutter"), pct("tape_age", "Age"), SYNC, NOTE],
@@ -154,7 +154,7 @@ const DELAY: FwParam[][] = [
 
 export const REV_TYPES = ["Room", "Hall", "Plate", "Spring", "Shimmer"] as const;
 const pre = (key: string) => p(key, "Pre-delay", 0, 99, "ms", 1);
-const REV: FwParam[][] = [
+export const REV_PARAMS: FwParam[][] = [
   [tenth("rev_decay", "Decay"), tenth("rev_tone", "Tone"), pct("rev_mix", "Mix")],
   [tenth("hall_decay", "Decay"), pre("hall_pre"), tenth("hall_tone", "Tone"), pct("hall_mix", "Mix")],
   [tenth("plate_decay", "Decay"), pre("plate_pre"), tenth("plate_tone", "Tone"), pct("plate_mix", "Mix")],
@@ -172,7 +172,7 @@ export const CAB_LENGTHS = ["Full", "43 ms", "21 ms", "11 ms", "5 ms"] as const;
 export const BLOCKS: (FwBlock & { id: BlockId })[] = [
   // (build 178: a Type once a gate module is installed)
   { id: "gate", kind: "gate", name: "Gate", module: "gate", on: "gate", type: list("gate_type", "Type", ["Noise Gate"]), params: () => [db("gate_thresh", "Threshold", -80, -20)] },
-  { id: "drive", kind: "drive", name: "OD/FX", module: "odfx", on: "drive_on", type: list("od_type", "Type", OD_TYPES), params: pick(OD) },
+  { id: "drive", kind: "drive", name: "OD/FX", module: "odfx", on: "drive_on", type: list("od_type", "Type", OD_TYPES), params: pick(OD_PARAMS) },
   {
     id: "amp",
     kind: "amp",
@@ -197,17 +197,17 @@ export const BLOCKS: (FwBlock & { id: BlockId })[] = [
       p("cab_hcut", "High cut", 1000, 20000, "hcut", 200),
     ],
   },
-  { id: "eq", kind: "eq", name: "EQ", module: "eq", on: "eq", type: list("eq_type", "Type", EQ_TYPES), params: pick(EQ) },
-  { id: "mod", kind: "mod", name: "Mod", module: "mod", on: "mod", type: list("mod_type", "Type", MOD_TYPES), params: pick(MOD) },
-  { id: "delay", kind: "delay", name: "Delay", module: "delay", on: "delay", type: list("delay_type", "Type", DELAY_TYPES), params: pick(DELAY) },
-  { id: "rev", kind: "rev", name: "Reverb", module: "reverb", on: "rev", type: list("rev_type", "Type", REV_TYPES), params: pick(REV) },
+  { id: "eq", kind: "eq", name: "EQ", module: "eq", on: "eq", type: list("eq_type", "Type", EQ_TYPES), params: pick(EQ_PARAMS) },
+  { id: "mod", kind: "mod", name: "Mod", module: "mod", on: "mod", type: list("mod_type", "Type", MOD_TYPES), params: pick(MOD_PARAMS) },
+  { id: "delay", kind: "delay", name: "Delay", module: "delay", on: "delay", type: list("delay_type", "Type", DELAY_TYPES), params: pick(DELAY_PARAMS) },
+  { id: "rev", kind: "rev", name: "Reverb", module: "reverb", on: "rev", type: list("rev_type", "Type", REV_TYPES), params: pick(REV_PARAMS) },
 ];
 
 /* ---- v58: the free chain (chain.h) ---- */
 
 /** Every block the chain may hold, by the pedal's instance number: the eight, then the copies (build 139: amp2, cab2
  * after the Split). */
-export const INSTANCES: InstId[] = [...BLOCKS.map((b) => b.id), "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "wah", "split", "amp2", "cab2", "drive4", "drive5", "drive6", "drive7", "drive8", "drive9", "drive10",
+export const INSTANCES: InstId[] = [...BLOCKS.map((b) => b.id), "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "wah", "split", "amp2", "cab2", "drive4", "drive5", "drive6", "drive7", "drive8", "drive9", "drive10", "mod4", "mod5",
   "ampsim", "ampsim2", "comp", "comp2"];
 /** Firmware build 139: the second Amp and Cab, and Amps and Cabs in the Split's rows. */
 export const TWO_AMPS_BUILD = 139;
@@ -256,7 +256,7 @@ export const SPLIT_BLOCK: FwBlock = {
   name: "Split",
   module: "split",
   on: "split",
-  params: () => [db("split_lvl_a", "Level A", -60, 12), pan("split_pan_a", "Pan A", -1), db("split_lvl_b", "Level B", -60, 12), pan("split_pan_b", "Pan B", 1)],
+  params: () => [db("split_lvl_a", "Level A", -60, 12), pan("split_pan_a", "Pan A", 0), db("split_lvl_b", "Level B", -60, 12), pan("split_pan_b", "Pan B", 0)],
 };
 /** Firmware build 177: the AMP (a module's parametric amp; none comes with the pedal) and the Comp (its two left OD/FX). */
 const ampBlock = (id: "ampsim" | "ampsim2", name: string): FwBlock =>
@@ -269,7 +269,7 @@ const compBlock = (id: "comp" | "comp2", name: string): FwBlock => ({
   module: "comp",
   on: id,
   type: list(`${id}_type`, "Type", COMP_TYPES),
-  params: (t) => OD[t === 1 ? 2 : 1].map((x, i) => ({ ...x, key: `${id}_k${i}` })),
+  params: (t) => OD_PARAMS[t === 1 ? 2 : 1].map((x, i) => ({ ...x, key: `${id}_k${i}` })),
 });
 const AMP_BLOCKS = [ampBlock("ampsim", "AMP"), ampBlock("ampsim2", "AMP 2")];
 const COMP_BLOCKS = [compBlock("comp", "Comp"), compBlock("comp2", "Comp 2")];
@@ -290,8 +290,8 @@ export const ADD_KINDS: FwBlock[] = [...BLOCKS, WAH_BLOCK, SPLIT_BLOCK, AMP_BLOC
 /** Blocks in a free chain at most (DSP_CHAIN). */
 export const CHAIN_MAX = 12;
 export const kindOf = (id: InstId): KindId => id.replace(/\d+$/, "") as KindId;
-/** OD/FX 4..10, the AMPs and the Comps: only a firmware that reports their `pos_` keys has them. */
-const isReported = (id: InstId) => /^(?:drive(?:[4-9]|10)|(?:ampsim|comp)2?)$/.test(id);
+/** OD/FX 4..10, Mod 4..5 (build 186, which has OD/FX up to 5), the AMPs and the Comps: only a firmware that reports their `pos_` keys has them. */
+const isReported = (id: InstId) => /^(?:drive(?:[4-9]|10)|mod[45]|(?:ampsim|comp)2?)$/.test(id);
 const inFirmware = (id: InstId, build: number, f: Record<string, unknown>) =>
   (build >= TWO_AMPS_BUILD || !newIn139(id)) && (!isReported(id) || `pos_${id}` in f);
 /** How many of a kind a free chain may hold (0: the firmware hasn't the kind): one Gate and Wah; three EQ, Mod and
@@ -516,16 +516,20 @@ export const FOOTSWITCH_ACTIONS = [
   // firmware build 115 (#48): the copies (the block Home shows by that name) and the Wah; build 117 (#57): Per Preset
   ...["OD/FX 2", "OD/FX 3", "EQ 2", "EQ 3", "Mod 2", "Mod 3", "Delay 2", "Delay 3", "Reverb 2", "Wah"].map((n) => `${n} on/off`),
   "Per Preset",
-  // OD/FX 4..10 (after Per Preset, so the older numbers stay)
-  ...[4, 5, 6, 7, 8, 9, 10].map((n) => `OD/FX ${n} on/off`),
+  // after Per Preset, so the older numbers stay: OD/FX 4, 5 and, from build 186, Mod 4, 5 (before: OD/FX 6..10)
+  "OD/FX 4 on/off", "OD/FX 5 on/off", "Not used", "Not used", "Not used", "Mod 4 on/off", "Mod 5 on/off",
   // firmware build 177
   ...["AMP", "AMP 2", "Comp", "Comp 2"].map((n) => `${n} on/off`),
 ];
 /** Build 117: the Stomp job whose setting the loaded preset says (FwSettings: Per Preset footswitches). */
 export const FS_PER_PRESET = FOOTSWITCH_ACTIONS.indexOf("Per Preset");
 /** The jobs the pedal has (f: its status): OD/FX 4..10, the AMPs and the Comps only where it reports their `pos_` keys. */
-export const footswitchJobs = (f: Record<string, unknown>) =>
-  FOOTSWITCH_ACTIONS.slice(0, "pos_ampsim" in f ? undefined : FS_PER_PRESET + ("pos_drive4" in f ? 8 : 1));
+export const footswitchJobs = (f: Record<string, unknown>) => {
+  const jobs = FOOTSWITCH_ACTIONS.slice(0, "pos_ampsim" in f ? undefined : FS_PER_PRESET + ("pos_drive4" in f ? 8 : 1));
+  // before build 186 these were OD/FX 6..10
+  if ("pos_drive6" in f) [6, 7, 8, 9, 10].forEach((n, i) => (jobs[FS_PER_PRESET + 3 + i] = `OD/FX ${n} on/off`));
+  return jobs;
+};
 /** Firmware build 124 (#66): a pedal's footswitch's Action (pedals.h lab_pact; settings pj / pk): Next State, Toggle
  * Controls, the footswitch jobs before Per Preset, then Tuner, Footswitch mode. */
 export const PEDAL_ACTIONS = ["Next State", "Toggle Controls", ...FOOTSWITCH_ACTIONS.slice(0, FS_PER_PRESET), "Tuner", "Footswitch mode"];
@@ -556,6 +560,8 @@ export interface FwSetting extends FwParam {
   themes?: boolean;
   /** Shown only when the pedal reports it (a setting newer builds have). */
   newer?: boolean;
+  /** Not shown when the pedal reports `without` (the custom UI has no Theme). */
+  without?: string;
   /** Firmware issue #49: shown like this only when the pedal reports `needs`; else as `fallback` (the same key, as
    * older builds have it). */
   needs?: string;
@@ -572,7 +578,6 @@ const bitOf = (key: string, bit: number, label: string): FwSetting => ({ ...onof
  */
 export const SETTING_HINTS: Record<string, string> = {
   ui_style: "The look of the pedal's screens",
-  scheme: "Auto: the colours of Theme. Original uses Theme",
   fs_mode: "What the footswitches do now: step presets, switch scenes, switch blocks (Stomp) or run the looper",
   fs_both_tap: "What tapping both footswitches together does",
   fs_both_hold: "What holding both footswitches together does",
@@ -683,6 +688,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       list("knob_fs", "Footswitches in menus", ["As on Home", "Left: back, right: Home", "Left: back, right: press"]),
       // build 111: the knob pressed twice fast on Home opens the menu
       { ...onoff("knob_dbl", "Double press opens it"), newer: true },
+      { ...onoff("dbl_default", "Double press resets"), newer: true },
     ],
   },
   {
@@ -797,10 +803,12 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     title: "Display",
     settings: [
-      { ...list("theme", "Theme", []), themes: true },
-      // the custom UI (main.c: ui_style as enum UI_CSTYLE_*, scheme 0 Auto, then ui_home_custom.c custom_themes)
-      { ...list("ui_style", "Style", ["AEON", "LOFI", "Original", "BRUTAL", "SOFT", "GLASS"]), newer: true },
-      { ...list("scheme", "Colours", ["Auto", "Obsidian Cyan", "Studio Amber", "OLED Mono", "Emerald Stage", "Midnight Violet", "Cozy CRT", "Abyssal Gold", "Tokyo Neon", "Tokyo Night", "Cyber Lime", "Daylight Pure", "Tweed Paper", "E-Ink Mono", "Studio Mint", "Lavender Mist", "Rose Quartz", "Porcelain", "Solarized Light", "Braun Lab", "Retro LCD"]), newer: true },
+      { ...list("theme", "Theme", []), themes: true, without: "ui_style" },
+      // the custom UI (main.c: ui_style as enum UI_CSTYLE_*, scheme from 1, then ui_home_custom.c custom_themes)
+      { ...list("ui_style", "Style", ["AEON", "LOFI", "Original", "BRUTAL", "SOFT", "GLASS", "BOARD", "METRO", "TERMINAL", "VINTAGE", "NEON", "INK", "RACK", "PADS", "BLUEPRINT", "STAGE"]), newer: true },
+      { ...listFrom("scheme", "Colours", 1, ["Obsidian Cyan", "Studio Amber", "OLED Mono", "Emerald Stage", "Midnight Violet", "Cozy CRT", "Abyssal Gold", "Tokyo Neon", "Tokyo Night", "Cyber Lime", "Daylight Pure", "Tweed Paper", "E-Ink Mono", "Studio Mint", "Lavender Mist", "Rose Quartz", "Porcelain", "Solarized Light", "Braun Lab", "Retro LCD"]), newer: true },
+      // the screen's light (fs_bright: the footswitches')
+      { ...p("bright", "Screen brightness", 0.1, 1, "pct", 0.05), newer: true },
       list("name_size", "Preset name size", ["Auto", "Large", "Medium"]),
       list("tiles", "Chain tiles show", ["Setting", "On / Off", "Name only"]),
       onoff("fs_bar", "Footswitch bar"),
@@ -812,7 +820,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       list("msg_time", "Message time", ["1 s", "1.5 s", "3 s", "5 s"]),
       list("show_scenes", "Scenes on Home", ["Always", "When the preset has them"]),
       // firmware #79 (build 142): the Performance Home and block icons
-      { ...list("home_view", "Home screen", ["Performance", "Chain (as before)"]), newer: true },
+      { ...list("home_view", "Home screen", ["Performance", "Chain", "Live"]), newer: true },
       { ...list("tile_names", "Tile labels", ["Icons", "Names (as before)"]), newer: true },
       list("lcd_whole", "Screen updates", ["Faster", "Whole frames"]),
       onoff("dcache", "CPU data cache"),
@@ -834,6 +842,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     title: "Audio",
     settings: [
+      { ...onoff("in_flat", "Input de-emphasis"), newer: true },
       db("in_trim", "Input trim", -12, 12),
       // firmware issue #49: three choices (1 was On, now Lighten first); older builds: on / off
       {
@@ -888,7 +897,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       onoff("screen_share", "Screen sharing"),
     ],
   },
-  { title: "Power", settings: [onoff("charge_usb", "Charge from computer"), list("low_bat", "Low battery warning", ["Off", "5%", "10%", "20%"])] },
+  { title: "Power", settings: [onoff("charge_usb", "Charge from computer"), list("low_bat", "Low battery warning", ["Off", "5%", "10%", "20%"]), { ...onoff("bat_exact", "Exact battery level"), newer: true }] },
   { title: "Info", page: "info", settings: [] },
   { title: "Reset all settings", page: "reset", settings: [] },
 ];
@@ -980,6 +989,9 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   pc_off: 0,
   midi_send: 79, // Program change, scenes, blocks, tuner, mapped CCs (not tap tempo, clock)
   midi_ports: 3, // USB and Bluetooth MIDI, no thru
+  bat_exact: 1,
+  dbl_default: 1,
+  in_flat: 1,
   knob_dbl: 1, // build 111
   fs_mode: 0,
   fs_both_tap: 0,
@@ -1040,6 +1052,7 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   fs_to_scenes: 0,
   list_hold: 0,
   show_scenes: 0,
+  bright: 1,
   home_view: 0,
   tile_names: 0,
   turn_load: 0,

@@ -302,7 +302,7 @@ function PedalRow({ m, busy, onOpen }: { m: FxModule; busy: boolean; onOpen: () 
   const fromFile = m.where === "installed";
   return (
     <tr className={`fx-row fx-${m.where}`} {...rowProps(onOpen)}>
-      <NameCell kind={m.kind} name={m.name} onOpen={onOpen} sub={fromFile ? `${m.id}, version ${m.ver}${m.author ? `, by ${m.author}` : ""}` : null} />
+      <NameCell kind={m.kind} name={m.name} onOpen={onOpen} sub={[m.about, fromFile ? `${m.id}, version ${m.ver}${m.author ? `, by ${m.author}` : ""}` : null].filter(Boolean).join(" · ") || null} />
       <td>{blockOf(m.kind).name}</td>
       <td>{isStereo(m) ? "Stereo" : "Mono"}</td>
       <td className="fx-num">{isFixed(m) ? "—" : sizeText(m.size)}</td>
@@ -441,10 +441,11 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
         <div className="fx-detail-action">{action}</div>
       </header>
 
-      <p className={`fx-detail-text ${e?.description || builtIn ? "" : "fx-detail-none"}`}>
+      <p className={`fx-detail-text ${m?.about || e?.description || builtIn ? "" : "fx-detail-none"}`}>
+        {m?.about && <>{m.about}. </>}
         {e?.description || (builtIn
           ? `Comes with the firmware. ${m && isFixed(m) ? `It's what the ${block.name} block plays unless you choose another module there, and it can't be deleted.` : `Choose it in the ${block.name} block's Type list. Deleting it only hides it from the pedal's lists, and Install brings it back without a file.`}`
-          : "Its author didn't write a description.")}
+          : m?.about ? "" : "Its author didn't write a description.")}
       </p>
       {e?.offer === "needsFirmware" && <Message tone="warn">{formatText(e, null)}.</Message>}
 

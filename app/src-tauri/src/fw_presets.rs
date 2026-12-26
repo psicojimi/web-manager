@@ -20,16 +20,28 @@ use serde::{Deserialize, Serialize};
 use crate::fw::Kind;
 use crate::fw_convert::crc32;
 
-pub const PRESET_COUNT: usize = 100;
+pub const PRESET_COUNT: usize = 300;
 pub const SECTOR: usize = 0x1000;
 pub const PRESET_NAME: usize = 24;
 pub const PRESET_KEY: usize = 16;
 pub const PRESET_MAX: usize = 200;
 const PRESET_HDR: usize = 16;
-pub const SLOT_COUNT: usize = 100;
+pub const SLOT_COUNT: usize = 200;
 pub const SLOT_HDR: usize = 72;
 /// amp_model / cab_ir = 100: the last USB upload (RAM only).
 pub const M_USB: u32 = 100;
+/// The picker's value of a slot (0-based): slots after the 100th are values 101 on (build 186), 100 stays the upload.
+pub fn slot_entry(slot: usize) -> u32 {
+    if slot < M_USB as usize { slot as u32 } else { slot as u32 + 1 }
+}
+/// The slot of a picker value; None: the USB upload.
+pub fn entry_slot(v: u32) -> Option<usize> {
+    match v.cmp(&M_USB) {
+        std::cmp::Ordering::Less => Some(v as usize),
+        std::cmp::Ordering::Equal => None,
+        std::cmp::Ordering::Greater => Some(v as usize - 1),
+    }
+}
 /// The largest image `upload` takes (main.c UPLOAD_MAX).
 pub const UPLOAD_MAX: usize = 16512;
 pub const FORMAT: u32 = 1;
@@ -50,7 +62,12 @@ pub const SLOT_KEYS: [(Kind, &str, Option<&str>); 4] =
 /// presets.c preset_offset: preset i (0-based).
 pub fn preset_offset(i: usize) -> u32 {
     assert!(i < PRESET_COUNT);
-    if i < 20 { 0x00F6_0000 + i as u32 * 0x1000 } else { 0x003E_0000 + (i as u32 - 20) * 0x1000 }
+    let i = i as u32;
+    match i {
+        0..=19 => 0x00F6_0000 + i * 0x1000,
+        20..=99 => 0x003E_0000 + (i - 20) * 0x1000,
+        _ => 0x00DB_0000 + (i - 100) * 0x1000,
+    }
 }
 
 /// slots.c slot_offset: slot i (0-based) of a kind.
@@ -62,7 +79,9 @@ pub fn slot_offset(kind: Kind, i: usize) -> u32 {
         Kind::Nam => (0x00EE_0000, 0x0020_0000, 0x0043_0000),
         Kind::Ir => (0x00F0_8000, 0x002A_0000, 0x004F_8000),
     };
-    if i >= 50 {
+    if i >= 100 {
+        (if matches!(kind, Kind::Nam) { 0x0090_0000 } else { 0x00A9_0000 }) + (i - 100) * size
+    } else if i >= 50 {
         b3 + (i - 50) * size
     } else if i >= 10 {
         b2 + (i - 10) * size
@@ -162,10 +181,10 @@ impl Preset {
         Ok(s)
     }
 
-    /// The slot a key refers to: its value (missing: the default, slot 1), if a whole number 0..=100.
+    /// The slot a key refers to: its value (missing: the default, slot 1), if a whole number 0..=200.
     pub fn slot_ref(&self, key: &str) -> Option<u32> {
         let v = self.values.iter().find(|(k, _)| k == key).map_or(0.0, |(_, v)| *v);
-        (v.is_finite() && v >= 0.0 && v <= M_USB as f32 && v.fract() == 0.0).then_some(v as u32)
+        (v.is_finite() && v >= 0.0 && v <= SLOT_COUNT as f32 && v.fract() == 0.0).then_some(v as u32)
     }
 
     /// Point `key` (and its scened copies that pointed at the same slot) at slot `new` (0-based).
@@ -267,6 +286,11 @@ pub struct SlotRef {
 pub struct PresetEntry {
     /// Its number on the pedal it came from (1-based).
     pub number: Option<usize>,
+    /// Build 193: its folder's name (absent: General) and its place there (1-based).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<usize>,
     pub name: String,
     /// Every entry, in order: [key, value] (a list, not an object: the CC map's keys repeat).
     pub values: Vec<(String, f32)>,
@@ -578,7 +602,7 @@ pub fn preset_for(pack: &Pack, plan: &ImportPlan, i: usize) -> Result<Preset, St
     let mut p = e.preset();
     for (((_, key, _), r), s) in SLOT_KEYS.iter().zip(e.refs()).zip([pp.nam, pp.ir, pp.nam2, pp.ir2]) {
         if let (Some(r), Some(s)) = (r, s) {
-            p.remap(key, r.slot as u32 - 1, plan.slots[s].slot - 1);
+            p.remap(key, slot_entry(r.slot - 1), slot_entry(plan.slots[s].slot - 1) as usize);
         }
     }
     Ok(p)
@@ -640,6 +664,14 @@ pub mod tests {
         assert_eq!(slot_offset(Kind::Ir, 10), 0x2A0000);
         assert_eq!(slot_offset(Kind::Ir, 99), 0x680000);
         assert_eq!(slot_offset(Kind::Nam, 50), 0x430000);
+        // build 186 (presets.c, slots.c): after the 100th
+        assert_eq!(preset_offset(100), 0xDB0000);
+        assert_eq!(preset_offset(299), 0xE77000);
+        assert_eq!(slot_offset(Kind::Nam, 100), 0x900000);
+        assert_eq!(slot_offset(Kind::Ir, 100), 0xA90000);
+        assert_eq!(slot_offset(Kind::Ir, 199) + 0x8000, 0xDB0000);
+        assert_eq!((slot_entry(99), slot_entry(100), slot_entry(199)), (99, 101, 200));
+        assert_eq!((entry_slot(100), entry_slot(101)), (None, Some(100)));
     }
 
     /// Keys this Manager doesn't know (from newer firmware) go through a sector, an export file and an import unchanged
@@ -654,7 +686,7 @@ pub mod tests {
         assert_eq!(Preset::parse(&p.sector().unwrap()).unwrap(), p);
         let a = model(Kind::Nam, "Amp A", 3, 900);
         let ha = check_image(Kind::Nam, &a).unwrap();
-        let entry = PresetEntry { number: Some(1), name: "Future".into(), values: values.clone(), nam: Some(slot_ref(Kind::Nam, &ha, 0, true)), ir: None, nam2: None, ir2: None, notes: vec![] };
+        let entry = PresetEntry { number: Some(1), folder: None, place: None, name: "Future".into(), values: values.clone(), nam: Some(slot_ref(Kind::Nam, &ha, 0, true)), ir: None, nam2: None, ir2: None, notes: vec![] };
         let images: BTreeMap<String, Vec<u8>> = [(slot_file(Kind::Nam, ha.payload_crc, true), a)].into();
         let dir = std::env::temp_dir().join(format!("os-keys-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
@@ -693,6 +725,8 @@ pub mod tests {
         let hb = check_image(Kind::Ir, &b).unwrap();
         let entry = |n: usize, name: &str| PresetEntry {
             number: Some(n),
+            folder: None,
+            place: None,
             name: name.into(),
             values: vec![("amp_model".into(), 0.0), ("cab_ir".into(), 2.0)],
             nam: Some(slot_ref(Kind::Nam, &ha, 0, false)),
@@ -745,6 +779,8 @@ pub mod tests {
         let (fa, fa2, fc2) = ("nam.osslot".to_string(), "nam2.osslot".to_string(), "ir.osslot".to_string());
         let entry = PresetEntry {
             number: Some(1),
+            folder: None,
+            place: None,
             name: "Two".into(),
             values: values.clone(),
             nam: Some(slot_ref_in(fa.clone(), &ha, 0)),

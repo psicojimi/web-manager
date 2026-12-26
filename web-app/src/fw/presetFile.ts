@@ -1,10 +1,11 @@
 // Preset files, the same as the desktop Manager's (app/src-tauri/src/fw_presets.rs): a zip with preset.json (.ospreset) or
 // presets.json (.ospresets), and the NAM models and IRs the presets use, each once.
+import { slotEntry } from "./fwSlots";
 import type { StoredPreset } from "./presetImage";
 import { checkSlotImage, type SlotHead, type SlotKind } from "./slotImage";
 import { unzip, zip, type Files } from "./zip";
 
-/** A model or IR that a preset uses: its slot (1…100) on the pedal it came from, and its name there. */
+/** A model or IR that a preset uses: its slot (1…200) on the pedal it came from, and its name there. */
 export interface SlotName {
   slot: number;
   name: string;
@@ -19,6 +20,9 @@ export const kindOf = (role: SlotRole): SlotKind => (role.startsWith("nam") ? "n
 export interface FilePreset extends StoredPreset {
   /** Its number on the pedal it came from. */
   number: number | null;
+  /** Its folder on that pedal (build 193; none for General), and its place there (1-based). */
+  folder?: string;
+  place?: number;
   slots: Partial<Record<SlotRole, SlotName>>;
   /** What isn't in the file, and why. */
   notes?: string[];
@@ -50,7 +54,7 @@ const hex = (crc: number) => crc.toString(16).padStart(8, "0");
 
 export function packFile(pack: PresetPack): Uint8Array<ArrayBuffer> {
   const { exported, firmware, presets, images = new Map() } = pack;
-  const one = ({ number, name, values, slots, notes = [] }: FilePreset) => {
+  const one = ({ number, folder, place, name, values, slots, notes = [] }: FilePreset) => {
     const refs = ROLES.map((role) => {
       const s = slots[role];
       const image = s?.file && images.get(s.file);
@@ -60,6 +64,8 @@ export function packFile(pack: PresetPack): Uint8Array<ArrayBuffer> {
     const named = ROLES.filter((role) => slots[role] && !slots[role].file);
     return {
       number,
+      ...(folder ? { folder } : {}),
+      ...(place ? { place } : {}),
       name,
       values,
       nam: null,
@@ -96,7 +102,7 @@ function parsePack(json: string, files: Files): PresetPack {
   const d = JSON.parse(json);
   if (d?.format !== 1) throw new Error("It comes from a newer version.");
   const list: unknown = Array.isArray(d.presets) ? d.presets : [d];
-  if (!Array.isArray(list) || !list.length || list.length > 100) throw new Error("It holds no presets.");
+  if (!Array.isArray(list) || !list.length || list.length > 300) throw new Error("It holds no presets.");
   const images: Files = new Map();
   const presets = list.map((p): FilePreset => {
     const ok =
@@ -118,8 +124,10 @@ function parsePack(json: string, files: Files): PresetPack {
       images.set(from.file, image);
       slots[role].file = from.file;
     }
-    const number = Number.isInteger(p.number) && p.number >= 1 && p.number <= 100 ? p.number : null;
-    return { number, name: p.name, values: p.values, slots };
+    const number = Number.isInteger(p.number) && p.number >= 1 && p.number <= 300 ? p.number : null;
+    const folder = typeof p.folder === "string" && /^[\x20-\x7e]{1,23}$/.test(p.folder) ? p.folder : undefined;
+    const place = Number.isInteger(p.place) && p.place >= 1 && p.place <= 300 ? p.place : undefined;
+    return { number, name: p.name, values: p.values, slots, ...(folder ? { folder } : {}), ...(place ? { place } : {}) };
   });
   return { exported: String(d.exported ?? ""), firmware: typeof d.firmware === "string" ? d.firmware : null, presets, images };
 }
@@ -128,7 +136,7 @@ function parsePack(json: string, files: Files): PresetPack {
 
 const plain = (name: string) => name.replace(/_/g, " ").trim();
 
-/** Where a file's models and IRs go: `slot` 1…100; `there`: the pedal has it in that slot already. */
+/** Where a file's models and IRs go: `slot` 1…200; `there`: the pedal has it in that slot already. */
 export type Models = Map<string, { kind: SlotKind; name: string; slot: number; there: boolean }>;
 /** What a pedal's slots hold; null: empty. */
 export type Heads = Record<SlotKind, (Pick<SlotHead, "crc" | "length"> | null)[]>;
@@ -172,10 +180,10 @@ export function fitSlots(p: FilePreset, models: Models, names: Record<SlotKind, 
       missing.push(plain(from.name));
       continue;
     }
-    // (counted from 0 in the values; a scene's own value follows if it was the same slot)
-    to -= 1;
+    // (the picker's value; a scene's own value follows if it was the same slot)
+    to = slotEntry(to - 1);
     const own = values.find(([k]) => k === key);
-    for (const v of values) if (/^[2-4]/.test(v[0]) && v[0].slice(1) === key && v[1] === from.slot - 1) v[1] = to;
+    for (const v of values) if (/^[2-4]/.test(v[0]) && v[0].slice(1) === key && v[1] === slotEntry(from.slot - 1)) v[1] = to;
     if (own) own[1] = to;
     else if (to) values.push([key, to]);
   }

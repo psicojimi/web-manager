@@ -11,8 +11,8 @@ export interface StoredPreset {
   values: [string, number][];
 }
 
-/** Where preset `n` (1…100) is. */
-export const presetOffset = (n: number) => (n <= 20 ? 0xf60000 + (n - 1) * 0x1000 : 0x3e0000 + (n - 21) * 0x1000);
+/** Where preset `n` (1…300; over 100 from build 186) is. */
+export const presetOffset = (n: number) => (n <= 20 ? 0xf60000 + (n - 1) * 0x1000 : n <= 100 ? 0x3e0000 + (n - 21) * 0x1000 : 0xdb0000 + (n - 101) * 0x1000);
 
 const CRC = Array.from({ length: 256 }, (_, n) => {
   let c = n;

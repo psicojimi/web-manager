@@ -2,9 +2,11 @@
 // them, saved as files, and put back into empty places only, so a copy never takes the place of anything.
 import { logDebug } from "../ble/debugLog";
 import { fitSlots, kindOf, nameImage, packFile, placeModels, places, readPackFile, ROLES, SLOT_KEYS, type FilePreset, type Heads, type PresetPack, type SlotName } from "../fw/presetFile";
+import { entrySlot, USB_VALUE } from "../fw/fwSlots";
 import { buildSector, crc32, parseFlashRead, parseImage, PRESET_HEAD, PRESET_SECTOR, presetOffset, readHead } from "../fw/presetImage";
 import { checkSlotImage, readSlotHead, SLOT_HEAD, slotOffset, type SlotKind } from "../fw/slotImage";
-import { askPedal, getFwState, presetTitle, readSlots, refreshPresets, sendBytes } from "./fwStore";
+import { findSlot, FOLDERS_MAX } from "../fw/folders";
+import { askPedal, getFwState, newFolder, placePreset, presetTitle, readSlots, refreshFolders, refreshPresets, sendBytes } from "./fwStore";
 
 export class Cancelled extends Error {}
 export interface Job {
@@ -34,8 +36,9 @@ async function readFlash(offset: number, length: number): Promise<Uint8Array> {
 }
 
 const slotNames = (kind: SlotKind) => getFwState()[kind === "nam" ? "namSlots" : "irSlots"];
-/** The value that means the last model or IR sent to the pedal's memory without saving it. */
-const UNSAVED = 100;
+/** The value (fwSlots USB_VALUE) that means the last model or IR sent to the pedal's memory without saving it. */
+const UNSAVED = USB_VALUE;
+const VALUE_MAX = 200;
 
 /** Copies these presets out of the pedal, with their models and IRs. */
 export async function readPresets(numbers: number[], job: Job): Promise<PresetPack> {
@@ -74,15 +77,17 @@ export async function readPresets(numbers: number[], job: Job): Promise<PresetPa
         notes.push(`Its ${KIND_NAMES[kind]} isn't saved in a slot.`);
         continue;
       }
-      if (!Number.isInteger(at) || at < 0 || at > UNSAVED) continue;
+      if (!Number.isInteger(at) || at < 0 || at > VALUE_MAX) continue;
       check(job);
       const id = `${kind}${at}`;
-      if (!read.has(id)) read.set(id, await readSlot(kind, at + 1));
+      if (!read.has(id)) read.set(id, await readSlot(kind, (entrySlot(at, VALUE_MAX) ?? 0) + 1));
       const got = read.get(id)!;
       if (typeof got === "string") notes.push(got);
       else slots[role] = got;
     }
-    out.push({ ...p, number, slots, notes });
+    const where = findSlot(getFwState().folders, number);
+    const folder = where && where.folder > 0 ? getFwState().folders![where.folder].name : undefined;
+    out.push({ ...p, number, slots, notes, ...(where ? { folder, place: where.place + 1 } : {}) });
   }
   if (!out.length) throw new Error("There is no preset to copy.");
   return { exported: new Date().toISOString(), firmware: version, presets: out, images };
@@ -189,6 +194,27 @@ export interface ImportResult {
 
 const KEEPS_PICK_BUILD = 139;
 
+/** An imported preset to the folder it was in (made if there is none of that name), or in General to its place if that
+ * one is empty. A pedal without folders leaves it where it is. */
+async function backToPlace(slot: number, folder?: string, place?: number): Promise<string | null> {
+  if (!getFwState().folders) return null;
+  await refreshFolders(); // (the pedal looks at its slots, and so knows the one just written)
+  let folders = getFwState().folders;
+  if (!folders) return null;
+  if (!folder) {
+    if (place && !folders[0].places[place - 1]) await placePreset(slot, 0, place);
+    return null;
+  }
+  let f = folders.findIndex((x, i) => i > 0 && x.name === folder);
+  if (f < 0) {
+    if (folders.length >= FOLDERS_MAX || !(await newFolder(folder))) return `there is no room for its folder “${folder}”: it is in General.`;
+    folders = getFwState().folders!;
+    f = folders.findIndex((x, i) => i > 0 && x.name === folder);
+  }
+  if (f > 0) await placePreset(slot, f);
+  return null;
+}
+
 /** Puts the models and IRs, then the presets, in their places. Stops at the first that fails; what is done stays. */
 export async function importPresets(pack: PresetPack, list: Placed[], heads: Heads, job: Job): Promise<ImportResult> {
   const todo = list.filter((p): p is Placed & { to: number } => p.to != null);
@@ -202,7 +228,7 @@ export async function importPresets(pack: PresetPack, list: Placed[], heads: Hea
   // (made before anything is written, in case one can't be)
   const ready = todo.map(({ from, to }) => {
     const { preset, missing } = fitSlots(from, models, names);
-    return { to, label: `${to} · ${presetTitle(from.name)}`, sector: buildSector(preset), missing };
+    return { to, label: `${to} · ${presetTitle(from.name)}`, sector: buildSector(preset), missing, folder: from.folder, place: from.place };
   });
 
   const result: ImportResult = { done: 0, notes: [] };
@@ -214,11 +240,14 @@ export async function importPresets(pack: PresetPack, list: Placed[], heads: Hea
       job.progress(step++ / total, `${KIND_NAMES[m.kind]} “${m.name}”`);
       await writeModel(m.kind, m.slot, images.get(file)!);
     }
-    for (const { to, label, sector, missing } of ready) {
+    // (by their places, so that a folder gets its presets in their order)
+    for (const { to, label, sector, missing, folder, place } of [...ready].sort((a, b) => (a.place ?? 999) - (b.place ?? 999))) {
       check(job);
       job.progress(step++ / total, label);
       await writePreset(to, sector);
       result.done += 1;
+      const note = await backToPlace(to, folder, place);
+      if (note) result.notes.push(`${label}: ${note}`);
       if (missing.length) result.notes.push(`${label}: this pedal doesn't have ${missing.map((m) => `“${m}”`).join(" or ")}. Pick another model or IR in it.`);
     }
   } catch (err) {

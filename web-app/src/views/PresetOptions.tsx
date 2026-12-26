@@ -42,7 +42,7 @@ export function PresetOptionsSheet({ onClose, onSaveAs }: { onClose: () => void;
     );
 
   return (
-    <Sheet title={`Preset ${slotText(active.id)}`} onClose={onClose}>
+    <Sheet title={`Preset ${slotText(active.no)}`} onClose={onClose}>
       <div className="preset-options">
         <NameForm key={active.id} initial={active.name} yes="Rename" onSubmit={(name) => renamePreset(active.id, name)} />
         <div className="settings">

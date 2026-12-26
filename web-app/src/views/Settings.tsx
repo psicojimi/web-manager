@@ -8,12 +8,14 @@ import { MidiPage } from "../midi/Midi";
 import { nativeApp } from "../nativeApp";
 import { useMedia, WIDE } from "../ui/hooks";
 import { currentTheme, saveTheme, THEMES } from "../ui/theme";
+import { MemoryPage } from "./Memory";
 import { SettingControl, shownSettings, Switch } from "./Controls";
 
 const APP_SECTIONS: { id: SettingsSection; title: string }[] = [
   { id: "look", title: "App theme" },
   { id: "remote", title: "Remote control" },
   { id: "device", title: "Pedal status" },
+  { id: "memory", title: "Memory" },
   { id: "console", title: "Console" },
 ];
 
@@ -337,6 +339,8 @@ export function SettingsView() {
         <Remote />
       ) : open === "device" ? (
         <Device />
+      ) : open === "memory" ? (
+        <MemoryPage />
       ) : (
         <Console />
       )}

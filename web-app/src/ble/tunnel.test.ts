@@ -401,3 +401,45 @@ describe("OpenStompLink: what the person does reaches the pedal", () => {
     link.disconnect();
   });
 });
+
+describe("command timeout", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("waits while a long list is still coming, and gives up when only status goes on", async () => {
+    vi.useFakeTimers();
+    const transport = new FakeTransport();
+    const link = new OpenStompLink(transport);
+    await link.connect();
+    const synced = [0xf0, 0x7d, 0x4f, 0x53, KIND.SYNCED, 0, 0xf7];
+    transport.emit(new Uint8Array(synced));
+    const text = (line: string) =>
+      transport.emit(new Uint8Array([0xf0, 0x7d, 0x4f, 0x53, KIND.TEXT, ...new TextEncoder().encode(line), 0xf7]));
+
+    const list = link.sendCommand("presets");
+    for (let i = 1; i <= 5; i++) {
+      await vi.advanceTimersByTimeAsync(4000);
+      text(`${i} (empty)\n`);
+    }
+    text("ok presets\n");
+    await expect(list).resolves.toHaveLength(6);
+
+    const lost = expect(link.sendCommand("slots")).rejects.toThrow("timed out");
+    for (let i = 0; i < 10; i++) {
+      text("t=1.0\n");
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    await lost;
+
+    const order: string[] = [];
+    const sent = () => transport.sent.length;
+    void link.sendCommand("presets", undefined, undefined, true).then(() => order.push("list"));
+    const before = sent();
+    const change = link.sendCommand("amp 1").then((l) => order.push(l[0]));
+    expect(sent()).toBeGreaterThan(before); // (without waiting for the list)
+    text("ok presets\n");
+    text("ok amp\n");
+    await change;
+    expect(order).toEqual(["list", "ok amp"]);
+    link.disconnect();
+  });
+});

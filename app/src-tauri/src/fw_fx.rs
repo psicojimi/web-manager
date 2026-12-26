@@ -96,6 +96,8 @@ pub struct Module {
     pub id: String,
     pub name: String,
     pub author: String,
+    /// Build 186: the short description (`about=`), "" none.
+    pub about: String,
     pub knobs: Vec<Knob>,
 }
 
@@ -206,6 +208,7 @@ pub fn parse_fxinfo(line: &str) -> Option<Module> {
         id: get("id").map(percent_decode).unwrap_or_default(),
         name: get("name").map(percent_decode).unwrap_or_default(),
         author: get("author").map(percent_decode).unwrap_or_default(),
+        about: get("about").map(percent_decode).unwrap_or_default(),
         knobs,
     })
 }

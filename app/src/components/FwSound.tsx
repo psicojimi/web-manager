@@ -10,7 +10,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { useReveal } from "./useReveal";
 import { DRAG_START } from "../controls";
 import { FunnelSimpleIcon, InfoIcon, TrashIcon, WaveformIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
-import { chainOrder, chainRows, fwJob, fwNormalize, fwSet, isFreeChain, normalizeOf, num, setFwUi, useFw, useFwStatus, useFwUi, type FxModule } from "../fw";
+import { presetNumber, chainOrder, chainRows, fwJob, fwNormalize, fwSet, isFreeChain, normalizeOf, num, setFwUi, useFw, useFwStatus, useFwUi, type FxModule } from "../fw";
 import {
   ADD_KINDS,
   BLOCKS,
@@ -54,8 +54,8 @@ import { ACT, MidiButton, useMidiTarget } from "../midi/Midi";
 import { LevelMeter } from "./FwMixer";
 import { meterText, parseLvb } from "../fwLevels";
 import FwEq from "./FwEq";
-import { locate, models, switchModel } from "../fwSlots";
-import { installedModule, isInstalledNum, isStereo, typeChoices, typeName, typeParams } from "../fwModules";
+import { entrySlot, locate, models, switchModel, usbEntry } from "../fwSlots";
+import { installedModule, typeAbout, isInstalledNum, isStereo, typeChoices, typeName, typeParams } from "../fwModules";
 import "./Chain.css";
 import "./CurrentPreset.css";
 import "./Detail.css";
@@ -85,6 +85,7 @@ function StickySave() {
   const busy = useFw((s) => s.busy != null);
   const shown = useFwUi((s) => s.headerHidden);
   const preset = num(f, "preset") ?? 0;
+  const no = presetNumber(useFw((s) => s.folders), preset - 1);
   if (!shown || preset <= 0) return <div className="fw-sticky" />;
   const name = presets[preset - 1];
   const edited = f.edited === "1";
@@ -92,7 +93,7 @@ function StickySave() {
     <div className="fw-sticky">
       <div className="fw-sticky-save">
         <span className="fw-sticky-name">
-          <span className="current-label">P{two(preset)}</span> {name ?? "…"}
+          <span className="current-label">P{no}</span> {name ?? "…"}
           {edited && (
             <span className="fw-sticky-edited">
               <span className="current-dot" /> Unsaved changes
@@ -102,7 +103,7 @@ function StickySave() {
         <button
           className={`button button-small ${edited ? "button-primary" : ""}`}
           disabled={busy}
-          title={`Save into preset ${two(preset)} (Ctrl+S)`}
+          title={`Save into preset ${no} (Ctrl+S)`}
           onClick={() => fwJob({ type: "savePreset", preset: preset - 1, name: name ?? "" })}
         >
           Save
@@ -117,6 +118,7 @@ function Current() {
   const presets = useFw((s) => s.presets);
   const busy = useFw((s) => s.busy != null);
   const preset = num(f, "preset") ?? 0;
+  const no = presetNumber(useFw((s) => s.folders), preset - 1);
   const edited = f.edited === "1";
   const name = preset > 0 ? presets[preset - 1] : null;
   const canSave = preset > 0 && !busy;
@@ -157,7 +159,7 @@ function Current() {
     <header className="current">
       <div className="current-main">
         <div className="current-meta">
-          <span className="current-label">{preset > 0 ? `P${two(preset)}` : "No preset loaded"}</span>
+          <span className="current-label">{preset > 0 ? `P${no}` : "No preset loaded"}</span>
           {pvol != null && Math.abs(pvol) >= 0.25 && (
             <span className="current-volume" title="This preset's volume (Mixer), apart from the master knob">
               Volume {formatValue(PRESET_VOLUME, pvol)}
@@ -183,7 +185,7 @@ function Current() {
           >
             Save As…
           </button>
-          <button className={`button ${edited ? "button-primary" : ""}`} disabled={!canSave} title={preset > 0 ? (edited ? `Save into preset ${two(preset)} (Ctrl+S)` : `No unsaved changes; saves the sound as it is now into preset ${two(preset)} (Ctrl+S)`) : undefined} onClick={save}>
+          <button className={`button ${edited ? "button-primary" : ""}`} disabled={!canSave} title={preset > 0 ? (edited ? `Save into preset ${no} (Ctrl+S)` : `No unsaved changes; saves the sound as it is now into preset ${no} (Ctrl+S)`) : undefined} onClick={save}>
             Save
           </button>
         </div>
@@ -352,8 +354,9 @@ function slotName(id: SlotBlock, f: Record<string, string>, nam: (string | null)
   const n = Math.round(i);
   const slots = kindOf(id) === "amp" ? nam : ir;
   // the USB upload's entry is the slot count (50 before v38, 100 from v38)
-  if (slots.length > 0 && n === slots.length) return `USB: ${loaded?.replace(/_/g, " ") ?? ""}`;
-  return slots[n] ?? loaded?.replace(/_/g, " ") ?? "—";
+  const slot = entrySlot(n, slots.length);
+  if (slots.length > 0 && slot == null) return `USB: ${loaded?.replace(/_/g, " ") ?? ""}`;
+  return slots[slot ?? 0] ?? loaded?.replace(/_/g, " ") ?? "—";
 }
 
 function moveTo(order: InstId[], id: InstId, to: number) {
@@ -471,6 +474,7 @@ function Chain() {
     if (!moved && !row?.added && nextOrder.join() === liveOrder.join()) return;
     if (moved) fwSet(rowKey(row.id), row.lane);
     if (nextOrder.join() !== liveOrder.join()) fwJob({ type: "chain", order: nextOrder });
+    if (row?.added) fwJob({ type: "chainNew", block: row.id });
     if (row?.added && row.lane) fwSet(rowKey(row.id), row.lane);
     setSent(next);
   };
@@ -847,14 +851,14 @@ function Detail() {
     const entry = cur == null ? null : Math.round(cur);
     const loaded = f[SLOT_LOADED[block.id]];
     const slots = isAmp ? nam : ir;
-    const usb = (isAmp ? usbNam : usbIr) ?? (slots.length > 0 && entry === slots.length ? (loaded && loaded !== "none" && loaded !== "LOADFAIL" ? loaded.replace(/_/g, " ") : "last upload") : null);
+    const usb = (isAmp ? usbNam : usbIr) ?? (slots.length > 0 && entry === usbEntry(slots.length) ? (loaded && loaded !== "none" && loaded !== "LOADFAIL" ? loaded.replace(/_/g, " ") : "last upload") : null);
     const list = models(slots, usb);
     const at = entry == null ? null : locate(list, entry);
     const model = at ? list[at[0]] : null;
     title = (
       <div className="fw-model-pick">
         <FwPicker
-          items={list.map((m, i) => ({ value: i, label: m.variants.length > 1 ? `${m.name}  (${m.variants.length})` : m.name, number: m.variants[0].usb ? "USB" : two(m.variants[0].entry + 1) }))}
+          items={list.map((m, i) => ({ value: i, label: m.variants.length > 1 ? `${m.name}  (${m.variants.length})` : m.name, number: m.variants[0].usb ? "USB" : two((entrySlot(m.variants[0].entry, slots.length) ?? 0) + 1) }))}
           value={at ? at[0] : null}
           text={model ? model.name : slotName(block.id, f, nam, ir)}
           disabled={!editable || list.length === 0}
@@ -865,7 +869,7 @@ function Detail() {
             <span className="fw-eq-preset-label">Variant</span>
             <FwPicker
               small
-              items={model.variants.map((v) => ({ value: v.entry, label: v.variant, number: two(v.entry + 1) }))}
+              items={model.variants.map((v) => ({ value: v.entry, label: v.variant, number: two((entrySlot(v.entry, slots.length) ?? 0) + 1) }))}
               value={entry}
               disabled={!editable}
               onPick={(e) => fwSet(key, e)}
@@ -911,6 +915,7 @@ function Detail() {
           )}
         </div>
       </header>
+      {block.type && typeAbout(block, modules, type) && <p className="fw-note fw-module-note">{typeAbout(block, modules, type)}</p>}
       {module && (
         <p className="fw-note fw-module-note">
           Effect module{module.author ? ` by ${module.author}` : ""}, version {module.ver}

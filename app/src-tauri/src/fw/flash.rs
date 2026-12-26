@@ -62,10 +62,12 @@ impl Worker {
         };
         self.read_slots()?;
         self.read_presets()?;
-        let total: usize = fw_data::AREAS.iter().map(|a| a.1.div_ceil(fw_data::READ_CHUNK) as usize).sum();
+        let version = self.state().version.clone();
+        let wanted = fw_data::areas_for(version.as_deref());
+        let total: usize = wanted.iter().map(|a| a.1.div_ceil(fw_data::READ_CHUNK) as usize).sum();
         let mut done = 0;
         let mut areas = Vec::new();
-        for &(off, len) in &fw_data::AREAS {
+        for &(off, len) in wanted {
             let mut d = Vec::with_capacity(len as usize);
             for (at, n) in pieces(len, fw_data::READ_CHUNK) {
                 if self.shared.cancel.load(Ordering::SeqCst) {
@@ -120,7 +122,10 @@ impl Worker {
         if !allow_other && (!meta.same_unit(&unit) || other_model) {
             return Ok(Some(Err("This data backup was made on another pedal. Confirm that it should go on this one to put it back.".into())));
         }
-        let blocks = fw_data::blocks();
+        if areas.len() > fw_data::areas_for(self.state().version.as_deref()).len() {
+            return Ok(Some(Err(format!("This data backup has presets or slots beyond 100: the pedal needs Open Stomp build {} or later.", fw_data::BUILD_MORE))));
+        }
+        let blocks = fw_data::blocks(areas.len());
         let total = blocks.len();
         let (mut written, mut skipped) = (0, 0);
         let mut touched = false;
@@ -257,7 +262,7 @@ impl Worker {
                         notes.push(format!("Its {what} is the last USB upload; not included."));
                         continue;
                     }
-                    Some(s) if (s as usize) < fw_presets::SLOT_COUNT => s as usize,
+                    Some(s) if s <= fw_presets::SLOT_COUNT as u32 => fw_presets::entry_slot(s).unwrap_or(0),
                     _ => {
                         notes.push(format!("Its {what} number isn't a slot; not included."));
                         continue;
@@ -269,7 +274,10 @@ impl Worker {
                 }
             }
             let [nam, ir, nam2, ir2] = refs;
-            entries.push(PresetEntry { number: Some(i + 1), name: p.name, values: p.values, nam, ir, nam2, ir2, notes });
+            let at = self.state().folders.iter().enumerate().find_map(|(f, x)| x.places.iter().position(|s| *s == Some(i as u16 + 1)).map(|p| (f, p)));
+            let folder = at.filter(|a| a.0 > 0).map(|a| self.state().folders[a.0].name.clone());
+            let place = at.map(|a| a.1 + 1);
+            entries.push(PresetEntry { number: Some(i + 1), folder, place, name: p.name, values: p.values, nam, ir, nam2, ir2, notes });
         }
         let version = self.state().version.clone();
         if let Err(e) = fw_presets::write_file(Path::new(path), single, &entries, &images, version.as_deref(), chrono::Local::now()) {
@@ -341,7 +349,7 @@ impl Worker {
             }
         }
         let presets = self.state().presets.clone();
-        if presets.len() != fw_presets::PRESET_COUNT {
+        if presets.len() < 100 {
             return Ok(Err("The pedal's presets couldn't be read.".into()));
         }
         let file = Path::new(path).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
@@ -394,13 +402,49 @@ impl Worker {
         }
         self.read_slots()?;
         self.read_presets()?;
+        let unplaced = self.place_imported(&pack, &plan)?;
         let reused = plan.slots.len() - new.len();
         Ok(Some(Ok(format!(
-            "Imported {} into {}. {} new models and IRs saved, {reused} already on the pedal.",
+            "Imported {} into {}. {} new models and IRs saved, {reused} already on the pedal.{unplaced}",
             if plan.presets.len() == 1 { format!("“{}”", plan.presets[0].name) } else { format!("{} presets", plan.presets.len()) },
             if plan.presets.len() == 1 { format!("preset {}", plan.presets[0].to) } else { "the pedal".into() },
             new.len()
         ))))
+    }
+
+    /// Build 193: the imported presets back into their folders (made when missing), in their places' order. A pedal
+    /// without folders leaves them. Says what didn't fit.
+    fn place_imported(&mut self, pack: &fw_presets::Pack, plan: &ImportPlan) -> Io<String> {
+        if self.state().folders.is_empty() {
+            return Ok(String::new());
+        }
+        let mut order: Vec<usize> = (0..plan.presets.len()).collect();
+        order.sort_by_key(|&i| pack.presets[i].place.unwrap_or(usize::MAX));
+        let mut left = 0;
+        for i in order {
+            let (slot, e) = (plan.presets[i].to, &pack.presets[i]);
+            let folders = self.state().folders.clone();
+            let cmd = match &e.folder {
+                None => match e.place {
+                    Some(p) if p >= 1 && folders[0].places.get(p - 1).is_none_or(|s| s.is_none()) => format!("preset_place {slot} 0 {p}"),
+                    _ => continue,
+                },
+                Some(name) => {
+                    let name = folder_name(name);
+                    let find = |f: &[proto::Folder]| f.iter().skip(1).position(|x| x.name == name).map(|k| k + 1);
+                    if find(&folders).is_none() {
+                        self.folder_command(format!("folder_new {name}"))?;
+                    }
+                    let Some(f) = find(&self.state().folders) else {
+                        left += 1;
+                        continue;
+                    };
+                    format!("preset_place {slot} {f} 0")
+                }
+            };
+            self.folder_command(cmd)?;
+        }
+        Ok(if left == 0 { String::new() } else { format!(" No room for the folders of {left}: they are in General.") })
     }
 
     /// `flashcrc <offset> <length>` for each region; Err when the firmware doesn't know it (before build 66).

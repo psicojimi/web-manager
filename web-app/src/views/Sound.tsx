@@ -1,3 +1,4 @@
+import Picker from "../components/Picker";
 import { ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, SlidersHorizontalIcon, TrashIcon } from "@phosphor-icons/react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import BlockIcon from "../components/BlockIcon";
@@ -7,10 +8,10 @@ import Knob from "../components/Knob";
 import { LevelMeter } from "../components/LevelMeter";
 import SignalChain from "../components/SignalChain";
 import Stepper from "../components/Stepper";
-import { findInstalledModule, isInstalledNum, knobKey, knobParam, typeChoicesForBlock } from "../fw/fwFx";
+import { findInstalledModule, isInstalledNum, knobKey, knobParam, typeChoicesForBlock, kindNumber } from "../fw/fwFx";
 import { meterText, parseLvb } from "../fw/fwLevels";
 import { EQ_PRESETS, instBlock, isSlotBlock, rowOk, SCENE_NAMES, sceneNameKey, SCENES, SLOT_PICKERS, type InstId, type FwParam, type SlotBlock } from "../fw/fwParams";
-import { locate, models, switchModel } from "../fw/fwSlots";
+import { locate, models, switchModel, usbEntry } from "../fw/fwSlots";
 import { fwSet, num, savePreset, setBlockOn, setBlockOpen, setLive, setScene, setSelectedBlock, setTab, stepPreset, toggleCompare, undo, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
 import { laneList, laneOf, useChain, type Chain } from "../ui/chain";
 import { blockTarget } from "../fw/midi";
@@ -132,7 +133,7 @@ function PresetBar() {
           <CaretLeftIcon size={20} weight="bold" />
         </button>
         <button className="preset-title" title="All presets" onClick={() => setTab("presets")}>
-          <span className="preset-title-num">{slotText(active.id)}</span>
+          <span className="preset-title-num">{slotText(active.no)}</span>
           <span className="preset-title-name">{active.name}</span>
           <CaretDownIcon className="for-touch" size={14} weight="bold" aria-hidden="true" />
         </button>
@@ -192,7 +193,7 @@ function SlotPicker({ id }: { id: SlotBlock }) {
         what={what}
         value={at?.[0] ?? -1}
         options={list.map((m) => m.name.replace(/_/g, " "))}
-        blank={entry === slots.length ? "Last USB upload" : "Empty slot"}
+        blank={entry === usbEntry(slots.length) ? "Last USB upload" : "Empty slot"}
         onPick={(g) => fwSet(key, switchModel(list, entry, g))}
       />
       {group && group.variants.length > 1 && (
@@ -258,13 +259,7 @@ function Choice({ param, value, onChange }: { param: FwParam; value: number | nu
       {param.fmt === "onoff" ? (
         <Switch on={cur > 0.5} label={param.label} onChange={(on) => onChange(on ? 1 : 0)} />
       ) : (
-        <select className="select" aria-label={param.label} value={Math.round(cur)} onChange={(e) => onChange(Number(e.target.value))}>
-          {(param.labels ?? []).map((l, i) => (
-            <option key={l} value={param.lo + i}>
-              {l}
-            </option>
-          ))}
-        </select>
+        <Picker label={param.label} value={Math.round(cur)} options={(param.labels ?? []).map((l, i) => ({ value: param.lo + i, label: l }))} onPick={(v) => onChange(Number(v))} />
       )}
     </div>
   );
@@ -305,6 +300,8 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
   const typeIdx = type ? Math.round(num(fields, type.key) ?? type.def ?? 0) : 0;
   const listed = type ? typeChoicesForBlock(block.kind, type.labels, fxModules, typeIdx, fxLoaded) : [];
   const choices = id === "gate" && listed.length < 2 ? [] : listed; // (no gate modules installed)
+  // build 186: the type's short description
+  const about = fxModules.find((m) => m.kindNum === kindNumber(block.kind) && m.val === typeIdx && m.place !== "replaced" && m.place !== "hidden")?.about;
 
   const params = isInstalledNum(typeIdx)
     ? (findInstalledModule(block.kind, fxModules, typeIdx)?.knobs ?? []).map((k, j) => knobParam(k, knobKey(id, j)))
@@ -352,6 +349,7 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
 
       <div className="block-body">
         {pickersBelow && pickers}
+        {about && <p className="block-about">{about}</p>}
         {eqPresets ? (
           <EqEditor type={typeIdx} params={params} get={get} flat={eqPresets[0]} onSet={fwSet} />
         ) : (

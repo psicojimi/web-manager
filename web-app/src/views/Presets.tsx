@@ -1,13 +1,15 @@
-import { ArchiveIcon, DotsThreeIcon, MagnifyingGlassIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
+import { ArchiveIcon, DotsSixVerticalIcon, DotsThreeIcon, MagnifyingGlassIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
+import { findSlot, freeSlot } from "../fw/folders";
 import Sheet, { ConfirmSheet } from "../components/Sheet";
 import {
   closeLeaving,
   deletePreset,
   isEdited,
   leavePreset,
-  loadPreset,
+  loadPreset, movePreset,
   newPreset,
+  placePreset,
   presetTitle,
   renamePreset,
   savePreset,
@@ -17,13 +19,21 @@ import {
 } from "../store/fwStore";
 import { BackupSheet, useBackups } from "./Backup";
 import { NameForm } from "./Controls";
+import FolderList from "./FolderList";
 
 export const slotText = (n: number) => String(n).padStart(2, "0");
 
 export function useActivePreset() {
   const id = Math.round(Number.parseFloat(useFwField("preset") ?? "") || 1);
   const stored = useFwStore((s) => s.presets[id - 1]);
-  return { id, name: stored ? presetTitle(stored) : `Preset ${id}` };
+  const no = useNumber(id);
+  return { id, no, name: stored ? presetTitle(stored) : `Preset ${no}` };
+}
+
+/** The number the pedal shows for a slot: with folders, its place in its folder. */
+export function useNumber(slot: number): number {
+  const where = findSlot(useFwStore((s) => s.folders), slot);
+  return where ? where.place + 1 : slot;
 }
 
 export function useEdited(): boolean {
@@ -58,18 +68,42 @@ export function LeaveSheet({ go }: { go: () => void }) {
 export function SaveAsSheet({ onClose }: { onClose: () => void }) {
   const active = useActivePreset();
   const presets = useFwStore((s) => s.presets);
-  const [slot, setSlot] = useState(active.id);
-  const taken = slot !== active.id ? presets[slot - 1] : null;
+  const folders = useFwStore((s) => s.folders);
+  // a slot; or "f:p", place p (1-based; 0: the end) of folder f, which takes an empty slot
+  const [to, setTo] = useState(String(active.id));
+  const [f, p] = to.split(":").map(Number);
+  const slot = p == null ? f : (freeSlot(presets, f === 0 ? p : undefined) ?? 0);
+  const taken = p == null && slot !== active.id ? presets[slot - 1] : null;
+  const full = !freeSlot(presets);
   return (
     <Sheet title="Save as" onClose={onClose}>
       <label className="field">
         <span className="field-label">Slot</span>
-        <select className="select" value={slot} onChange={(e) => setSlot(Number(e.target.value))}>
-          {presets.map((n, i) => (
-            <option key={i} value={i + 1}>
-              {slotText(i + 1)} · {n ? presetTitle(n) : "Empty"}
-            </option>
-          ))}
+        <select className="select" value={to} onChange={(e) => setTo(e.target.value)}>
+          {folders
+            ? folders.map((folder, fi) => (
+                <optgroup key={fi} label={folder.name}>
+                  {folder.places.map((s, i) =>
+                    s ? (
+                      <option key={i} value={s}>
+                        {slotText(i + 1)} · {presetTitle(presets[s - 1] ?? "")}
+                      </option>
+                    ) : (
+                      <option key={i} value={`0:${i + 1}`} disabled={full}>
+                        {slotText(i + 1)} · Empty
+                      </option>
+                    ),
+                  )}
+                  <option value={`${fi}:0`} disabled={full}>
+                    New in {folder.name}
+                  </option>
+                </optgroup>
+              ))
+            : presets.map((n, i) => (
+                <option key={i} value={i + 1}>
+                  {slotText(i + 1)} · {n ? presetTitle(n) : "Empty"}
+                </option>
+              ))}
         </select>
       </label>
       {taken && <p className="notice">This replaces “{presetTitle(taken)}”.</p>}
@@ -77,7 +111,7 @@ export function SaveAsSheet({ onClose }: { onClose: () => void }) {
         initial={active.name}
         yes="Save"
         onSubmit={(name) => {
-          savePreset(slot, name);
+          if (slot) savePreset(slot, name, p == null ? undefined : { folder: f, place: p });
           onClose();
         }}
       />
@@ -89,14 +123,28 @@ function PresetSheet({ id, onClose }: { id: number; onClose: () => void }) {
   const active = useActivePreset();
   const stored = useFwStore((s) => s.presets[id - 1]);
   const usb = useFwStore((s) => s.transportKind === "webserial");
-  const [step, setStep] = useState<"menu" | "rename" | "delete" | "replace" | "export">("menu");
-  const title = `${slotText(id)} · ${stored ? presetTitle(stored) : "Empty"}`;
+  const folders = useFwStore((s) => s.folders);
+  const no = useNumber(id);
+  const [step, setStep] = useState<"menu" | "rename" | "delete" | "replace" | "export" | "move">("menu");
+  const title = `${slotText(no)} · ${stored ? presetTitle(stored) : "Empty"}`;
   const done = (action: () => void) => () => {
     action();
     onClose();
   };
 
   if (step === "export") return <BackupSheet only={id} onClose={onClose} />;
+  if (step === "move")
+    return (
+      <Sheet title="Move to folder" onClose={onClose}>
+        <div className="menu">
+          {folders?.map((f, i) => (
+            <button key={i} disabled={i === findSlot(folders, id)?.folder} onClick={done(() => void placePreset(id, i))}>
+              {f.name}
+            </button>
+          ))}
+        </div>
+      </Sheet>
+    );
   if (step === "delete")
     return (
       <ConfirmSheet
@@ -119,7 +167,7 @@ function PresetSheet({ id, onClose }: { id: number; onClose: () => void }) {
     );
   if (step === "rename")
     return (
-      <Sheet title={`Rename ${slotText(id)}`} onClose={onClose}>
+      <Sheet title={`Rename ${slotText(no)}`} onClose={onClose}>
         <NameForm initial={presetTitle(stored ?? "")} yes="Rename" onSubmit={(name) => done(() => renamePreset(id, name))()} />
       </Sheet>
     );
@@ -132,6 +180,7 @@ function PresetSheet({ id, onClose }: { id: number; onClose: () => void }) {
             <button onClick={() => setStep("rename")}>Rename</button>
             <button onClick={() => (id === active.id ? done(() => savePreset(id, active.name))() : setStep("replace"))}>Save the current sound here</button>
             {usb && <button onClick={() => setStep("export")}>Export</button>}
+            {folders && folders.length > 1 && <button onClick={() => setStep("move")}>Move to folder…</button>}
             <button className="menu-danger" onClick={() => setStep("delete")}>
               Delete
             </button>
@@ -159,6 +208,10 @@ export function PresetList({ onLoad }: { onLoad?: () => void }) {
   const [backups, setBackups] = useState(false);
   const canBackUp = useBackups();
   const list = useRef<HTMLUListElement>(null);
+  const folders = useFwStore((s) => s.folders);
+  const canMove = useFwStore((s) => s.canMovePresets);
+  // a preset being dragged by its grip, and the place under it
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
 
   useEffect(() => {
     list.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
@@ -171,6 +224,20 @@ export function PresetList({ onLoad }: { onLoad?: () => void }) {
   const items = all.filter((p) =>
     q ? (p.name ?? "").toLowerCase().includes(q) || String(p.id) === q || slotText(p.id) === q : p.name || empties || p.id === active.id
   );
+
+  const dragTo = (e: React.PointerEvent) => {
+    if (!drag) return;
+    const ul = list.current!;
+    const box = ul.getBoundingClientRect();
+    if (e.clientY < box.top + 40) ul.scrollBy(0, -12);
+    if (e.clientY > box.bottom - 40) ul.scrollBy(0, 12);
+    const to = Number(document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-preset]")?.dataset.preset);
+    if (to && to !== drag.to) setDrag({ ...drag, to });
+  };
+  const drop = () => {
+    if (drag) movePreset(drag.from, drag.to);
+    setDrag(null);
+  };
 
   return (
     <div className="presets">
@@ -188,6 +255,7 @@ export function PresetList({ onLoad }: { onLoad?: () => void }) {
           className="icon-btn icon-btn-filled"
           aria-label="New preset"
           title="New preset in the first empty slot"
+          hidden={!!folders}
           disabled={!connected || !firstEmpty}
           onClick={() => setMenu(firstEmpty!)}
         >
@@ -199,9 +267,16 @@ export function PresetList({ onLoad }: { onLoad?: () => void }) {
           </button>
         )}
       </div>
+      {folders ? (
+        <FolderList folders={folders} filter={q} onLoad={onLoad} onMenu={setMenu} />
+      ) : (
       <ul className="preset-list" ref={list}>
         {items.map((p) => (
-          <li key={p.id} className="preset" aria-current={p.id === active.id || undefined}>
+          <li
+            key={p.id}
+            data-preset={p.id}
+            className={`preset${drag?.from === p.id ? " preset-dragged" : drag?.to === p.id ? " preset-over" : ""}`}
+            aria-current={p.id === active.id || undefined}>
             <button
               className="preset-load"
               disabled={!connected}
@@ -216,6 +291,29 @@ export function PresetList({ onLoad }: { onLoad?: () => void }) {
               <span className="preset-num">{slotText(p.id)}</span>
               <span className={p.name ? "preset-name" : "preset-name preset-empty"}>{p.name ?? "Empty"}</span>
             </button>
+            {canMove && !q && p.name && (
+              <button
+                className="icon-btn preset-grip"
+                aria-label={`Move preset ${p.id}. Drag, or press the up and down arrows`}
+                title="Drag to reorder"
+                disabled={!connected}
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  setDrag({ from: p.id, to: p.id });
+                }}
+                onPointerMove={dragTo}
+                onPointerUp={drop}
+                onPointerCancel={() => setDrag(null)}
+                onKeyDown={(e) => {
+                  const by = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+                  if (!by || p.id + by < 1 || p.id + by > presets.length) return;
+                  e.preventDefault();
+                  movePreset(p.id, p.id + by);
+                }}
+              >
+                <DotsSixVerticalIcon size={18} />
+              </button>
+            )}
             <button className="icon-btn preset-more" aria-label={`More for preset ${p.id}`} disabled={!connected} onClick={() => setMenu(p.id)}>
               <DotsThreeIcon size={20} weight="bold" />
             </button>
@@ -230,6 +328,7 @@ export function PresetList({ onLoad }: { onLoad?: () => void }) {
           </li>
         )}
       </ul>
+      )}
       {backups && <BackupSheet onClose={() => setBackups(false)} />}
       {menu != null && <PresetSheet id={menu} onClose={() => setMenu(null)} />}
     </div>

@@ -4,8 +4,16 @@
 
 export const SEP = " | ";
 
+/** The picker's value for the last USB upload, on a pedal with 100 slots or more (build 186: the slots after
+ * the 100th are values 101 on, so older presets keep theirs). */
+export const USB_VALUE = 100;
+export const usbEntry = (count: number) => Math.min(count, USB_VALUE);
+/** Slot (0..) to the picker's value, and back (null: the USB upload). */
+export const slotEntry = (slot: number) => (slot < USB_VALUE ? slot : slot + 1);
+export const entrySlot = (entry: number, count: number) => (entry === usbEntry(count) ? null : entry > USB_VALUE ? entry - 1 : entry);
+
 export interface Variant {
-  /** The slot (0..n-1), or n (the slot count) for the last USB upload. */
+  /** The picker's value: a slot (slotEntry), or usbEntry for the last USB upload. */
   entry: number;
   /** The USB upload. */
   usb?: boolean;
@@ -31,17 +39,18 @@ export const modelPart = (s: string) => s.slice(0, modelLen(s));
 export const variantPart = (s: string) => (s.includes(SEP) ? s.slice(modelLen(s) + SEP.length) : s);
 export const isGrouped = (s: string) => s.includes(SEP);
 
-/** The models among the slots (and the USB upload, when there is one, last: its entry is the slot count). */
+/** The models among the slots (and the USB upload, when there is one, last). */
 export function models(slots: (string | null)[], usb?: string | null): Model[] {
   const out: Model[] = [];
-  slots.forEach((name, entry) => {
+  slots.forEach((name, slot) => {
     if (!name) return;
+    const entry = slotEntry(slot);
     const v: Variant = { entry, name, variant: variantPart(name) };
     const m = isGrouped(name) ? out.find((g) => g.grouped && g.name === modelPart(name)) : undefined;
     if (m) m.variants.push(v);
     else out.push({ name: isGrouped(name) ? modelPart(name) : name, grouped: isGrouped(name), variants: [v] });
   });
-  if (usb) out.push({ name: `USB: ${usb}`, grouped: false, variants: [{ entry: slots.length, name: usb, variant: usb, usb: true }] });
+  if (usb) out.push({ name: `USB: ${usb}`, grouped: false, variants: [{ entry: usbEntry(slots.length), name: usb, variant: usb, usb: true }] });
   return out;
 }
 

@@ -3,18 +3,31 @@
 // free place; searching a number shows that place even when it's empty), the Save / Rename dialog, and exporting / importing presets with
 // their NAM models and IRs (fwPresets.ts). Presets are 1..100 on the pedal, 0-based here and in the jobs.
 
-import { CircleNotchIcon, DotsThreeIcon, PlusIcon, FloppyDiskIcon, MagnifyingGlassIcon, PencilSimpleIcon, TrashIcon, TrayArrowDownIcon, TrayArrowUpIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CaretRightIcon, CircleNotchIcon, DotsThreeIcon, FolderPlusIcon, PlusIcon, FloppyDiskIcon, MagnifyingGlassIcon, PencilSimpleIcon, TrashIcon, TrayArrowDownIcon, TrayArrowUpIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
-import { fwJob, num, setFwUi, useFw, useFwStatus, useFwUi, type FwDialog } from "../fw";
+import { folderPlace, fwJob, num, presetNumber, setFwUi, useFw, useFwStatus, useFwUi, type Folder, type FwDialog } from "../fw";
 import { PRESET_NAME_MAX, PRESETS } from "../fwParams";
 import { buildOf } from "../fwData";
 import { chooseImport, closeImport, exportAllPresets, exportPreset, runImport, setImportConfirm, setImportMode, useImport, type ImportPlan } from "../fwPresets";
 import Menu from "./Menu";
+import { useReorder } from "./PresetList";
 import { Message, Modal } from "./Modal";
 import "./PresetList.css";
 import { ask } from "../dialogs";
 
-const label = (i: number) => `P${String(i + 1).padStart(2, "0")}`;
+const label = (i: number, folders?: Folder[]) => `P${presetNumber(folders, i)}`;
+/** With folders a row's key is folder * ROW + place (place 0: the folder's heading, its end). */
+const ROW = 1000;
+const FOLDERS_MAX = 16;
+const CLOSED_KEY = "fw-folders-closed";
+function keptClosed(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(CLOSED_KEY) ?? "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
 const isAscii = (s: string) => /^[\x20-\x7e]*$/.test(s);
 
 /** A preset shown for the search: by name, or by number ("12", "P12"). Without a search only the used ones show; a
@@ -42,7 +55,26 @@ export default function FwPresets() {
   const importHint = !usb ? "Needs the USB cable" : build < 67 ? "Needs Open Stomp build 67 or later" : undefined;
   const currentRef = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  const read = presets.length === PRESETS;
+  const read = presets.length >= PRESETS;
+  // build 185: drag a preset to another place (not while the list is filtered)
+  const canMove = useFw((s) => s.desc != null);
+  const list = useRef<HTMLOListElement>(null);
+  const all = useFw((s) => s.folders);
+  const folders = all?.length ? all : undefined;
+  const [closed, setClosed] = useState(keptClosed);
+  const [folderMenu, setFolderMenu] = useState<{ f: number; x: number; y: number } | null>(null);
+  const [naming, setNaming] = useState<{ folder: number | null; name: string } | null>(null);
+  const toggle = (n: string) => {
+    const next = closed.includes(n) ? closed.filter((x) => x !== n) : [...closed, n];
+    setClosed(next);
+    localStorage.setItem(CLOSED_KEY, JSON.stringify(next));
+  };
+  const reorder = useReorder(canMove && read && !busy && !query.trim(), list, (from, to) => {
+    if (!folders) return fwJob({ type: "movePreset", from, to });
+    const slot = folders[Math.floor(from / ROW)]?.places[(from % ROW) - 1];
+    if (slot) fwJob({ type: "placePreset", preset: slot - 1, folder: Math.floor(to / ROW), place: to % ROW });
+  });
+  const drag = reorder.drag;
   // the preset asked for, until the pedal's status says it is loaded (over Bluetooth that takes a moment, #84)
   const [loading, setLoading] = useState<number | null>(null);
   useEffect(() => {
@@ -68,16 +100,23 @@ export default function FwPresets() {
   }, [current]);
 
   const name = (i: number) => presets[i] ?? null;
-  const items = read ? Array.from({ length: PRESETS }, (_, i) => i).filter((i) => matches(i, name(i), query)) : [];
+  const items = read ? Array.from({ length: presets.length }, (_, i) => i).filter((i) => matches(i, name(i), query)) : [];
   const free = read ? presets.findIndex((p) => p == null) : -1;
+  const no = (i: number) => label(i, folders);
+  // with folders and a number searched: the places of that number
+  const searched = query.trim().toLowerCase().replace(/^p/, "");
+  const found = folders && query.trim() ? folders.flatMap((x) => x.places).flatMap((slot) => (slot && ((name(slot - 1) ?? "").toLowerCase().includes(query.trim().toLowerCase()) || (/^\d+$/.test(searched) && folderPlace(folders, slot - 1)?.place === Number(searched))) ? [slot - 1] : [])) : items;
   const load = async (i: number) => {
     if (i === current || busy || !read) return;
     if (!name(i)) return setFwUi({ dialog: { kind: "new", preset: i } }); // (an empty one: make a preset there?)
-    if (edited && !(await ask({ title: "Discard Your Changes?", text: `Loading ${label(i)} “${name(i)}” loses the changes to the current sound: they aren't saved.`, yes: "Load Preset", key: "preset-load-unsaved" }))) return;
+    if (edited && !(await ask({ title: "Discard Your Changes?", text: `Loading ${no(i)} “${name(i)}” loses the changes to the current sound: they aren't saved.`, yes: "Load Preset", key: "preset-load-unsaved" }))) return;
     setLoading(i);
     fwJob({ type: "loadPreset", preset: i });
   };
   const menuItems = (i: number) => [
+    ...(folders && name(i)
+      ? folders.flatMap((x, k) => (k === folderPlace(folders, i)?.folder ? [] : [{ label: `Move to “${x.name}”`, disabled: busy, onSelect: () => fwJob({ type: "placePreset", preset: i, folder: k, place: 0 }) }]))
+      : []),
     {
       label: "Save Current Sound Here…",
       icon: <FloppyDiskIcon size={15} />,
@@ -103,9 +142,51 @@ export default function FwPresets() {
       icon: <TrashIcon size={15} />,
       disabled: busy || !name(i),
       hint: "Already empty",
-      onSelect: async () => (await ask({ title: "Delete Preset?", text: `${label(i)} “${name(i)}” is deleted from the pedal. This can't be undone.`, yes: "Delete", danger: true, key: "preset-delete" })) && fwJob({ type: "deletePreset", preset: i }),
+      onSelect: async () => (await ask({ title: "Delete Preset?", text: `${no(i)} “${name(i)}” is deleted from the pedal. This can't be undone.`, yes: "Delete", danger: true, key: "preset-delete" })) && fwJob({ type: "deletePreset", preset: i }),
     },
   ];
+
+  const row = (i: number, at: number) => {
+    const active = i === current;
+    const n = name(i);
+    return (
+      <li
+        key={i}
+        data-index={at}
+        className={`preset-row ${active ? "preset-active" : ""} ${read && !n ? "preset-row-empty" : ""} ${drag?.from === at ? "preset-dragged" : ""} ${drag && drag.over === at && drag.from !== at ? "preset-drop" : ""}`}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setMenu({ i, x: e.clientX, y: e.clientY });
+        }}
+      >
+        <button
+          ref={active ? currentRef : undefined}
+          className="preset"
+          aria-current={active || undefined}
+          disabled={busy || !read}
+          title={n ? undefined : "Empty: click to make a new preset here"}
+          onClick={() => !reorder.consumeClick() && load(i)}
+          {...(n ? reorder.handlers(at) : {})}
+        >
+          <span className="preset-label">{no(i)}</span>
+          <span className={`preset-name ${n ? "" : "faint"}`}>{read ? n || "Empty" : "…"}</span>
+          {active && edited && <span className="preset-modified" role="img" aria-label="Unsaved changes" title="Unsaved changes" />}
+          {i === loading && !active && <CircleNotchIcon className="preset-loading" size={14} weight="bold" aria-label="Loading" />}
+        </button>
+        <button
+          className="preset-more"
+          title="More"
+          aria-label={`More for ${no(i)}`}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setMenu({ i, x: r.left, y: r.bottom + 4 });
+          }}
+        >
+          <DotsThreeIcon size={18} weight="bold" />
+        </button>
+      </li>
+    );
+  };
 
   return (
     <aside className="presets">
@@ -122,54 +203,55 @@ export default function FwPresets() {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape") setQuery("");
-              if (e.key === "Enter" && items[0] != null) load(items[0]);
+              if (e.key === "Enter" && found[0] != null) load(found[0]);
             }}
           />
         </label>
       </div>
-      <ol className="preset-items">
-        {items.map((i) => {
-          const active = i === current;
-          const n = name(i);
-          return (
-            <li
-              key={i}
-              className={`preset-row ${active ? "preset-active" : ""} ${read && !n ? "preset-row-empty" : ""}`}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setMenu({ i, x: e.clientX, y: e.clientY });
-              }}
-            >
-              <button
-                ref={active ? currentRef : undefined}
-                className="preset"
-                aria-current={active || undefined}
-                disabled={busy || !read}
-                title={n ? undefined : "Empty: click to make a new preset here"}
-                onClick={() => load(i)}
-              >
-                <span className="preset-label">{label(i)}</span>
-                <span className={`preset-name ${n ? "" : "faint"}`}>{read ? n || "Empty" : "…"}</span>
-                {active && edited && <span className="preset-modified" role="img" aria-label="Unsaved changes" title="Unsaved changes" />}
-                {i === loading && !active && <CircleNotchIcon className="preset-loading" size={14} weight="bold" aria-label="Loading" />}
-              </button>
-              <button
-                className="preset-more"
-                title="More"
-                aria-label={`More for ${label(i)}`}
-                onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setMenu({ i, x: r.left, y: r.bottom + 4 });
-                }}
-              >
-                <DotsThreeIcon size={18} weight="bold" />
-              </button>
-            </li>
-          );
-        })}
+      <ol className={`preset-items ${drag ? "preset-items-dragging" : ""}`} ref={list}>
+        {folders && !query.trim()
+          ? folders.map((x, k) => {
+              const open = !closed.includes(x.name);
+              return (
+                <li key={k} className="preset-folder">
+                  <div data-index={k * ROW} className={`preset-row preset-folder-head ${drag && drag.over === k * ROW ? "preset-drop" : ""}`}>
+                    <button className="preset-folder-name" aria-expanded={open} onClick={() => toggle(x.name)}>
+                      {open ? <CaretDownIcon size={12} /> : <CaretRightIcon size={12} />}
+                      <span>{x.name}</span>
+                      <span className="faint">{x.places.filter(Boolean).length}</span>
+                    </button>
+                    {k > 0 && (
+                      <button
+                        className="preset-more"
+                        title="More"
+                        aria-label={`More for folder ${x.name}`}
+                        onClick={(e) => {
+                          const r = e.currentTarget.getBoundingClientRect();
+                          setFolderMenu({ f: k, x: r.left, y: r.bottom + 4 });
+                        }}
+                      >
+                        <DotsThreeIcon size={18} weight="bold" />
+                      </button>
+                    )}
+                  </div>
+                  {open && <ol>{x.places.map((slot, p) => (slot ? row(slot - 1, k * ROW + p + 1) : null))}</ol>}
+                </li>
+              );
+            })
+          : found.map((i) => row(i, i))}
+        {folders && !query.trim() && folders.length < FOLDERS_MAX && (
+          <li>
+            <button className="preset preset-new" disabled={busy} onClick={() => setNaming({ folder: null, name: "" })}>
+              <span className="preset-label">
+                <FolderPlusIcon size={14} />
+              </span>
+              <span className="preset-name">New Folder</span>
+            </button>
+          </li>
+        )}
         {!read ? (
           <li className="preset-none">Reading the presets…</li>
-        ) : items.length === 0 && query.trim() ? (
+        ) : found.length === 0 && query.trim() ? (
           <li className="preset-none">No preset matches “{query.trim()}”</li>
         ) : null}
         {read && !query.trim() && (
@@ -177,7 +259,7 @@ export default function FwPresets() {
             <button
               className="preset preset-new"
               disabled={busy || free < 0}
-              title={free < 0 ? `All ${PRESETS} presets are used: delete one first` : `Make a new preset in ${label(free)}`}
+              title={free < 0 ? `All ${presets.length} presets are used: delete one first` : "Make a new preset"}
               onClick={() => setFwUi({ dialog: { kind: "new", preset: free } })}
             >
               <span className="preset-label">
@@ -203,6 +285,55 @@ export default function FwPresets() {
         </button>
       </div>
       {menu && <Menu x={menu.x} y={menu.y} items={menuItems(menu.i)} onClose={() => setMenu(null)} />}
+      {folderMenu && folders?.[folderMenu.f] && (
+        <Menu
+          x={folderMenu.x}
+          y={folderMenu.y}
+          onClose={() => setFolderMenu(null)}
+          items={[
+            { label: "New Preset Here…", disabled: busy || free < 0, onSelect: () => setFwUi({ dialog: { kind: "new", preset: free, folder: folderMenu.f } }) },
+            { label: "Rename…", disabled: busy, onSelect: () => setNaming({ folder: folderMenu.f, name: folders[folderMenu.f].name }) },
+            { label: "Move Up", disabled: busy || folderMenu.f <= 1, onSelect: () => fwJob({ type: "folderMove", folder: folderMenu.f, to: folderMenu.f - 1 }) },
+            { label: "Move Down", disabled: busy || folderMenu.f >= folders.length - 1, onSelect: () => fwJob({ type: "folderMove", folder: folderMenu.f, to: folderMenu.f + 1 }) },
+            {
+              label: "Delete",
+              icon: <TrashIcon size={15} />,
+              disabled: busy,
+              onSelect: async () => {
+                const k = folderMenu.f;
+                if (await ask({ title: "Delete Folder?", text: `The presets in “${folders[k].name}” go to General. None is deleted.`, yes: "Delete", danger: true })) fwJob({ type: "folderDelete", folder: k });
+              },
+            },
+          ]}
+        />
+      )}
+      {naming && (
+        <Modal title={naming.folder == null ? "New Folder" : "Rename Folder"} onClose={() => setNaming(null)}>
+          <form
+            className="form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const n = naming.name.trim();
+              if (!n) return;
+              fwJob(naming.folder == null ? { type: "folderNew", name: n } : { type: "folderName", folder: naming.folder, name: n });
+              setNaming(null);
+            }}
+          >
+            <label className="field">
+              Name
+              <input autoFocus maxLength={23} value={naming.name} onChange={(e) => setNaming({ ...naming, name: e.target.value })} />
+            </label>
+            <footer>
+              <button type="button" className="button" onClick={() => setNaming(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="button button-primary" disabled={!naming.name.trim()}>
+                {naming.folder == null ? "Create" : "Rename"}
+              </button>
+            </footer>
+          </form>
+        </Modal>
+      )}
     </aside>
   );
 }
@@ -228,7 +359,7 @@ export function FwPresetImport() {
           <label className="field">
             Preset number
             <select value={mode.type === "at" ? mode.preset : ""} disabled={loading} onChange={(e) => setImportMode({ type: "at", preset: Number(e.target.value) })}>
-              {Array.from({ length: PRESETS }, (_, i) => (
+              {Array.from({ length: presets.length }, (_, i) => (
                 <option key={i} value={i}>
                   {label(i)} {presets[i] ?? "(empty)"}
                 </option>
@@ -313,13 +444,14 @@ function ImportList({ plan }: { plan: ImportPlan }) {
 export function FwPresetDialog() {
   const dialog = useFwUi((s) => s.dialog);
   if (!dialog) return null;
-  if (dialog.kind === "new") return <NewPresetDialog key={`new${dialog.preset}`} preset={dialog.preset} />;
+  if (dialog.kind === "new") return <NewPresetDialog key={`new${dialog.preset}`} preset={dialog.preset} folder={dialog.folder} />;
   return <PresetDialog key={`${dialog.kind}${dialog.preset}`} dialog={dialog} />;
 }
 
 /** An empty preset clicked: make a new one there, as pressing it in the pedal's list does (build 138: `preset_new`);
  * before that build, only the current sound can be saved there. */
-function NewPresetDialog({ preset }: { preset: number }) {
+function NewPresetDialog({ preset, folder }: { preset: number; folder?: number }) {
+  const folders = useFw((s) => s.folders);
   const connected = useFw((s) => s.connected);
   const build = buildOf(useFw((s) => s.version)) ?? 0;
   const f = useFwStatus();
@@ -332,11 +464,12 @@ function NewPresetDialog({ preset }: { preset: number }) {
   const create = () => {
     if (!connected) return;
     fwJob({ type: "newPreset", preset, free });
+    if (folder) fwJob({ type: "placePreset", preset, folder, place: 0 });
     close();
   };
-  const saveHere = () => setFwUi({ dialog: { kind: "save", preset, name: current >= 0 ? (presets[current] ?? "") : "" } });
+  const saveHere = () => setFwUi({ dialog: { kind: "save", preset, folder, name: current >= 0 ? (presets[current] ?? "") : "" } });
   return (
-    <Modal title={`New Preset ${label(preset)}`} onClose={close}>
+    <Modal title={folder ? `New Preset in ${folders?.[folder]?.name ?? ""}` : `New Preset ${label(preset, folders)}`} onClose={close}>
       <form
         className="form"
         onSubmit={(e) => {
@@ -345,7 +478,7 @@ function NewPresetDialog({ preset }: { preset: number }) {
           else saveHere();
         }}
       >
-        <p className="new-preset-text">{label(preset)} is empty. Make a new preset there, with every value at its default:</p>
+        <p className="new-preset-text">{folder ? "Make a new preset in this folder" : `${label(preset, folders)} is empty. Make a new preset there`}, with every value at its default:</p>
         {can && (
           <fieldset className="preset-import-modes">
             <label>
@@ -379,6 +512,7 @@ function NewPresetDialog({ preset }: { preset: number }) {
 
 function PresetDialog({ dialog }: { dialog: Exclude<FwDialog, { kind: "new" }> }) {
   const presets = useFw((s) => s.presets);
+  const folders = useFw((s) => s.folders);
   const connected = useFw((s) => s.connected);
   const current = (num(useFwStatus(), "preset") ?? 0) - 1;
   const [name, setName] = useState(dialog.name);
@@ -389,12 +523,15 @@ function PresetDialog({ dialog }: { dialog: Exclude<FwDialog, { kind: "new" }> }
   const ok = connected && (save || name.trim() !== "");
   const submit = () => {
     if (!ok) return;
-    if (save) fwJob({ type: "savePreset", preset, name: name.trim() });
+    if (save) {
+      fwJob({ type: "savePreset", preset, name: name.trim() });
+      if (dialog.kind === "save" && dialog.folder) fwJob({ type: "placePreset", preset, folder: dialog.folder, place: 0 });
+    }
     else fwJob({ type: "renamePreset", preset, name: name.trim() });
     close();
   };
   return (
-    <Modal title={save ? "Save Preset" : `Rename ${label(dialog.preset)}`} onClose={close}>
+    <Modal title={save ? "Save Preset" : `Rename ${label(dialog.preset, folders)}`} onClose={close}>
       <form
         className="form"
         onSubmit={(e) => {
@@ -410,9 +547,10 @@ function PresetDialog({ dialog }: { dialog: Exclude<FwDialog, { kind: "new" }> }
           <label className="field">
             Preset
             <select value={preset} onChange={(e) => setPreset(Number(e.target.value))}>
-              {Array.from({ length: PRESETS }, (_, i) => (
+              {Array.from({ length: presets.length }, (_, i) => (
                 <option key={i} value={i}>
-                  {label(i)} {presets[i] ?? "(empty)"}
+                  {label(i, folders)} {presets[i] ?? "(empty)"}
+                  {folders?.length ? ` · ${folders[folderPlace(folders, i)?.folder ?? 0].name}` : ""}
                 </option>
               ))}
             </select>
@@ -424,7 +562,7 @@ function PresetDialog({ dialog }: { dialog: Exclude<FwDialog, { kind: "new" }> }
         )}
         {save && preset !== current && target && (
           <Message tone="warn">
-            This overwrites {label(preset)} “{target}”.
+            This overwrites {label(preset, folders)} “{target}”.
           </Message>
         )}
         {!connected && <Message tone="dim">The pedal is not connected.</Message>}

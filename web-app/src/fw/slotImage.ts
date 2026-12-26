@@ -13,10 +13,11 @@ export interface SlotHead {
   crc: number;
 }
 
-/** Where slot `n` (1…100) is. */
+/** Where slot `n` (1…200; over 100 from build 186) is. */
 export function slotOffset(kind: SlotKind, n: number): number {
   const [size, first, second, third] = kind === "nam" ? [0x4000, 0xee0000, 0x200000, 0x430000] : [0x8000, 0xf08000, 0x2a0000, 0x4f8000];
   const i = n - 1;
+  if (i >= 100) return (kind === "nam" ? 0x900000 : 0xa90000) + (i - 100) * size;
   return i < 10 ? first + i * size : i < 50 ? second + (i - 10) * size : third + (i - 50) * size;
 }
 
