@@ -818,16 +818,16 @@ export function closeLeaving() {
 
 export function savePreset(preset: number, name: string) {
   endCompare();
-  const clean = name.trim().replace(/\s+/g, "_").slice(0, 23);
+  const clean = name.replace(/\s+/g, " ").trim().slice(0, 23).trimEnd();
   const next = [...state.presets];
-  next[preset - 1] = clean || `Preset_${preset}`;
+  next[preset - 1] = clean || `Preset ${preset}`;
   const sent = sendCommand(clean ? `preset_save ${preset} ${clean}` : `preset_save ${preset}`);
   holdUnedited(sent);
   updateState({ presets: next, dirty: false });
 }
 
 export function renamePreset(preset: number, name: string) {
-  const clean = name.trim().replace(/\s+/g, "_").slice(0, 23);
+  const clean = name.replace(/\s+/g, " ").trim().slice(0, 23).trimEnd();
   if (!clean) return;
   const next = [...state.presets];
   next[preset - 1] = clean;
