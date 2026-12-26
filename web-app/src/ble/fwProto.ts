@@ -65,7 +65,7 @@ export function parseSlots(lines: string[]): (string | null)[] {
     const sp = l.indexOf(" ");
     if (sp <= 0) continue;
     const n = Number.parseInt(l.slice(0, sp), 10);
-    if (Number.isInteger(n) && n >= 1 && n <= 255 && n > max) {
+    if (Number.isInteger(n) && n >= 1 && n <= 999 && n > max) {
       max = n;
     }
   }

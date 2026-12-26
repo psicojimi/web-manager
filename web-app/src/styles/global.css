@@ -1389,6 +1389,11 @@ svg {
   margin-top: 16px;
   transition: opacity 0.15s;
 }
+.block-about {
+  margin: 0;
+  font-size: 13px;
+  opacity: 0.7;
+}
 .block-off .block-body {
   opacity: 0.6;
 }

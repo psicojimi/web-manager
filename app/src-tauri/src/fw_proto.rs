@@ -13,10 +13,10 @@ use serde::Serialize;
 
 /// NAM and IR slots per kind (drivers/slots.h SLOT_COUNT).
 /// Slots per kind: 50 before v38, 100 from v38. Taken from the `slots` reply ([`parse_slots`]), never assumed.
-/// The most a `slots` reply is believed (slot numbers go to the pedal as one byte).
-pub const SLOTS_MAX: usize = 255;
+/// The most a `slots` / `presets` reply is believed.
+pub const SLOTS_MAX: usize = 999;
 /// Presets (drivers/presets.h PRESET_COUNT).
-pub const PRESETS: usize = 100;
+pub const PRESETS: usize = 300;
 /// Scenes per preset (v42, main.c SCENES): `scene 1..4`, status `scene=`.
 pub const SCENES: usize = 4;
 /// Characters of a preset name (PRESET_NAME 24 with the terminating 0).

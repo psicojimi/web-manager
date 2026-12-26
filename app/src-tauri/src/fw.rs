@@ -341,16 +341,16 @@ pub enum Job {
     ChainNew { block: String },
     /// The preset's chain (v58): `free` / `fixed` converts it (as Settings > Chain), `clear` empties a free one.
     ChainAction { action: String },
-    LoadPreset { preset: u8 },
+    LoadPreset { preset: u16 },
     /// An empty name keeps the pedal's choice (the current preset's name, else the slot's, else "Preset NN").
-    SavePreset { preset: u8, name: String },
+    SavePreset { preset: u16, name: String },
     /// Build 138: a new preset in an empty one, as pressing it on the pedal: every value at its default, a free chain
     /// with no blocks or the fixed chain; it is then in use (`preset_new N free|fixed`).
-    NewPreset { preset: u8, free: bool },
-    RenamePreset { preset: u8, name: String },
-    DeletePreset { preset: u8 },
+    NewPreset { preset: u16, free: bool },
+    RenamePreset { preset: u16, name: String },
+    DeletePreset { preset: u16 },
     /// Build 185: a preset to another place, the ones between moving one along (`preset_move`; 0-based).
-    MovePreset { from: u8, to: u8 },
+    MovePreset { from: u16, to: u16 },
     /// Build 185: read the memory in use (`mem`).
     Memory,
     /// Edit the Custom theme (the pedal copies the theme in use first).
@@ -409,7 +409,7 @@ pub enum Job {
         allow_other: bool,
     },
     /// Export a preset (0-based) with its NAM model and IR to `path` (.ospreset, fw_presets.rs; build 66, USB).
-    PresetExport { preset: u8, path: String },
+    PresetExport { preset: u16, path: String },
     /// Export every used preset with the models they use (.ospresets).
     PresetExportAll { path: String },
     /// Import an export (build 67, USB) as planned again now; `confirm`: the user agreed to the presets it replaces.
@@ -973,8 +973,16 @@ impl Worker {
         self.read_light()
     }
 
+    /// 300 from build 186, 100 before: the length of the pedal's `presets` reply.
+    fn preset_count(&self) -> usize {
+        match self.state().presets.len() {
+            0 => PRESETS,
+            n => n,
+        }
+    }
+
     fn read_presets(&mut self) -> Io<()> {
-        match self.with_link(|l| l.numbered("presets", Some(PRESETS)))? {
+        match self.with_link(|l| l.numbered("presets", None))? {
             Ok(p) => self.set(|s| s.presets = p),
             Err(e) => self.message(Err(format!("Couldn't read the presets: {e}"))),
         }
@@ -1638,10 +1646,10 @@ impl Worker {
         });
     }
 
-    fn load_preset(&mut self, p: u8) -> Io<Outcome> {
+    fn load_preset(&mut self, p: u16) -> Io<Outcome> {
         let n = p as usize + 1;
-        if n > PRESETS {
-            return Ok(Some(Err(format!("There are only {PRESETS} presets."))));
+        if n > self.preset_count() {
+            return Ok(Some(Err(format!("There are only {} presets.", self.preset_count()))));
         }
         match self.with_link(|l| l.ask(&format!("preset {n}"), Duration::from_secs(3)))? {
             // (over Bluetooth the preset's values come a moment after its "ok", in the next status line, with preset=:
@@ -1655,10 +1663,10 @@ impl Worker {
         }
     }
 
-    fn save_preset(&mut self, p: u8, name: &str) -> Io<Outcome> {
+    fn save_preset(&mut self, p: u16, name: &str) -> Io<Outcome> {
         let n = p as usize + 1;
-        if n > PRESETS {
-            return Ok(Some(Err(format!("There are only {PRESETS} presets."))));
+        if n > self.preset_count() {
+            return Ok(Some(Err(format!("There are only {} presets.", self.preset_count()))));
         }
         let name = proto::clean_name(name);
         let cmd = if name.is_empty() { format!("preset_save {n}") } else { format!("preset_save {n} {name}") };
@@ -1674,10 +1682,10 @@ impl Worker {
         }
     }
 
-    fn new_preset(&mut self, p: u8, free: bool) -> Io<Outcome> {
+    fn new_preset(&mut self, p: u16, free: bool) -> Io<Outcome> {
         let n = p as usize + 1;
-        if n > PRESETS {
-            return Ok(Some(Err(format!("There are only {PRESETS} presets."))));
+        if n > self.preset_count() {
+            return Ok(Some(Err(format!("There are only {} presets.", self.preset_count()))));
         }
         let cmd = format!("preset_new {n} {}", if free { "free" } else { "fixed" });
         match self.with_link(|l| l.ask(&cmd, Duration::from_secs(5)))? {
@@ -1695,7 +1703,7 @@ impl Worker {
         }
     }
 
-    fn rename_preset(&mut self, p: u8, name: &str) -> Io<Outcome> {
+    fn rename_preset(&mut self, p: u16, name: &str) -> Io<Outcome> {
         let n = p as usize + 1;
         let name = proto::clean_name(name);
         if name.is_empty() {
@@ -1718,7 +1726,7 @@ impl Worker {
         Ok(None)
     }
 
-    fn move_preset(&mut self, from: u8, to: u8) -> Io<Outcome> {
+    fn move_preset(&mut self, from: u16, to: u16) -> Io<Outcome> {
         let (a, b) = (from as usize + 1, to as usize + 1);
         let r = self.with_link(|l| l.ask(&format!("preset_move {a} {b}"), Duration::from_secs(20)))?;
         self.read_presets()?;
@@ -1786,7 +1794,7 @@ impl Worker {
         Ok(())
     }
 
-    fn delete_preset(&mut self, p: u8) -> Io<Outcome> {
+    fn delete_preset(&mut self, p: u16) -> Io<Outcome> {
         let n = p as usize + 1;
         match self.with_link(|l| l.ask(&format!("preset_delete {n}"), Duration::from_secs(5)))? {
             Ok(_) => {
@@ -2287,7 +2295,7 @@ mod tests {
         /// `slots`: 50 for v37 and before, 100 from v38.
         fn with_slots(slots: usize) -> Sim {
             let chain = proto::CHAIN_NAMES.map(String::from).to_vec();
-            let mut s = Sim { presets: vec![None; PRESETS], nam: vec![None; slots], ir: vec![None; slots], chain, ..Sim::default() };
+            let mut s = Sim { presets: vec![None; 100], nam: vec![None; slots], ir: vec![None; slots], chain, ..Sim::default() };
             for (k, v) in [("gate", 1.0), ("gate_thresh", -60.0), ("drive", 0.3), ("amp_model", 0.0), ("eq_type", 0.0), ("pos_gate", 0.0)] {
                 s.params.insert(k.into(), v);
             }
@@ -2399,7 +2407,7 @@ mod tests {
                 }
                 "presets" if self.flash_presets => {
                     let f = self.flash.as_ref().unwrap();
-                    let list = (0..PRESETS)
+                    let list = (0..100)
                         .map(|i| {
                             let o = fw_presets::preset_offset(i) as usize;
                             Preset::parse(&f[o..o + 4096]).map(|p| p.name)
@@ -3903,7 +3911,7 @@ mod tests {
         assert!(s.flash.as_ref().unwrap() == &want);
         let dws: Vec<&String> = s.got.iter().filter(|c| c.starts_with("datawrite")).collect();
         assert_eq!(dws.len(), 6);
-        assert!(s.got.iter().filter(|c| c.starts_with("flashcrc")).count() >= fw_data::blocks().len());
+        assert!(s.got.iter().filter(|c| c.starts_with("flashcrc")).count() >= fw_data::blocks(2).len());
         drop(s);
         assert!(r.state().restart_needed);
         // until it restarts, nothing else goes to the pedal

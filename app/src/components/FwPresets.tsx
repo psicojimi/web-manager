@@ -43,7 +43,7 @@ export default function FwPresets() {
   const importHint = !usb ? "Needs the USB cable" : build < 67 ? "Needs Open Stomp build 67 or later" : undefined;
   const currentRef = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  const read = presets.length === PRESETS;
+  const read = presets.length >= PRESETS;
   // build 185: drag a preset to another place (not while the list is filtered)
   const canMove = useFw((s) => s.desc != null);
   const list = useRef<HTMLOListElement>(null);
@@ -74,7 +74,7 @@ export default function FwPresets() {
   }, [current]);
 
   const name = (i: number) => presets[i] ?? null;
-  const items = read ? Array.from({ length: PRESETS }, (_, i) => i).filter((i) => matches(i, name(i), query)) : [];
+  const items = read ? Array.from({ length: presets.length }, (_, i) => i).filter((i) => matches(i, name(i), query)) : [];
   const free = read ? presets.findIndex((p) => p == null) : -1;
   const load = async (i: number) => {
     if (i === current || busy || !read) return;
@@ -185,7 +185,7 @@ export default function FwPresets() {
             <button
               className="preset preset-new"
               disabled={busy || free < 0}
-              title={free < 0 ? `All ${PRESETS} presets are used: delete one first` : `Make a new preset in ${label(free)}`}
+              title={free < 0 ? `All ${presets.length} presets are used: delete one first` : `Make a new preset in ${label(free)}`}
               onClick={() => setFwUi({ dialog: { kind: "new", preset: free } })}
             >
               <span className="preset-label">
@@ -236,7 +236,7 @@ export function FwPresetImport() {
           <label className="field">
             Preset number
             <select value={mode.type === "at" ? mode.preset : ""} disabled={loading} onChange={(e) => setImportMode({ type: "at", preset: Number(e.target.value) })}>
-              {Array.from({ length: PRESETS }, (_, i) => (
+              {Array.from({ length: presets.length }, (_, i) => (
                 <option key={i} value={i}>
                   {label(i)} {presets[i] ?? "(empty)"}
                 </option>
@@ -418,7 +418,7 @@ function PresetDialog({ dialog }: { dialog: Exclude<FwDialog, { kind: "new" }> }
           <label className="field">
             Preset
             <select value={preset} onChange={(e) => setPreset(Number(e.target.value))}>
-              {Array.from({ length: PRESETS }, (_, i) => (
+              {Array.from({ length: presets.length }, (_, i) => (
                 <option key={i} value={i}>
                   {label(i)} {presets[i] ?? "(empty)"}
                 </option>

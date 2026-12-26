@@ -2,6 +2,7 @@
 // them, saved as files, and put back into empty places only, so a copy never takes the place of anything.
 import { logDebug } from "../ble/debugLog";
 import { fitSlots, kindOf, nameImage, packFile, placeModels, places, readPackFile, ROLES, SLOT_KEYS, type FilePreset, type Heads, type PresetPack, type SlotName } from "../fw/presetFile";
+import { entrySlot, USB_VALUE } from "../fw/fwSlots";
 import { buildSector, crc32, parseFlashRead, parseImage, PRESET_HEAD, PRESET_SECTOR, presetOffset, readHead } from "../fw/presetImage";
 import { checkSlotImage, readSlotHead, SLOT_HEAD, slotOffset, type SlotKind } from "../fw/slotImage";
 import { askPedal, getFwState, presetTitle, readSlots, refreshPresets, sendBytes } from "./fwStore";
@@ -34,8 +35,9 @@ async function readFlash(offset: number, length: number): Promise<Uint8Array> {
 }
 
 const slotNames = (kind: SlotKind) => getFwState()[kind === "nam" ? "namSlots" : "irSlots"];
-/** The value that means the last model or IR sent to the pedal's memory without saving it. */
-const UNSAVED = 100;
+/** The value (fwSlots USB_VALUE) that means the last model or IR sent to the pedal's memory without saving it. */
+const UNSAVED = USB_VALUE;
+const VALUE_MAX = 200;
 
 /** Copies these presets out of the pedal, with their models and IRs. */
 export async function readPresets(numbers: number[], job: Job): Promise<PresetPack> {
@@ -74,10 +76,10 @@ export async function readPresets(numbers: number[], job: Job): Promise<PresetPa
         notes.push(`Its ${KIND_NAMES[kind]} isn't saved in a slot.`);
         continue;
       }
-      if (!Number.isInteger(at) || at < 0 || at > UNSAVED) continue;
+      if (!Number.isInteger(at) || at < 0 || at > VALUE_MAX) continue;
       check(job);
       const id = `${kind}${at}`;
-      if (!read.has(id)) read.set(id, await readSlot(kind, at + 1));
+      if (!read.has(id)) read.set(id, await readSlot(kind, (entrySlot(at, VALUE_MAX) ?? 0) + 1));
       const got = read.get(id)!;
       if (typeof got === "string") notes.push(got);
       else slots[role] = got;

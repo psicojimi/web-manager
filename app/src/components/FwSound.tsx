@@ -54,8 +54,8 @@ import { ACT, MidiButton, useMidiTarget } from "../midi/Midi";
 import { LevelMeter } from "./FwMixer";
 import { meterText, parseLvb } from "../fwLevels";
 import FwEq from "./FwEq";
-import { locate, models, switchModel } from "../fwSlots";
-import { installedModule, isInstalledNum, isStereo, typeChoices, typeName, typeParams } from "../fwModules";
+import { entrySlot, locate, models, switchModel, usbEntry } from "../fwSlots";
+import { installedModule, typeAbout, isInstalledNum, isStereo, typeChoices, typeName, typeParams } from "../fwModules";
 import "./Chain.css";
 import "./CurrentPreset.css";
 import "./Detail.css";
@@ -352,8 +352,9 @@ function slotName(id: SlotBlock, f: Record<string, string>, nam: (string | null)
   const n = Math.round(i);
   const slots = kindOf(id) === "amp" ? nam : ir;
   // the USB upload's entry is the slot count (50 before v38, 100 from v38)
-  if (slots.length > 0 && n === slots.length) return `USB: ${loaded?.replace(/_/g, " ") ?? ""}`;
-  return slots[n] ?? loaded?.replace(/_/g, " ") ?? "—";
+  const slot = entrySlot(n, slots.length);
+  if (slots.length > 0 && slot == null) return `USB: ${loaded?.replace(/_/g, " ") ?? ""}`;
+  return slots[slot ?? 0] ?? loaded?.replace(/_/g, " ") ?? "—";
 }
 
 function moveTo(order: InstId[], id: InstId, to: number) {
@@ -848,14 +849,14 @@ function Detail() {
     const entry = cur == null ? null : Math.round(cur);
     const loaded = f[SLOT_LOADED[block.id]];
     const slots = isAmp ? nam : ir;
-    const usb = (isAmp ? usbNam : usbIr) ?? (slots.length > 0 && entry === slots.length ? (loaded && loaded !== "none" && loaded !== "LOADFAIL" ? loaded.replace(/_/g, " ") : "last upload") : null);
+    const usb = (isAmp ? usbNam : usbIr) ?? (slots.length > 0 && entry === usbEntry(slots.length) ? (loaded && loaded !== "none" && loaded !== "LOADFAIL" ? loaded.replace(/_/g, " ") : "last upload") : null);
     const list = models(slots, usb);
     const at = entry == null ? null : locate(list, entry);
     const model = at ? list[at[0]] : null;
     title = (
       <div className="fw-model-pick">
         <FwPicker
-          items={list.map((m, i) => ({ value: i, label: m.variants.length > 1 ? `${m.name}  (${m.variants.length})` : m.name, number: m.variants[0].usb ? "USB" : two(m.variants[0].entry + 1) }))}
+          items={list.map((m, i) => ({ value: i, label: m.variants.length > 1 ? `${m.name}  (${m.variants.length})` : m.name, number: m.variants[0].usb ? "USB" : two((entrySlot(m.variants[0].entry, slots.length) ?? 0) + 1) }))}
           value={at ? at[0] : null}
           text={model ? model.name : slotName(block.id, f, nam, ir)}
           disabled={!editable || list.length === 0}
@@ -866,7 +867,7 @@ function Detail() {
             <span className="fw-eq-preset-label">Variant</span>
             <FwPicker
               small
-              items={model.variants.map((v) => ({ value: v.entry, label: v.variant, number: two(v.entry + 1) }))}
+              items={model.variants.map((v) => ({ value: v.entry, label: v.variant, number: two((entrySlot(v.entry, slots.length) ?? 0) + 1) }))}
               value={entry}
               disabled={!editable}
               onPick={(e) => fwSet(key, e)}
@@ -912,6 +913,7 @@ function Detail() {
           )}
         </div>
       </header>
+      {block.type && typeAbout(block, modules, type) && <p className="fw-note fw-module-note">{typeAbout(block, modules, type)}</p>}
       {module && (
         <p className="fw-note fw-module-note">
           Effect module{module.author ? ` by ${module.author}` : ""}, version {module.ver}

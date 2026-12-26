@@ -62,10 +62,12 @@ impl Worker {
         };
         self.read_slots()?;
         self.read_presets()?;
-        let total: usize = fw_data::AREAS.iter().map(|a| a.1.div_ceil(fw_data::READ_CHUNK) as usize).sum();
+        let version = self.state().version.clone();
+        let wanted = fw_data::areas_for(version.as_deref());
+        let total: usize = wanted.iter().map(|a| a.1.div_ceil(fw_data::READ_CHUNK) as usize).sum();
         let mut done = 0;
         let mut areas = Vec::new();
-        for &(off, len) in &fw_data::AREAS {
+        for &(off, len) in wanted {
             let mut d = Vec::with_capacity(len as usize);
             for (at, n) in pieces(len, fw_data::READ_CHUNK) {
                 if self.shared.cancel.load(Ordering::SeqCst) {
@@ -120,7 +122,10 @@ impl Worker {
         if !allow_other && (!meta.same_unit(&unit) || other_model) {
             return Ok(Some(Err("This data backup was made on another pedal. Confirm that it should go on this one to put it back.".into())));
         }
-        let blocks = fw_data::blocks();
+        if areas.len() > fw_data::areas_for(self.state().version.as_deref()).len() {
+            return Ok(Some(Err(format!("This data backup has presets or slots beyond 100: the pedal needs Open Stomp build {} or later.", fw_data::BUILD_MORE))));
+        }
+        let blocks = fw_data::blocks(areas.len());
         let total = blocks.len();
         let (mut written, mut skipped) = (0, 0);
         let mut touched = false;
@@ -257,7 +262,7 @@ impl Worker {
                         notes.push(format!("Its {what} is the last USB upload; not included."));
                         continue;
                     }
-                    Some(s) if (s as usize) < fw_presets::SLOT_COUNT => s as usize,
+                    Some(s) if s <= fw_presets::SLOT_COUNT as u32 => fw_presets::entry_slot(s).unwrap_or(0),
                     _ => {
                         notes.push(format!("Its {what} number isn't a slot; not included."));
                         continue;
@@ -341,7 +346,7 @@ impl Worker {
             }
         }
         let presets = self.state().presets.clone();
-        if presets.len() != fw_presets::PRESET_COUNT {
+        if presets.len() < 100 {
             return Ok(Err("The pedal's presets couldn't be read.".into()));
         }
         let file = Path::new(path).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();

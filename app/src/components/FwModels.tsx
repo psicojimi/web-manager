@@ -9,7 +9,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { fwCancel, fwJob, useFw, type FwKind, type PackPreview } from "../fw";
 import { buildOf } from "../fwData";
-import { models } from "../fwSlots";
+import { entrySlot, models } from "../fwSlots";
 import { openLink } from "../store";
 import { DOCS } from "../text";
 import { Message, Modal } from "./Modal";
@@ -53,6 +53,7 @@ async function pickPacks(directory: boolean) {
 
 const two = (i: number) => String(i + 1).padStart(2, "0");
 /** A model's slots in the number column: "03–04", or "03, 07" when they aren't next to each other. */
+const slotOf = (entry: number) => entrySlot(entry, 255) ?? 0;
 const slotRange = (entries: number[]) => {
   const s = [...entries].sort((a, b) => a - b);
   return s[s.length - 1] - s[0] === s.length - 1 ? `${two(s[0])}–${two(s[s.length - 1])}` : s.map(two).join(", ");
@@ -239,14 +240,14 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
         {list.map((m) => {
           if (m.variants.length === 1) {
             const v = m.variants[0];
-            return <SlotRow key={v.entry} kind={kind} i={v.entry} name={v.name} label={v.name} busy={busy} />;
+            return <SlotRow key={v.entry} kind={kind} i={slotOf(v.entry)} name={v.name} label={v.name} busy={busy} />;
           }
           const key = `m:${m.name}`;
           const shown = open.has(key);
           return (
             <li key={key} className="fw-model-group">
               <button className="slot fw-model-row" aria-expanded={shown} onClick={() => toggle(key)} title={shown ? "Hide the variants" : "Show the variants"}>
-                <span className="slot-number">{slotRange(m.variants.map((v) => v.entry))}</span>
+                <span className="slot-number">{slotRange(m.variants.map((v) => slotOf(v.entry)))}</span>
                 <span className="slot-name">
                   {shown ? <CaretDownIcon size={12} weight="bold" /> : <CaretRightIcon size={12} weight="bold" />} {m.name}
                 </span>
@@ -255,7 +256,7 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
               {shown && (
                 <ol className="slot-list fw-variants">
                   {m.variants.map((v) => (
-                    <SlotRow key={v.entry} kind={kind} i={v.entry} name={v.name} label={v.variant} busy={busy} />
+                    <SlotRow key={v.entry} kind={kind} i={slotOf(v.entry)} name={v.name} label={v.variant} busy={busy} />
                   ))}
                 </ol>
               )}

@@ -509,7 +509,7 @@ function DataNotice({ seen }: { seen: boolean }) {
   if (!check?.ok || (check.kind !== "official" && check.kind !== "restore") || !(custom || seen)) return null;
   return (
     <div className="install-verdict install-verdict-bad install-data-notice">
-      <strong>Installing the original firmware erases Open Stomp's NAM/IR slots 11-100 and presets 21-100. Back up the pedal's data first.</strong>
+      <strong>Installing the original firmware erases Open Stomp's NAM/IR slots 11-200 and presets 21-300. Back up the pedal's data first.</strong>
       <p>
         Open Stomp's settings, presets 1-20 and NAM/IR slots 1-10 stay: the original firmware doesn't use that part of the pedal. A data backup
         puts the rest back after returning to Open Stomp.
@@ -1011,7 +1011,7 @@ function FlashStep({ seen }: { seen: boolean }) {
           {dataAtRisk && (
             <label className="install-ack">
               <input type="checkbox" checked={noData} onChange={(e) => setNoData(e.target.checked)} />
-              <span>Go on without backing up the data: Open Stomp's NAM/IR slots 11-100 and presets 21-100 are lost.</span>
+              <span>Go on without backing up the data: Open Stomp's NAM/IR slots 11-200 and presets 21-300 are lost.</span>
             </label>
           )}
           <label className="install-ack">

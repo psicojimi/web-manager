@@ -162,6 +162,10 @@ export function installedModule(block: FwBlock, modules: FxModule[] | null, t: n
   return modules.find((m) => m.kind === kind && m.val === t && m.where === "installed") ?? null;
 }
 
+/** Build 186: the short description of type `t` ("": none). */
+export const typeAbout = (block: FwBlock, modules: FxModule[] | null, t: number): string =>
+  ofKind(block, modules)?.find((m) => m.val === t && shown(m))?.about ?? "";
+
 /** The controls of type `t`: a factory type's hand-made ones; an installed module's knobs; none for a missing one. */
 export function typeParams(block: FwBlock, modules: FxModule[] | null, t: number): FwParam[] {
   if (!isInstalledNum(t)) return block.type && t > block.type.hi ? [] : block.params(t);

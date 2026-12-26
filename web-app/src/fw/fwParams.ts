@@ -48,7 +48,7 @@ export type BlockId = "gate" | "drive" | "amp" | "cab" | "eq" | "mod" | "delay" 
 /** v58: the extra copies a free chain may hold (main.c chain_name after the eight, os_dsp.h DSP_XKIND order); firmware
  * build 139: a second Amp and Cab. */
 export type CopyId = "drive2" | "drive3" | "eq2" | "eq3" | "mod2" | "mod3" | "delay2" | "delay3" | "rev2" | "amp2" | "cab2"
-  | "drive4" | "drive5" | "drive6" | "drive7" | "drive8" | "drive9" | "drive10";
+  | "drive4" | "drive5" | "drive6" | "drive7" | "drive8" | "drive9" | "drive10" | "mod4" | "mod5";
 /** Firmware build 177: the parametric amps and the compressors, two of each. */
 export type NewId = "ampsim" | "ampsim2" | "comp" | "comp2";
 /** v60e: the Wah block: its own kind, no main block among the eight (one, instance 17); build 83: the Split (18);
@@ -207,7 +207,7 @@ export const BLOCKS: (FwBlock & { id: BlockId })[] = [
 
 /** Every block the chain may hold, by the pedal's instance number: the eight, then the copies (build 139: amp2, cab2
  * after the Split). */
-export const INSTANCES: InstId[] = [...BLOCKS.map((b) => b.id), "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "wah", "split", "amp2", "cab2", "drive4", "drive5", "drive6", "drive7", "drive8", "drive9", "drive10",
+export const INSTANCES: InstId[] = [...BLOCKS.map((b) => b.id), "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "wah", "split", "amp2", "cab2", "drive4", "drive5", "drive6", "drive7", "drive8", "drive9", "drive10", "mod4", "mod5",
   "ampsim", "ampsim2", "comp", "comp2"];
 /** Firmware build 139: the second Amp and Cab, and Amps and Cabs in the Split's rows. */
 export const TWO_AMPS_BUILD = 139;
@@ -290,8 +290,8 @@ export const ADD_KINDS: FwBlock[] = [...BLOCKS, WAH_BLOCK, SPLIT_BLOCK, AMP_BLOC
 /** Blocks in a free chain at most (DSP_CHAIN). */
 export const CHAIN_MAX = 12;
 export const kindOf = (id: InstId): KindId => id.replace(/\d+$/, "") as KindId;
-/** OD/FX 4..10, the AMPs and the Comps: only a firmware that reports their `pos_` keys has them. */
-const isReported = (id: InstId) => /^(?:drive(?:[4-9]|10)|(?:ampsim|comp)2?)$/.test(id);
+/** OD/FX 4..10, Mod 4..5 (build 186, which has OD/FX up to 5), the AMPs and the Comps: only a firmware that reports their `pos_` keys has them. */
+const isReported = (id: InstId) => /^(?:drive(?:[4-9]|10)|mod[45]|(?:ampsim|comp)2?)$/.test(id);
 const inFirmware = (id: InstId, build: number, f: Record<string, unknown>) =>
   (build >= TWO_AMPS_BUILD || !newIn139(id)) && (!isReported(id) || `pos_${id}` in f);
 /** How many of a kind a free chain may hold (0: the firmware hasn't the kind): one Gate and Wah; three EQ, Mod and
@@ -521,16 +521,20 @@ export const FOOTSWITCH_ACTIONS = [
   // firmware build 115 (#48): the copies (the block Home shows by that name) and the Wah; build 117 (#57): Per Preset
   ...["OD/FX 2", "OD/FX 3", "EQ 2", "EQ 3", "Mod 2", "Mod 3", "Delay 2", "Delay 3", "Reverb 2", "Wah"].map((n) => `${n} on/off`),
   "Per Preset",
-  // OD/FX 4..10 (after Per Preset, so the older numbers stay)
-  ...[4, 5, 6, 7, 8, 9, 10].map((n) => `OD/FX ${n} on/off`),
+  // after Per Preset, so the older numbers stay: OD/FX 4, 5 and, from build 186, Mod 4, 5 (before: OD/FX 6..10)
+  "OD/FX 4 on/off", "OD/FX 5 on/off", "Not used", "Not used", "Not used", "Mod 4 on/off", "Mod 5 on/off",
   // firmware build 177
   ...["AMP", "AMP 2", "Comp", "Comp 2"].map((n) => `${n} on/off`),
 ];
 /** Build 117: the Stomp job whose setting the loaded preset says (FwSettings: Per Preset footswitches). */
 export const FS_PER_PRESET = FOOTSWITCH_ACTIONS.indexOf("Per Preset");
 /** The jobs the pedal has (f: its status): OD/FX 4..10, the AMPs and the Comps only where it reports their `pos_` keys. */
-export const footswitchJobs = (f: Record<string, unknown>) =>
-  FOOTSWITCH_ACTIONS.slice(0, "pos_ampsim" in f ? undefined : FS_PER_PRESET + ("pos_drive4" in f ? 8 : 1));
+export const footswitchJobs = (f: Record<string, unknown>) => {
+  const jobs = FOOTSWITCH_ACTIONS.slice(0, "pos_ampsim" in f ? undefined : FS_PER_PRESET + ("pos_drive4" in f ? 8 : 1));
+  // before build 186 these were OD/FX 6..10
+  if ("pos_drive6" in f) [6, 7, 8, 9, 10].forEach((n, i) => (jobs[FS_PER_PRESET + 3 + i] = `OD/FX ${n} on/off`));
+  return jobs;
+};
 /** Firmware build 124 (#66): a pedal's footswitch's Action (pedals.h lab_pact; settings pj / pk): Next State, Toggle
  * Controls, the footswitch jobs before Per Preset, then Tuner, Footswitch mode. */
 export const PEDAL_ACTIONS = ["Next State", "Toggle Controls", ...FOOTSWITCH_ACTIONS.slice(0, FS_PER_PRESET), "Tuner", "Footswitch mode"];

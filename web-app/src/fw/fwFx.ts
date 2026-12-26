@@ -54,6 +54,7 @@ export interface FxModuleInfo {
   id?: string;
   name: string;
   author?: string;
+  about?: string;
   origin?: string;
   knobs: FxKnobInfo[];
   raw: string;
@@ -314,6 +315,7 @@ export function parseFxInfo(line: string, fallbackIndex: number): FxModuleInfo |
     id: kv.id ? percentDecode(kv.id) : undefined,
     name,
     author: kv.author ? percentDecode(kv.author) : undefined,
+    about: kv.about ? percentDecode(kv.about) : undefined,
     origin: place ?? kv.origin ?? kv.src,
     knobs,
     raw: t,

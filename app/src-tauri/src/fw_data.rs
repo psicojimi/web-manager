@@ -16,7 +16,15 @@ use serde::{Deserialize, Serialize};
 
 /// The two data areas: (offset from 0x60000000, length). A: NAM / IR slots 11-100 and presets 21-100 (the official
 /// update overwrites it); B: NAM / IR slots 1-10, the "last used" log, settings, the crash record, presets 1-20.
-pub const AREAS: [(u32, u32); 2] = [(0x0020_0000, 0x0049_0000), (0x00EE_0000, 0x0012_0000)];
+pub const AREAS: [(u32, u32); 3] = [(0x0020_0000, 0x0049_0000), (0x00EE_0000, 0x0012_0000), (0x0090_0000, 0x0057_8000)];
+/// Build 186 adds the third (NAM / IR slots 101-200 and presets 101-300).
+pub const BUILD_MORE: u32 = 186;
+
+/// The areas of a pedal on this firmware (`version`: what it reports).
+pub fn areas_for(version: Option<&str>) -> &'static [(u32, u32)] {
+    let build = version.and_then(|v| parse_version(v).0);
+    &AREAS[..if build.is_some_and(|b| b >= BUILD_MORE) { 3 } else { 2 }]
+}
 /// `flashread` takes at most 64 KB, `flashcrc` 1 MB, `datawrite` 16 KB. The checks ask `flashcrc` for 256 KB at a
 /// time: builds 66..68 read flash in the main loop without telling their hang watch, and 1 MB took close to its 2 s,
 /// so now and then it fired mid-read and spoiled that very check (fixed in build 69; smaller pieces suit both).
@@ -239,8 +247,8 @@ fn read_meta(z: &mut zip::ZipArchive<fs::File>) -> Result<DataMeta, String> {
         return Err(format!("format {} (this Manager reads format {FORMAT})", meta.format));
     }
     let regions: Vec<(u32, u32)> = meta.regions.iter().map(|r| (r.offset, r.length)).collect();
-    if regions != AREAS {
-        return Err("its areas are not exactly the pedal's two data areas".into());
+    if regions != AREAS[..2] && regions != AREAS {
+        return Err("its areas are not exactly the pedal's data areas".into());
     }
     Ok(meta)
 }
@@ -341,9 +349,9 @@ impl DataStore {
 }
 
 /// The blocks a restore goes through, in order: (offset, index into the area's data).
-pub fn blocks() -> Vec<(usize, u32, usize)> {
+pub fn blocks(areas: usize) -> Vec<(usize, u32, usize)> {
     let mut out = Vec::new();
-    for (a, &(off, len)) in AREAS.iter().enumerate() {
+    for (a, &(off, len)) in AREAS.iter().take(areas).enumerate() {
         let mut at = 0;
         while at < len {
             out.push((a, off + at, at as usize));
@@ -474,7 +482,7 @@ mod tests {
 
     #[test]
     fn blocks_cover_both_areas_in_16_kb_steps() {
-        let b = blocks();
+        let b = blocks(2);
         assert_eq!(b.len(), (0x49_0000 + 0x12_0000) / 0x4000);
         assert_eq!(b[0], (0, 0x0020_0000, 0));
         assert_eq!(*b.last().unwrap(), (1, 0x00FF_C000, 0x11_C000));

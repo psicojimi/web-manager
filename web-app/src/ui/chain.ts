@@ -1,3 +1,4 @@
+import { entrySlot } from "../fw/fwSlots";
 import { useEffect, useState } from "react";
 import { resolveTypeLabel, type FxModuleInfo } from "../fw/fwFx";
 import {
@@ -187,8 +188,9 @@ export function blockSummary(
     const n = Math.round(i);
     const slots = kindOf(id) === "amp" ? nam : ir;
     const name = loaded?.replace(/_/g, " ") ?? "";
-    if (slots.length > 0 && n === slots.length) return `USB: ${name}`;
-    return slots[n]?.replace(/_/g, " ") ?? name;
+    const slot = entrySlot(n, slots.length);
+    if (slots.length > 0 && slot == null) return `USB: ${name}`;
+    return slots[slot ?? 0]?.replace(/_/g, " ") ?? name;
   }
   return "";
 }

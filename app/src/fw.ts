@@ -111,6 +111,8 @@ export interface FxModule {
   id: string;
   name: string;
   author: string;
+  /** Build 186: the short description, "" or absent: none. */
+  about?: string;
   knobs: FxKnob[];
 }
 

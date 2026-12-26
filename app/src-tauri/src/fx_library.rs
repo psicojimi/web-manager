@@ -425,6 +425,7 @@ mod tests {
 
     fn module(id: &str, ver: u32, place: &str) -> Module {
         Module {
+            about: String::new(),
             i: 0,
             num: fw_fx::number(id),
             val: fw_fx::number(id),

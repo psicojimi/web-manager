@@ -138,7 +138,7 @@ function keptState(): Partial<WebFwState> {
   try {
     const kept = JSON.parse(localStorage.getItem(LISTS_KEY) ?? "null");
     const names = (v: unknown) => Array.isArray(v) && v.every((x) => x === null || typeof x === "string");
-    if (!names(kept?.presets) || kept.presets.length !== PRESETS || !names(kept.namSlots) || !names(kept.irSlots) || !names(kept.themes)) return {};
+    if (!names(kept?.presets) || (kept.presets.length !== PRESETS && kept.presets.length !== 300) || !names(kept.namSlots) || !names(kept.irSlots) || !names(kept.themes)) return {};
     const { settings, version } = kept;
     if (typeof settings !== "object" || !settings || !Object.values(settings).every(Number.isFinite)) return {};
     return { presets: kept.presets, namSlots: kept.namSlots, irSlots: kept.irSlots, themes: kept.themes, settings, version: typeof version === "string" ? version : null };
@@ -521,7 +521,7 @@ const readCommand = (line: string, matchEnd?: (line: string) => boolean) => link
 export async function refreshPresets(): Promise<void> {
   try {
     const lines = await readCommand("presets");
-    updateState({ presets: parseNumbered(lines, PRESETS) });
+    updateState({ presets: parseSlots(lines) });
   } catch {
     // ignore
   }
