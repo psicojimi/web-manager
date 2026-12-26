@@ -12,6 +12,24 @@ export type FwKind = "nam" | "ir";
 /** What `loop` takes: v45 a (record / play / overdub), b (stop / play), undo, clear; build 140 the rest. */
 export type LoopAction = "a" | "b" | "undo" | "clear" | "redo" | "half on" | "half off" | "rev on" | "rev off";
 
+/** A preset folder: its places hold slot numbers (1-based). Folder 0, General, has places that may be empty. */
+export interface Folder {
+  name: string;
+  places: (number | null)[];
+}
+
+/** Where preset `i` (0-based) is: its folder, and its place there (1-based). */
+export function folderPlace(folders: Folder[] | undefined, i: number): { folder: number; place: number } | null {
+  for (const [folder, f] of (folders ?? []).entries()) {
+    const at = f.places.indexOf(i + 1);
+    if (at >= 0) return { folder, place: at + 1 };
+  }
+  return null;
+}
+
+/** The number the pedal shows for preset `i` (0-based): with folders, its place in its folder. */
+export const presetNumber = (folders: Folder[] | undefined, i: number) => String(folderPlace(folders, i)?.place ?? i + 1).padStart(2, "0");
+
 export interface FwState {
   connected: boolean;
   port: string | null;
@@ -22,6 +40,8 @@ export interface FwState {
   namSlots: (string | null)[];
   irSlots: (string | null)[];
   presets: (string | null)[];
+  /** Build 193: the preset folders; empty (or absent): a pedal without them. */
+  folders?: Folder[];
   settings: Record<string, number>;
   unsaved: string[];
   themes: string[];
@@ -238,6 +258,12 @@ export type FwJob =
   | { type: "makeLight"; slot: number }
   | { type: "makeLightAll" }
   | { type: "movePreset"; from: number; to: number }
+  | { type: "folderNew"; name: string }
+  | { type: "folderName"; folder: number; name: string }
+  | { type: "folderDelete"; folder: number }
+  | { type: "folderMove"; folder: number; to: number }
+  /** `place` 1-based; 0: the end (in General the first empty place). */
+  | { type: "placePreset"; preset: number; folder: number; place: number }
   | { type: "memory" }
   /** Build 77: effect modules: install a .osfx file (`fxput`), delete / hide one (`fxdel`), show the factory ones again. */
   | { type: "fxInstall"; path: string }
@@ -419,7 +445,8 @@ export function chainRows(fields: Record<string, string>, order: InstId[]): Part
 /* ---- UI-only state: the page shown and the block selected ---- */
 
 export type FwTab = "sound" | "models" | "modules" | "settings" | "screen" | "status";
-export type FwDialog = { kind: "save"; preset: number; name: string } | { kind: "rename"; preset: number; name: string } | { kind: "new"; preset: number };
+/** `folder`: the folder the preset goes to once saved or made (build 193). */
+export type FwDialog = { kind: "save"; preset: number; name: string; folder?: number } | { kind: "rename"; preset: number; name: string } | { kind: "new"; preset: number; folder?: number };
 interface FwUi {
   tab: FwTab;
   block: InstId;

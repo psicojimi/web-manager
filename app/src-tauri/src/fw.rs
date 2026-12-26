@@ -197,6 +197,8 @@ pub struct FwState {
     pub ir_slots: Vec<Option<String>>,
     /// 100 once read.
     pub presets: Vec<Option<String>>,
+    /// Build 193: the preset folders (empty: a pedal without them).
+    pub folders: Vec<proto::Folder>,
     /// Every setting (`settings` reply) and those not yet written to the pedal's flash.
     pub settings: BTreeMap<String, f64>,
     pub unsaved: Vec<String>,
@@ -351,6 +353,12 @@ pub enum Job {
     DeletePreset { preset: u16 },
     /// Build 185: a preset to another place, the ones between moving one along (`preset_move`; 0-based).
     MovePreset { from: u16, to: u16 },
+    /// Build 193: preset folders (0 is General). `PlacePreset`: `place` is 1-based, 0 the end.
+    FolderNew { name: String },
+    FolderName { folder: u8, name: String },
+    FolderDelete { folder: u8 },
+    FolderMove { folder: u8, to: u8 },
+    PlacePreset { preset: u16, folder: u8, place: u16 },
     /// Build 185: read the memory in use (`mem`).
     Memory,
     /// Edit the Custom theme (the pedal copies the theme in use first).
@@ -987,7 +995,24 @@ impl Worker {
             Ok(p) => self.set(|s| s.presets = p.into_iter().map(|n| n.map(|n| n.replace('_', " "))).collect()),
             Err(e) => self.message(Err(format!("Couldn't read the presets: {e}"))),
         }
+        self.read_folders()
+    }
+
+    fn read_folders(&mut self) -> Io<()> {
+        let folders = if self.build() >= proto::FOLDERS_BUILD {
+            let lines = self.with_link(|l| l.command("folders", Duration::from_secs(4), |x| x == "ok folders" || x.starts_with("err") || x.starts_with('?')))?;
+            proto::parse_folders(&lines).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        self.set(|s| s.folders = folders);
         Ok(())
+    }
+
+    fn folder_command(&mut self, cmd: String) -> Io<Outcome> {
+        let r = self.with_link(|l| l.ask(&cmd, Duration::from_secs(5)))?;
+        self.read_folders()?;
+        Ok(r.err().map(|e| Err(format!("Couldn't change the folders: {e}"))))
     }
 
     fn read_settings(&mut self) -> Io<()> {
@@ -1447,6 +1472,11 @@ impl Worker {
             Job::RenamePreset { preset, name } => self.rename_preset(preset, &name),
             Job::DeletePreset { preset } => self.delete_preset(preset),
             Job::MovePreset { from, to } => self.move_preset(from, to),
+            Job::FolderNew { name } => self.folder_command(format!("folder_new {}", folder_name(&name))),
+            Job::FolderName { folder, name } => self.folder_command(format!("folder_name {folder} {}", folder_name(&name))),
+            Job::FolderDelete { folder } => self.folder_command(format!("folder_delete {folder}")),
+            Job::FolderMove { folder, to } => self.folder_command(format!("folder_move {folder} {to}")),
+            Job::PlacePreset { preset, folder, place } => self.folder_command(format!("preset_place {} {folder} {place}", preset + 1)),
             Job::Memory => self.read_memory(),
             Job::ThemeColor { role, color } => self.theme_color(&role, &color),
             Job::ThemeCopy => self.simple("theme_copy", "Copied the theme in use to Custom.").and_then(|o| {
@@ -2129,6 +2159,13 @@ fn kind_name(kind: u8) -> &'static str {
         fw_fx::K_COMP => "Comp",
         _ => "",
     }
+}
+
+/// A folder's name as the pedal keeps it.
+fn folder_name(name: &str) -> String {
+    let ascii: String = name.chars().map(|c| if (' '..='~').contains(&c) { c } else { '?' }).collect();
+    let joined = ascii.split_whitespace().collect::<Vec<_>>().join(" ");
+    joined.chars().take(23).collect::<String>().trim_end().to_string()
 }
 
 fn capitalise(s: &str) -> String {

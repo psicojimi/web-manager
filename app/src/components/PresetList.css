@@ -346,3 +346,36 @@
 .new-preset-text {
   margin: 0;
 }
+
+/* build 193: preset folders */
+.preset-folder ol {
+  margin: 0;
+  padding: 0 0 0 10px;
+  list-style: none;
+}
+
+.preset-folder-head {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.preset-folder-name {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.preset-folder-head .preset-more {
+  position: static;
+}

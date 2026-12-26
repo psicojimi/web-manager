@@ -404,8 +404,59 @@ pub fn clean_hex(c: &str) -> Option<String> {
     (h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit())).then(|| h.to_ascii_uppercase())
 }
 
+/// Build 193: the preset folders (drivers/folders.h).
+pub const FOLDERS_BUILD: u32 = 193;
+
+/// A preset folder: its places hold slot numbers (1-based). Folder 0, General, has places that may be empty.
+#[derive(serde::Serialize, Clone, Debug, PartialEq)]
+pub struct Folder {
+    pub name: String,
+    pub places: Vec<Option<u16>>,
+}
+
+/// The `folders` reply: a line a folder, "folder <n> <items> <name>": slots, a-b a run, _k k empty places, - none.
+pub fn parse_folders(lines: &[String]) -> Option<Vec<Folder>> {
+    if !lines.iter().any(|l| l.starts_with("ok folders")) {
+        return None;
+    }
+    let mut out = Vec::new();
+    for line in lines {
+        let Some(rest) = line.trim().strip_prefix("folder ") else { continue };
+        let mut f = rest.splitn(3, ' ');
+        let (n, items, name) = (f.next()?.parse::<usize>().ok()?, f.next()?, f.next().unwrap_or(""));
+        if n != out.len() {
+            return None;
+        }
+        let mut places = Vec::new();
+        for item in items.split(',').filter(|i| *i != "-") {
+            if let Some(k) = item.strip_prefix('_') {
+                let k = k.parse::<usize>().ok()?;
+                places.extend(std::iter::repeat_n(None, k.min(PRESETS)));
+            } else {
+                let (a, b) = item.split_once('-').unwrap_or((item, item));
+                let (a, b) = (a.parse::<u16>().ok()?, b.parse::<u16>().ok()?);
+                places.extend((a..=b.min(PRESETS as u16)).map(Some));
+            }
+            if places.len() > PRESETS {
+                return None;
+            }
+        }
+        out.push(Folder { name: name.to_string(), places });
+    }
+    (!out.is_empty()).then_some(out)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn folder_lists() {
+        let lines: Vec<String> = ["folder 0 1-3,_2,7 General", "folder 1 8 Bolo sabado", "folder 2 - Empty", "ok folders"].map(String::from).to_vec();
+        let f = super::parse_folders(&lines).unwrap();
+        assert_eq!(f[0].places, [Some(1), Some(2), Some(3), None, None, Some(7)]);
+        assert_eq!((f[1].name.as_str(), f[1].places.len(), f[2].places.len()), ("Bolo sabado", 1, 0));
+        assert_eq!(super::parse_folders(&lines[..3]), None);
+    }
+
 
     #[test]
     fn cc_lists() {

@@ -4,7 +4,7 @@
 
 import { useRef, type ReactNode } from "react";
 import { useLiveValue, useWheel } from "../controls";
-import { fwSet, num, setFwUi, useFw, useFwStatus } from "../fw";
+import { presetNumber, fwSet, num, setFwUi, useFw, useFwStatus } from "../fw";
 import { Modal } from "./Modal";
 import { formatValue, fromPosition, MIXER_SETTINGS, positions, PRESET_VOLUME, SETTING_DEFAULTS, toPosition, type FwParam } from "../fwParams";
 import { meterFrac, meterText, meterZone, parseLv, usePeakHold, type Levels } from "../fwLevels";
@@ -171,6 +171,7 @@ function FwMixer() {
   const lv = metersOn ? parseLv(f.lv) : null;
   const preset = num(f, "preset") ?? 0;
   const presetName = preset > 0 ? presets[preset - 1] : null;
+  const folders = useFw((s) => s.folders);
   const pvol = num(f, PRESET_VOLUME.key);
   const meter = (k: keyof Levels) => (metersOn ? <StripMeter db={lv ? lv[k] : null} /> : null);
   return (
@@ -199,7 +200,7 @@ function FwMixer() {
           <div className="mix-strips">
             <Strip
               label="Level"
-              sub={preset > 0 ? `P${String(preset).padStart(2, "0")} ${presetName ?? "…"}` : "No preset"}
+              sub={preset > 0 ? `P${presetNumber(folders, preset - 1)} ${presetName ?? "…"}` : "No preset"}
               note={preset > 0 ? undefined : "Load a preset to set its volume."}
             >
               <Fader param={PRESET_VOLUME} value={pvol} home={PRESET_VOLUME.def ?? 0} disabled={busy || preset <= 0} onChange={(v) => fwSet(PRESET_VOLUME.key, v)} />
