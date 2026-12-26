@@ -1,3 +1,4 @@
+import Picker from "../components/Picker";
 import { ArrowsClockwiseIcon, BluetoothConnectedIcon, UsbIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import Sheet from "../components/Sheet";
@@ -45,13 +46,7 @@ export function Welcome() {
               : "Turn the pedal on, then pick its MIDI port."}
           </p>
           {!webBt && ports.length > 0 && (
-            <select className="select" aria-label="MIDI port" value={port} onChange={(e) => setPort(e.target.value)}>
-              {ports.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            <Picker label="MIDI port" value={port} options={ports.map((p) => ({ value: p.id, label: p.name }))} onPick={setPort} />
           )}
           <button className="btn btn-primary btn-large" disabled={busy} onClick={() => void (webBt ? connectBluetooth() : connectPedal(port || undefined))}>
             <BluetoothConnectedIcon size={20} weight="bold" />

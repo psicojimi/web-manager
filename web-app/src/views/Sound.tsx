@@ -1,3 +1,4 @@
+import Picker from "../components/Picker";
 import { ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, SlidersHorizontalIcon, TrashIcon } from "@phosphor-icons/react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import BlockIcon from "../components/BlockIcon";
@@ -214,16 +215,7 @@ function BlockTools({ chain, id, phone }: { chain: Chain; id: InstId; phone: boo
   const at = list.indexOf(id);
   return (
     <div className="block-tools">
-      {chain.split && rowOk(id) && phone && (
-        <select className="select" aria-label="Path" value={lane} onChange={(e) => chain.toLane(id, Number(e.target.value) as 0 | 1 | 2)}>
-          {(["Main", "A", "B"] as const).map((name, i) => (
-            <option key={name} value={i} disabled={lane !== i && !chain.canEnter(id, i as 0 | 1 | 2)}>
-              {name}
-            </option>
-          ))}
-        </select>
-      )}
-      {chain.split && rowOk(id) && !phone && (
+      {chain.split && rowOk(id) && (
         <div className="segmented" role="radiogroup" aria-label="Path">
           {(["Main", "A", "B"] as const).map((name, i) => {
             const to = i as 0 | 1 | 2;
@@ -258,13 +250,7 @@ function Choice({ param, value, onChange }: { param: FwParam; value: number | nu
       {param.fmt === "onoff" ? (
         <Switch on={cur > 0.5} label={param.label} onChange={(on) => onChange(on ? 1 : 0)} />
       ) : (
-        <select className="select" aria-label={param.label} value={Math.round(cur)} onChange={(e) => onChange(Number(e.target.value))}>
-          {(param.labels ?? []).map((l, i) => (
-            <option key={l} value={param.lo + i}>
-              {l}
-            </option>
-          ))}
-        </select>
+        <Picker label={param.label} value={Math.round(cur)} options={(param.labels ?? []).map((l, i) => ({ value: param.lo + i, label: l }))} onPick={(v) => onChange(Number(v))} />
       )}
     </div>
   );
