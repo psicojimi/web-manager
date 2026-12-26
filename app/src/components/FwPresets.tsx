@@ -3,7 +3,7 @@
 // free place; searching a number shows that place even when it's empty), the Save / Rename dialog, and exporting / importing presets with
 // their NAM models and IRs (fwPresets.ts). Presets are 1..100 on the pedal, 0-based here and in the jobs.
 
-import { CaretDownIcon, CaretRightIcon, CircleNotchIcon, DotsThreeIcon, FolderPlusIcon, PlusIcon, FloppyDiskIcon, MagnifyingGlassIcon, PencilSimpleIcon, TrashIcon, TrayArrowDownIcon, TrayArrowUpIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CaretRightIcon, CircleNotchIcon, DotsThreeIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, PlusIcon, FloppyDiskIcon, MagnifyingGlassIcon, PencilSimpleIcon, TrashIcon, TrayArrowDownIcon, TrayArrowUpIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { folderPlace, fwJob, num, presetNumber, setFwUi, useFw, useFwStatus, useFwUi, type Folder, type FwDialog } from "../fw";
 import { PRESET_NAME_MAX, PRESETS } from "../fwParams";
@@ -217,6 +217,7 @@ export default function FwPresets() {
                   <div data-index={k * ROW} className={`preset-row preset-folder-head ${drag && drag.over === k * ROW ? "preset-drop" : ""}`}>
                     <button className="preset-folder-name" aria-expanded={open} onClick={() => toggle(x.name)}>
                       {open ? <CaretDownIcon size={12} /> : <CaretRightIcon size={12} />}
+                      {open ? <FolderOpenIcon className="preset-folder-icon" size={16} weight="fill" /> : <FolderIcon className="preset-folder-icon" size={16} weight="fill" />}
                       <span>{x.name}</span>
                       <span className="faint">{x.places.filter(Boolean).length}</span>
                     </button>

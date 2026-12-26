@@ -1,4 +1,4 @@
-import { CaretDownIcon, CaretRightIcon, DotsSixVerticalIcon, DotsThreeIcon, FolderPlusIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CaretRightIcon, DotsSixVerticalIcon, DotsThreeIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
 import Sheet, { ConfirmSheet } from "../components/Sheet";
 import { findSlot, FOLDERS_MAX, freeSlot, type Folder } from "../fw/folders";
@@ -160,6 +160,7 @@ export default function FolderList({ folders, filter, onLoad, onMenu }: { folder
                   <div className={`folder-head${drag?.to?.folder === folder && drag.to.place === 0 ? " preset-over" : ""}`} data-folder={folder} data-place={0}>
                     <button className="folder-name" aria-expanded={open} onClick={() => toggle(f.name)}>
                       {open ? <CaretDownIcon size={14} /> : <CaretRightIcon size={14} />}
+                      {open ? <FolderOpenIcon className="folder-icon" size={20} weight="fill" /> : <FolderIcon className="folder-icon" size={20} weight="fill" />}
                       <span>{f.name}</span>
                       <small>{f.places.filter(Boolean).length}</small>
                     </button>

@@ -347,17 +347,25 @@
   margin: 0;
 }
 
-/* build 193: preset folders */
+/* build 193: preset folders, each a card: a tinted heading, its presets indented below */
+.preset-folder {
+  margin-bottom: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
 .preset-folder ol {
   margin: 0;
-  padding: 0 0 0 10px;
+  padding: 2px 2px 2px 10px;
   list-style: none;
 }
 
-.preset-folder-head {
+.preset-row.preset-folder-head {
   display: flex;
   align-items: center;
-  margin-top: 4px;
+  border-radius: 0;
+  background: var(--hover);
 }
 
 .preset-folder-name {
@@ -365,15 +373,19 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 8px;
+  min-width: 0;
+  padding: 7px 8px;
   border: 0;
   background: none;
-  color: var(--text-2);
+  color: var(--text);
   font: inherit;
-  font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: 700;
   text-align: left;
-  text-transform: uppercase;
+}
+
+.preset-folder-icon {
+  flex: none;
+  color: var(--accent);
 }
 
 .preset-folder-head .preset-more {
