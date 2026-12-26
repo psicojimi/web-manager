@@ -7,6 +7,9 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+- For firmware build 186: 300 presets, 200 NAM and IR slots, up to 5 OD/FX and 5 Mod, effect descriptions. Older
+  firmware works as before.
+
 For Open Stomp firmware 1.2.2-beta.1.
 
 ### Added
