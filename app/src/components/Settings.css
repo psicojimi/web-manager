@@ -448,9 +448,6 @@ label.setting-label[for] {
 .about .about-mark {
   width: 48px;
   height: 48px;
-  border-radius: 12px;
-  background-image: radial-gradient(circle at 30% 50%, transparent 7px, var(--bg) 8px, var(--bg) 12px, transparent 13px),
-    radial-gradient(circle at 70% 50%, transparent 7px, var(--bg) 8px, var(--bg) 12px, transparent 13px);
 }
 
 .about-name {
