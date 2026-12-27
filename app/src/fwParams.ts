@@ -799,7 +799,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       listFrom("tuner_ref", "Reference A4", 430, Array.from({ length: 21 }, (_, i) => `${430 + i} Hz`)),
     ],
   },
-  { title: "Global EQ", page: "geq", settings: [onoff("geq", "Global EQ"), ...parametric("geq")] },
+  { title: "Global EQ", page: "geq", settings: [onoff("geq", "Global EQ"), { ...onoff("geq_superlux", "SUPERLUX"), newer: true }, ...parametric("geq")] },
   {
     title: "Display",
     settings: [
@@ -1085,6 +1085,7 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   ble: 1,
   bt_audio: 1,
   geq: 0,
+  geq_superlux: 0,
   ...Object.fromEntries(parametric("geq").map((x, i) => [x.key, GEQ_FLAT[i]])),
   ...Object.fromEntries(THEME_ROLES.map((r, i) => [`tc_${r.role}`, TC_DEFAULT[i]])),
   fb_mem: 3,

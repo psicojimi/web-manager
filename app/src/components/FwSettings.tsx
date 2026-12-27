@@ -69,11 +69,13 @@ const rowKey = (s: FwSetting) => `${s.key}.${s.bit ?? ""}`;
 function GlobalEq({ settings }: { settings: FwSetting[] }) {
   const values = useFw((s) => s.settings);
   const busy = useFw((s) => s.busy != null);
-  const [toggle, ...params] = settings;
+  const [toggle, superlux, ...params] = settings;
   const vals = params.map((p) => (p.key in values ? values[p.key] : null));
   return (
     <>
       <Row s={toggle} />
+      <Row s={superlux} />
+      {values[superlux.key] > 0.5 && <p className="fw-note">SUPERLUX is playing: the curve and settings below are kept, but not heard.</p>}
       <div className="fw-geq-head">
         <span className="setting-label">Curve</span>
         <EqPresetPicker type={0} params={params} values={vals} disabled={busy} list={GEQ_PRESETS} />
