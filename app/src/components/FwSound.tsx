@@ -995,7 +995,10 @@ export function EqPresetPicker({
   disabled,
   list = EQ_PRESETS[type] ?? [],
   onApply,
+  superlux,
 }: {
+  /** Global EQ: SUPERLUX is one more preset; it leaves the knobs' values alone. */
+  superlux?: { on: boolean; set: (on: boolean) => void };
   type: number;
   params: FwParam[];
   values: (number | null)[];
@@ -1005,6 +1008,7 @@ export function EqPresetPicker({
 }) {
   const match = matchEqPreset(list, values);
   const items = list.map((p, i) => ({ value: i, label: p.name }));
+  if (superlux) items.unshift({ value: -2, label: "Custom" }, { value: -1, label: "SUPERLUX" });
   const apply = onApply ?? ((k: string, v: number) => fwSet(k, v));
   return (
     <div className="fw-eq-preset" title="The pedal's EQ presets for this type">
@@ -1012,10 +1016,13 @@ export function EqPresetPicker({
       <FwPicker
         small
         items={items}
-        value={match == null ? null : list.findIndex((p) => p.name === match)}
-        text={match ?? "Custom"}
+        value={superlux?.on ? -1 : match == null ? null : list.findIndex((p) => p.name === match)}
+        text={superlux?.on ? "SUPERLUX" : (match ?? "Custom")}
         disabled={disabled || values.some((v) => v == null) || type < 0}
-        onPick={(i) => list[i].values.forEach((v, j) => params[j] && apply(params[j].key, v))}
+        onPick={(i) => {
+          superlux?.set(i === -1);
+          if (i >= 0) list[i].values.forEach((v, j) => params[j] && apply(params[j].key, v));
+        }}
       />
     </div>
   );

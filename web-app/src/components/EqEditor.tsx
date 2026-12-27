@@ -40,15 +40,22 @@ function Bands({ params, raw, band, onBand, onSet }: { params: FwParam[]; raw: (
   );
 }
 
-export function EqPresetPicker({ params, get, presets, onSet }: { params: FwParam[]; get: Get; presets: EqPreset[]; onSet: Set }) {
+export function EqPresetPicker({ params, get, presets, onSet, superlux }: { params: FwParam[]; get: Get; presets: EqPreset[]; onSet: Set; superlux?: number | null }) {
   const match = matchEqPreset(presets, params.map((p) => get(p.key)));
+  const at = presets.findIndex((p) => p.name === match);
+  // Global EQ: SUPERLUX is one more preset (geq_superlux); it leaves the knobs' values alone
+  const extra = superlux == null ? [] : ["Custom", "SUPERLUX"];
   return (
     <Stepper
       what="EQ preset"
-      value={presets.findIndex((p) => p.name === match)}
-      options={presets.map((p) => p.name)}
+      value={extra.length ? (superlux! > 0.5 ? 1 : at < 0 ? 0 : at + 2) : at}
+      options={[...extra, ...presets.map((p) => p.name)]}
       blank="Custom"
-      onPick={(i) => params.forEach((p, k) => presets[i].values[k] != null && onSet(p.key, presets[i].values[k]))}
+      onPick={(i) => {
+        if (extra.length) onSet("geq_superlux", i === 1 ? 1 : 0);
+        const to = presets[i - extra.length];
+        if (to) params.forEach((p, k) => to.values[k] != null && onSet(p.key, to.values[k]));
+      }}
     />
   );
 }

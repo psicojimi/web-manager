@@ -41,7 +41,7 @@ function GlobalEq() {
         </div>
         <Switch on={(settings.geq ?? 0) > 0.5} label="Global EQ" onChange={(on) => fwSet("geq", on ? 1 : 0)} />
       </div>
-      <EqPresetPicker params={GEQ} get={get} presets={GEQ_PRESETS} onSet={fwSet} />
+      <EqPresetPicker params={GEQ} get={get} presets={GEQ_PRESETS} onSet={fwSet} superlux={settings.geq_superlux} />
       <EqEditor type={0} params={GEQ} get={get} flat={GEQ_PRESETS[0]} onSet={fwSet} />
     </>
   );

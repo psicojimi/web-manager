@@ -609,6 +609,7 @@ export const SETTING_HINTS: Record<string, string> = {
   ovl_grace: "For 1.5 s after a preset change, the first overload only mutes briefly",
   ovl_auto: "After an overload: make the NAM and IR lighter first, switch blocks off, or only say so",
   ovl_warn: "A message when the load stays above 92%, before the pedal starts dropping out",
+  ovl_msg: "Show the message on the pedal when the DSP overloads",
   ovl_limit: "The load the Overload guard keeps a block off at; lower keeps more headroom",
   ovl_grace_t: "How long after a preset change the first overload only mutes briefly",
   ovl_delay: "How long overloads go on before Overload protection acts; until then the pedal only drops out briefly",
@@ -858,6 +859,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { ...list("ovl_delay", "Protection: act after", ["At once", "0.5 s", "1 s", "2 s", "3 s"]), newer: true },
       { ...onoff("ovl_warn", "DSP limit warning"), newer: true },
       { ...list("ovl_warn_t", "Warning: after", ["1 s", "2 s", "3 s", "5 s", "10 s"]), newer: true },
+      { ...onoff("ovl_msg", "Overload message"), newer: true },
       onoff("monitor", "Pedal sound to outputs"),
       // build 77: Mono sends the sum to both outputs (as before); Stereo keeps a stereo effect's two sides apart
       { ...list("out_stereo", "Output", ["Mono", "Stereo"]), newer: true },
@@ -1067,6 +1069,7 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   in_trim: 0,
   ovl_auto: 1,
   ovl_warn: 1,
+  ovl_msg: 1,
   ovl_limit: 4,
   ovl_grace_t: 2,
   ovl_delay: 0,
