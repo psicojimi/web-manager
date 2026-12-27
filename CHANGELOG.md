@@ -7,6 +7,7 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+- Desktop: the app icon and logo are the iPhone app's.
 - Desktop: the signal chain is one line, left to right, with the Split's rows A and B inside it; dragging a block no
   longer gets stuck or jumps; a block's controls fit the window without scrolling on a laptop.
 - Desktop: Undo (Ctrl+Z / ⌘Z), as the web Manager's.
