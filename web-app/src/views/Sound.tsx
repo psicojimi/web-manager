@@ -4,6 +4,8 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import BlockIcon from "../components/BlockIcon";
 import { DragGhost, useChainDrag } from "../components/chainDrag";
 import EqEditor, { EqPresetPicker } from "../components/EqEditor";
+import ViewPanel from "../components/ViewPanel";
+import { parseView } from "../fw/fwView";
 import Knob from "../components/Knob";
 import { LevelMeter } from "../components/LevelMeter";
 import SignalChain from "../components/SignalChain";
@@ -308,6 +310,9 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
     : type && typeIdx > type.hi
       ? []
       : block.params(typeIdx);
+  // build 202: an installed effect's curve or microphone
+  const module = isInstalledNum(typeIdx) ? findInstalledModule(block.kind, fxModules, typeIdx) : null;
+  const view = module ? parseView(module.view, module.knobs.length) : null;
   const isChoice = (fmt: string) => fmt === "onoff" || fmt === "list";
   const dials = params.filter((p) => !isChoice(p.fmt));
   const extras = params.filter((p) => isChoice(p.fmt));
@@ -354,6 +359,7 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
           <EqEditor type={typeIdx} params={params} get={get} flat={eqPresets[0]} onSet={fwSet} />
         ) : (
           <div className="controls">
+            {view && <ViewPanel view={view} params={params} values={params.map((p) => get(p.key))} onSet={fwSet} />}
             {dials.length > 0 && (
               <div className="knob-grid" style={{ "--cols": cols, "--cols-short": sideways && dials.length < 10 ? dials.length : colsShort } as React.CSSProperties}>
                 {dials.map((p) => (

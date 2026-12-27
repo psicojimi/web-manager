@@ -55,6 +55,8 @@ export interface FxModuleInfo {
   name: string;
   author?: string;
   about?: string;
+  /** Build 202: `view=`, "" or absent: none (fwView.ts). */
+  view?: string;
   origin?: string;
   knobs: FxKnobInfo[];
   raw: string;
@@ -316,6 +318,7 @@ export function parseFxInfo(line: string, fallbackIndex: number): FxModuleInfo |
     name,
     author: kv.author ? percentDecode(kv.author) : undefined,
     about: kv.about ? percentDecode(kv.about) : undefined,
+    view: kv.view,
     origin: place ?? kv.origin ?? kv.src,
     knobs,
     raw: t,

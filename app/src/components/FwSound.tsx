@@ -54,6 +54,8 @@ import { LevelMeter } from "./FwMixer";
 import { meterText, parseLvb } from "../fwLevels";
 import { useChainDrag } from "./fwChainDrag";
 import FwEq from "./FwEq";
+import ViewPanel from "./ViewPanel";
+import { parseView } from "../fwView";
 import { entrySlot, locate, models, switchModel, usbEntry } from "../fwSlots";
 import { installedModule, typeAbout, isInstalledNum, isStereo, typeChoices, typeName, typeParams } from "../fwModules";
 import "./Chain.css";
@@ -764,6 +766,9 @@ function Detail() {
       !(dly && p.key === dk("delay_sync", 6) && !has("delay_sync")) &&
       !(own && p.key === dk("delay_note", 5)),
   );
+  // build 202: an installed effect's curve or microphone (its knobs are the module's first parameters)
+  const view = module ? parseView(module.view, module.knobs.length) : null;
+  const viewParams = view && module ? typeParams(block, modules, type) : [];
   const missing = block.type != null && t != null && isInstalledNum(type) && module == null;
   const editable = !busy;
   const value = (p: FwParam) => num(f, p.key);
@@ -885,6 +890,9 @@ function Detail() {
       {/* the curve is for the pedal's own EQ types only: an effect module's knobs are not bands */}
       {block.kind === "eq" && type < EQ_TYPES.length && params.length > 0 && (
         <FwEq type={type} params={params} values={params.map(value)} editable={editable} onSet={(k, v) => fwSet(k, v)} />
+      )}
+      {view && viewParams.length > 0 && (
+        <ViewPanel view={view} params={viewParams} values={viewParams.map(value)} disabled={!editable} onSet={(k, v) => fwSet(k, v)} />
       )}
       {params.length + extra.length === 0 ? null : (
         <div className="params">

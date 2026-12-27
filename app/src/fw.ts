@@ -134,6 +134,8 @@ export interface FxModule {
   author: string;
   /** Build 186: the short description, "" or absent: none. */
   about?: string;
+  /** Build 202: `view=`, "" or absent: none (fwView.ts). */
+  view?: string;
   knobs: FxKnob[];
 }
 

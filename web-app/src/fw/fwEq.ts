@@ -79,6 +79,11 @@ function mag2(b: Band, A: number, W: number) {
 /** The settled response of type t with knob values k (level included), in dB, at each frequency. */
 export function response(t: number, k: number[], hz: number[]): number[] {
   const { bands, level } = layout(t, k);
+  return responseOf(bands, level, hz);
+}
+
+/** The settled response of any bands and a level, in dB, at each frequency. */
+export function responseOf(bands: Band[], level: number, hz: number[]): number[] {
   const pre = bands.map((b) => {
     const f = clamp(b.hz, 10, b.kind === "hcut" ? 0.4995 * FS : 0.45 * FS);
     return { t0: Math.tan((Math.PI * f) / FS), A: 10 ** (b.db / 40) };

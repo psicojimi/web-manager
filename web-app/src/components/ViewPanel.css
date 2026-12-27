@@ -1,0 +1,29 @@
+.view-panel { display: block; width: 100%; border-radius: 11px; background: color-mix(in srgb, var(--text) 5%, transparent); user-select: none; touch-action: none; }
+.view-curve { max-height: 260px; }
+.view-mic { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; align-items: start; margin-bottom: 10px; }
+.view-mic .view-panel { max-height: 300px; }
+.view-curve { margin-bottom: 10px; }
+.view-panel text { fill: var(--text-3); font-size: 11px; font-weight: 600; }
+.view-panel .view-zone { fill: var(--mod, var(--accent)); }
+.view-grid { stroke: var(--line); }
+.view-axis { stroke-dasharray: 3 4; }
+.view-zero { stroke: var(--text-3); }
+.view-area { fill: color-mix(in srgb, var(--mod, var(--accent)) 18%, transparent); }
+.view-line { fill: none; stroke: var(--mod, var(--accent)); stroke-width: 2.5; stroke-linejoin: round; }
+.view-handle { cursor: grab; touch-action: none; }
+.view-hit { fill: transparent; }
+.view-dot, .view-knob { fill: var(--surface); stroke: var(--mod, var(--accent)); stroke-width: 2.5; }
+.view-on .view-dot { fill: var(--text); }
+.view-ring-0 { fill: color-mix(in srgb, var(--text) 18%, var(--surface)); }
+.view-ring-1 { fill: color-mix(in srgb, #000 45%, var(--surface)); }
+.view-ring-2 { fill: color-mix(in srgb, var(--text) 12%, var(--surface)); }
+.view-ring-3 { fill: color-mix(in srgb, var(--text) 6%, var(--surface)); }
+.view-ring-4 { fill: color-mix(in srgb, var(--text) 10%, var(--surface)); }
+.view-dome { fill: color-mix(in srgb, var(--text) 24%, var(--surface)); }
+.view-cone { fill: none; stroke: var(--text-3); stroke-width: 3; stroke-linejoin: round; }
+.view-cross { stroke: var(--mod, var(--accent)); stroke-dasharray: 2 4; opacity: 0.6; }
+.view-halo { fill: var(--mod, var(--accent)); opacity: 0.2; }
+.view-mark { fill: var(--mod, var(--accent)); }
+.view-hole { fill: var(--surface); }
+.view-body { fill: var(--text-2); }
+.view-rule { stroke: var(--mod, var(--accent)); stroke-width: 2; }
