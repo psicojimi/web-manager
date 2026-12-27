@@ -8,10 +8,9 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useReveal } from "./useReveal";
-import { DRAG_START } from "../controls";
-import { FunnelSimpleIcon, InfoIcon, TrashIcon, WaveformIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
-import { presetNumber, chainOrder, chainRows, fwJob, fwNormalize, fwSet, isFreeChain, normalizeOf, num, setFwUi, useFw, useFwStatus, useFwUi, type FxModule } from "../fw";
-import {
+import { ArrowCounterClockwiseIcon, FunnelSimpleIcon, InfoIcon, TrashIcon, WaveformIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
+import { presetNumber, chainOrder, chainRows, fwJob, fwNormalize, fwSet, isFreeChain, normalizeOf, num, setFwUi, useFw, useFwStatus, useFwUi, type FxModule, fwUndo, useFwUndoable } from "../fw";
+import { EQ_TYPES,
   ADD_KINDS,
   BLOCKS,
   CHAIN_MAX,
@@ -53,6 +52,7 @@ import { blockTarget } from "../midi";
 import { ACT, MidiButton, useMidiTarget } from "../midi/Midi";
 import { LevelMeter } from "./FwMixer";
 import { meterText, parseLvb } from "../fwLevels";
+import { useChainDrag } from "./fwChainDrag";
 import FwEq from "./FwEq";
 import { entrySlot, locate, models, switchModel, usbEntry } from "../fwSlots";
 import { installedModule, typeAbout, isInstalledNum, isStereo, typeChoices, typeName, typeParams } from "../fwModules";
@@ -79,6 +79,16 @@ function usePedalBuild() {
 }
 
 /** A slim bar at the top while the Sound page's Save is scrolled away: the preset, unsaved or not, and Save. */
+function UndoButton() {
+  const count = useFwUndoable();
+  const busy = useFw((s) => s.busy != null);
+  return (
+    <button className="button button-small" disabled={busy || !count} title="Undo the last change (Ctrl+Z)" onClick={fwUndo}>
+      <ArrowCounterClockwiseIcon size={14} /> Undo
+    </button>
+  );
+}
+
 function StickySave() {
   const f = useFwStatus();
   const presets = useFw((s) => s.presets);
@@ -100,6 +110,7 @@ function StickySave() {
             </span>
           )}
         </span>
+        <UndoButton />
         <button
           className={`button button-small ${edited ? "button-primary" : ""}`}
           disabled={busy}
@@ -130,6 +141,9 @@ function Current() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         save();
+      } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !(e.target as HTMLElement).closest?.("input, textarea")) {
+        e.preventDefault();
+        fwUndo();
       }
     };
     document.addEventListener("keydown", onKey);
@@ -177,6 +191,7 @@ function Current() {
         <div className="current-actions" ref={head}>
           {/* the scenes on the title's line, by Save (which stores all four) */}
           <Scenes />
+          <UndoButton />
           <MidiButton className="button" />
           <button
             className="button"
@@ -437,21 +452,8 @@ function Chain() {
   const free = isFreeChain(f);
   // v60e: Settings › Chain › Wah in fixed chains (absent before v60e: no Wah)
   const wahFixed = useFw((s) => (s.settings.wah_fixed ?? 0) > 0.5);
-  const [drag, setDrag] = useState<{ id: InstId; lanes: Lanes } | null>(null);
   const [sent, setSent] = useState<Lanes | null>(null);
-  const press = useRef<{ id: InstId; x: number; y: number } | null>(null);
-  const dragged = useRef(false);
   const ref = useRef<HTMLDivElement>(null);
-  const laneRefs = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
-  const [cols, setCols] = useState(99);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    // the grid's own column count (auto-fit), so a row's first block is never wired to the row above
-    const ro = new ResizeObserver(() => setCols(Math.max(1, getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length)));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
   useEffect(() => setSent(null), [lanesKey(live)]);
   useEffect(() => {
     if (!sent) return;
@@ -459,7 +461,7 @@ function Chain() {
     return () => clearTimeout(t);
   }, [sent]);
 
-  const lanes = drag?.lanes ?? sent ?? live;
+  const lanes = sent ?? live;
   const order = joinLanes(lanes);
   const split = lanes.main.includes("split");
   const names = instNames(order);
@@ -494,72 +496,10 @@ function Chain() {
     const at = Math.max(0, Math.min(list.length - 1, list.indexOf(id) + by));
     commit(withLane(lanes, l, moveTo(list, id, at)));
   };
-  /** Where a dragged block lands: in a row's box (blocks that may go there, a row with room), else the main chain. */
-  const dropAt = (id: InstId, x: number, y: number): Lanes => {
-    const base = without(lanes, id);
-    const from = laneOf(lanes, id);
-    const insert = (list: InstId[], els: Element[]) => {
-      let at = list.length;
-      for (const el of els) {
-        const r = el.getBoundingClientRect();
-        const k = list.indexOf((el as HTMLElement).dataset.id as InstId);
-        if (k >= 0 && (y < r.top - 6 || (y <= r.bottom + 6 && x < r.left + r.width / 2))) { at = k; break; }
-      }
-      return [...list.slice(0, at), id, ...list.slice(at)];
-    };
-    if (split && rowOk(id, build)) {
-      for (const l of [1, 2] as const) {
-        const box = laneRefs[l - 1].current?.getBoundingClientRect();
-        const list = lane(base, l);
-        if (!box || x < box.left || x > box.right || y < box.top - 6 || y > box.bottom + 6) continue;
-        if (list.length >= ROW_MAX && from !== l) break;
-        const els = Array.from(laneRefs[l - 1].current!.querySelectorAll("[data-id]")).filter((e) => (e as HTMLElement).dataset.id !== id);
-        const next = insert(list, els);
-        return withLane(base, l, next);
-      }
-    }
-    const els = Array.from(ref.current?.querySelectorAll(":scope > [data-main]") ?? []).filter((e) => (e as HTMLElement).dataset.id !== id);
-    // (the nearest main block: before it, or after it right of its middle)
-    let best: { k: number; after: boolean } | null = null;
-    let dist = Infinity;
-    for (const el of els) {
-      const r = el.getBoundingClientRect();
-      const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
-      const k = base.main.indexOf((el as HTMLElement).dataset.id as InstId);
-      if (k >= 0 && d < dist) [best, dist] = [{ k, after: x > r.left + r.width / 2 }, d];
-    }
-    const at = best ? best.k + (best.after ? 1 : 0) : base.main.length;
-    return { ...base, main: [...base.main.slice(0, at), id, ...base.main.slice(at)] };
-  };
+  // dragging by hand: the blocks stay where they are (moving them under the pointer lost the drag); a copy follows the
+  // pointer and a line shows where it would go
+  const { drag, press, dragged, mark } = useChainDrag(ref, lanes, split, build, (next, id) => commit(next, { id, lane: laneOf(next, id) }));
 
-  const pointer = (id: InstId) => ({
-    onPointerDown: (e: React.PointerEvent) => {
-      dragged.current = false;
-      if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
-      press.current = { id, x: e.clientX, y: e.clientY };
-    },
-    onPointerMove: (e: React.PointerEvent) => {
-      const p = press.current;
-      if (!p || (!drag && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_START)) return;
-      if (!drag) {
-        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-        window.getSelection()?.removeAllRanges();
-      }
-      const next = dropAt(p.id, e.clientX, e.clientY);
-      if (!drag || lanesKey(next) !== lanesKey(drag.lanes)) setDrag({ id: p.id, lanes: next });
-    },
-    onPointerUp: () => {
-      press.current = null;
-      if (!drag) return;
-      dragged.current = true;
-      commit(drag.lanes, { id: drag.id, lane: laneOf(drag.lanes, drag.id) });
-      setDrag(null);
-    },
-    onPointerCancel: () => {
-      press.current = null;
-      setDrag(null);
-    },
-  });
   const tile = (id: InstId) => {
     const b = instBlock(id);
     const on = (num(f, b.on) ?? 0) > 0.5;
@@ -581,7 +521,6 @@ function Chain() {
     );
   };
 
-  let col = 0;
   return (
     <section className="chain-section" aria-label="Signal chain">
       <div className="chain-head">
@@ -621,21 +560,19 @@ function Chain() {
         </p>
       </div>
       <div className="chain fw-chain" ref={ref}>
-        {lanes.main.map((id) => {
-          const wired = col % cols !== 0;
-          col = id === "split" ? 0 : col + 1;
-          const cls = ["chain-slot", wired && "chain-wired", "chain-movable", drag?.id === id && "chain-dragging"];
+        {lanes.main.map((id, i) => {
+          const cls = ["chain-slot", i > 0 && "chain-wired", "chain-movable", mark(id)];
           return (
             <Fragment key={id}>
-              <div data-main data-id={id} className={cls.filter(Boolean).join(" ")} {...pointer(id)}>
+              <div data-main data-id={id} className={cls.filter(Boolean).join(" ")} onPointerDown={(e) => press(id, e)}>
                 {tile(id)}
               </div>
               {id === "split" && (
-                <div className="fw-split-rows" data-module="split" aria-label="The Split's rows">
+                <div className="fw-split-rows chain-wired" data-module="split" aria-label="The Split's rows">
                   {([1, 2] as const).map((l) => {
                     const list = lane(lanes, l);
                     return (
-                      <div key={l} className="fw-split-row" ref={laneRefs[l - 1]}>
+                      <div key={l} data-lane={l} className={`fw-split-row ${drag?.lane === l ? "fw-lane-target" : ""}`}>
                         <span className="fw-split-label" title={l === 1 ? "Row A (Pan A on the Split)" : "Row B (Pan B on the Split)"}>
                           {l === 1 ? "A" : "B"}
                         </span>
@@ -643,8 +580,8 @@ function Chain() {
                           <div
                             key={x}
                             data-id={x}
-                            className={["chain-slot", "fw-split-slot", k > 0 && "chain-wired", "chain-movable", drag?.id === x && "chain-dragging"].filter(Boolean).join(" ")}
-                            {...pointer(x)}
+                            className={["chain-slot", "fw-split-slot", k > 0 && "chain-wired", "chain-movable", mark(x)].filter(Boolean).join(" ")}
+                            onPointerDown={(e) => press(x, e)}
                           >
                             {tile(x)}
                           </div>
@@ -655,7 +592,7 @@ function Chain() {
                               small
                               items={addItems(order, true, build, f)}
                               value={null}
-                              text={list.length ? "+" : `+ Add to row ${l === 1 ? "A" : "B"}`}
+                              text="+"
                               disabled={busy || order.length >= CHAIN_MAX}
                               onPick={(i) => add(ADD_KINDS[i].kind, l)}
                             />
@@ -682,6 +619,11 @@ function Chain() {
           </div>
         )}
       </div>
+      {drag && (
+        <div className="fw-drag-ghost block block-on" data-module={instBlock(drag.id).module} style={{ left: drag.x, top: drag.y }} aria-hidden="true">
+          <span className="block-name">{names[drag.id]}</span>
+        </div>
+      )}
       {free && order.length === 0 && <p className="fw-note">The chain is empty: the input goes straight to the output. Add a block.</p>}
     </section>
   );
@@ -940,7 +882,8 @@ function Detail() {
           </button>
         </p>
       )}
-      {block.kind === "eq" && params.length > 0 && (
+      {/* the curve is for the pedal's own EQ types only: an effect module's knobs are not bands */}
+      {block.kind === "eq" && type < EQ_TYPES.length && params.length > 0 && (
         <FwEq type={type} params={params} values={params.map(value)} editable={editable} onSet={(k, v) => fwSet(k, v)} />
       )}
       {params.length + extra.length === 0 ? null : (

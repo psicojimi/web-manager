@@ -8,7 +8,6 @@ import { response, G10_HZ, G6_HZ, EQT_G6, EQT_PARAM } from "../fwEq";
 import { formatValue, hzText, isLog, type FwParam } from "../fwParams";
 import "./Eq.css";
 
-const H = 248;
 const PAD = { l: 38, r: 14, t: 16, b: 28 };
 const FMIN = 20;
 const FMAX = 20000;
@@ -66,6 +65,8 @@ interface Props {
 }
 
 export default function FwEq({ type, params, values, editable, onSet }: Props) {
+  // shorter on a laptop's screen, so the curve and the knobs under it fit (as CustomFirmware.css)
+  const H = window.innerHeight < 830 ? 130 : window.innerHeight < 1000 ? 170 : 248;
   const wrap = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const [width, setWidth] = useState(0);

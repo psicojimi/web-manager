@@ -770,9 +770,41 @@
   color: var(--text);
 }
 
-/* a free chain's tiles carry a × and names like "OD/FX 2": wider than the stock chain's, so the names fit */
+/* the chain in one line, left to right, as the web and iOS Managers: tiles share the width, and a very long chain
+   scrolls sideways. The Split's rows A and B sit in the line, one above the other */
 .fw-chain {
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -6px;
+  padding: 6px;
+  overflow-x: auto;
+}
+
+.fw-chain > .chain-slot {
+  flex: 1 1 0;
+  min-width: 82px;
+  max-width: 160px;
+}
+
+.fw-chain .chain-wired::before {
+  width: 10px;
+}
+
+.fw-chain .block {
+  padding-inline: 9px;
+}
+
+.fw-chain .block-top {
+  gap: 6px;
+}
+
+/* the × sits over the corner, so it takes no room from the name */
+.fw-chain .fw-block-remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  background: var(--surface);
 }
 
 .fw-chain-add {
@@ -873,29 +905,34 @@
   padding-top: 12px;
 }
 
-/* build 83: the Split's rows, in a box right after its tile (a full row of the grid), A above B */
+/* build 83: the Split's rows, in the chain right after its tile, A above B */
 .fw-split-rows {
-  grid-column: 1 / -1;
+  position: relative;
   display: flex;
+  flex: 2 1 0;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--edge);
-  border-left: 3px solid var(--mod);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--mod) 5%, transparent);
+  gap: 6px;
+  min-width: max-content;
+  max-width: max-content;
 }
 
 .fw-split-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-height: var(--tile-h);
+  padding: 3px 6px 3px 2px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--mod) 8%, transparent);
+}
+
+.fw-lane-target {
+  box-shadow: inset 0 0 0 2px var(--mod);
 }
 
 .fw-split-label {
   flex: none;
-  width: 18px;
+  width: 14px;
   color: var(--text-3);
   font-size: var(--text-sm);
   font-weight: 600;
@@ -903,8 +940,8 @@
 }
 
 .fw-split-slot {
-  flex: 0 1 160px;
-  min-width: 120px;
+  flex: none;
+  width: 96px;
 }
 
 .fw-split-add {
@@ -912,8 +949,7 @@
   align-items: center;
   justify-content: center;
   height: var(--tile-h);
-  min-width: var(--tile-h);
-  padding: 0 10px;
+  width: 32px;
   border: 1px solid var(--edge);
   background: color-mix(in srgb, var(--text) 3%, transparent);
   border-radius: var(--radius);
@@ -927,6 +963,40 @@
 .fw-split-add .picker-list {
   left: 0;
   right: auto;
+}
+
+/* dragging a block */
+.fw-held {
+  opacity: 0.35;
+}
+
+.fw-drop-before::after,
+.fw-drop-after::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.fw-drop-before::after {
+  left: -7px;
+}
+
+.fw-drop-after::after {
+  right: -7px;
+}
+
+.fw-drag-ghost {
+  position: fixed;
+  z-index: 50;
+  width: 96px;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+  box-shadow: var(--shadow);
+  pointer-events: none;
 }
 
 /* the Tiny Stomp's on-screen buttons, under the drawn pedal */
@@ -1026,4 +1096,107 @@
 
 .fw-group-body .setting:hover {
   background: var(--field);
+}
+
+/* The Sound page on a laptop's screen: tighter, so a block's controls show without scrolling (the longest, a
+   Parametric EQ's curve and sixteen knobs, or a module's sixteen) */
+@media (max-height: 1050px) {
+  .main:has(> .fw > .editor) {
+    padding-block: 14px 16px;
+  }
+
+  .fw > .editor {
+    --tile-h: 54px;
+    gap: 10px;
+  }
+
+  .fw > .editor .chain-section {
+    gap: 6px;
+  }
+
+  /* what it says is in the tiles' tooltips */
+  .fw > .editor .chain-hint {
+    display: none;
+  }
+
+  .fw > .editor .block {
+    gap: 2px;
+    padding-block: 7px;
+  }
+
+  .fw > .editor .fw-split-rows {
+    gap: 4px;
+  }
+
+  .fw > .editor .fw-split-row {
+    padding-block: 2px;
+  }
+
+  .fw > .editor .detail {
+    gap: 8px;
+    padding: 12px 16px;
+  }
+
+  .fw > .editor .params {
+    gap: 2px 4px;
+  }
+
+  .fw > .editor .knob {
+    width: 84px;
+    padding: 4px 2px;
+    gap: 0;
+  }
+
+  .fw > .editor .knob-dial {
+    width: 48px;
+    height: 48px;
+    margin-bottom: 2px;
+  }
+
+  .fw > .editor .choice {
+    gap: 4px;
+    padding-block: 4px;
+  }
+
+  .fw > .editor .fw-callout {
+    padding-block: 6px;
+  }
+
+  .fw > .editor .detail .params + .fw-callout {
+    margin-top: 0;
+  }
+}
+
+/* lower still (a window that isn't full height) */
+@media (max-height: 830px) {
+  .fw > .editor {
+    --tile-h: 48px;
+    gap: 6px;
+  }
+
+  .fw > .editor .current-name {
+    font-size: 22px;
+  }
+
+  .fw > .editor .block {
+    padding-block: 4px;
+  }
+
+  .fw > .editor .detail {
+    gap: 4px;
+    padding-block: 8px;
+  }
+
+  .fw > .editor .detail-model {
+    font-size: 17px;
+  }
+
+  .fw > .editor .knob-dial {
+    width: 40px;
+    height: 40px;
+  }
+
+  .fw > .editor .knob-text {
+    font-size: 13px;
+  }
 }

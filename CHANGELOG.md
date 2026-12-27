@@ -7,6 +7,11 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+- Desktop: the signal chain is one line, left to right, with the Split's rows A and B inside it; dragging a block no
+  longer gets stuck or jumps; a block's controls fit the window without scrolling on a laptop.
+- Desktop: Undo (Ctrl+Z / ⌘Z), as the web Manager's.
+- Desktop: an EQ block playing an installed effect module no longer leaves the window blank.
+- macOS: fixed a crash when the pedal appeared on USB after Install firmware had been used.
 - Preset folders for firmware build 193: folders in the preset list that open and close, drag presets within and
   between them, create, rename, reorder and delete folders; backups keep them. Older firmware works as before.
 - Resetting the Split's Pan A or Pan B now centres it.

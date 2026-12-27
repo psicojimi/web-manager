@@ -627,6 +627,11 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
+            // macOS: hidapi ties its HID manager to the run loop of the thread that first starts it. Started by a
+            // short-lived thread (Install firmware's watcher, or a flash), the next device to appear after that thread
+            // ended crashed the app; the main thread's run loop lasts as long as the app does.
+            #[cfg(target_os = "macos")]
+            let _ = hidapi::HidApi::new();
             // `STOMP_DEV=devtools` opens the web inspector (debug builds; or right-click → Inspect)
             #[cfg(debug_assertions)]
             if std::env::var("STOMP_DEV").is_ok_and(|f| f.split(',').any(|f| f.trim() == "devtools"))

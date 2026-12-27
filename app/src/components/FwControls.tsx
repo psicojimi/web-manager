@@ -106,7 +106,18 @@ export function FwPicker({
   onPick: (value: number) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // in the chain, which scrolls sideways and would cut the list off: the list is placed over the window
+  const [over, setOver] = useState<React.CSSProperties>();
   const root = useRef<HTMLDivElement>(null);
+  const toggle = () => {
+    const el = root.current!;
+    if (!open && el.closest(".fw-chain")) {
+      const r = el.getBoundingClientRect();
+      const top = r.bottom + 6;
+      setOver({ position: "fixed", top, left: Math.max(8, Math.min(r.left, window.innerWidth - 308)), right: "auto", maxHeight: Math.min(420, window.innerHeight - top - 8) });
+    }
+    setOpen(!open);
+  };
   const selected = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -123,12 +134,12 @@ export function FwPicker({
   const current = items.find((i) => i.value === value);
   return (
     <div className={`picker ${small ? "fw-picker-small" : ""}`} ref={root}>
-      <button className="picker-button" disabled={disabled} onClick={() => setOpen(!open)}>
+      <button className="picker-button" disabled={disabled} onClick={toggle}>
         {text ?? current?.label ?? "—"}
         {!disabled && <CaretDownIcon size={small ? 12 : 14} weight="bold" />}
       </button>
       {open && (
-        <ul className="picker-list" role="listbox">
+        <ul className="picker-list" role="listbox" style={over}>
           {items.map((it) => (
             <li key={it.value}>
               <button

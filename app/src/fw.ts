@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useSyncExternalStore } from "react";
 import { applyDesc } from "./fwDesc";
+import { clearUndo, noteEdit, popUndo, undoCount } from "./fwUndo";
 import { encode, INSTANCES, type InstId } from "./fwParams";
 
 export type FwKind = "nam" | "ir";
@@ -340,6 +341,9 @@ listen<FwState>("fw", ({ payload }) => {
   notify();
 });
 listen<FwStatus>("fw-status", ({ payload }) => {
+  // another preset or scene: what could be undone was the last one's
+  const was = status.fields;
+  if (["preset", "scene"].some((k) => was[k] != null && payload.fields[k] != null && was[k] !== payload.fields[k])) clearUndo();
   status = payload;
   notify();
 });
@@ -366,9 +370,25 @@ export function useFwField<T extends string | number | null>(select: (f: Record<
   return useSyncExternalStore(subscribe, () => select(status.fields));
 }
 
+const send = (job: FwJob) => invoke("fw_job", { job }).catch((e) => console.error("fw_job", job, e));
+
 export function fwJob(job: FwJob) {
-  invoke("fw_job", { job }).catch((e) => console.error("fw_job", job, e));
+  const edit = job.type === "set" ? job.key : job.type === "chain" || job.type === "chainNew" || job.type === "chainAction" ? null : undefined;
+  if (edit !== undefined && noteEdit(status.fields, edit)) notify();
+  send(job);
 }
+
+/** Puts back what the last change of the sound replaced. */
+export function fwUndo() {
+  for (const step of popUndo(status.fields)) {
+    if ("key" in step) send({ type: "set", key: step.key, value: encode(step.value) });
+    else if (step.chain === "free" || step.chain === "fixed") send({ type: "chainAction", action: step.chain });
+    else send({ type: "chain", order: step.chain === "empty" ? [] : step.chain.split(",") });
+  }
+  notify();
+}
+
+export const useFwUndoable = () => useSyncExternalStore(subscribe, undoCount);
 
 export function fwCancel() {
   invoke("fw_cancel").catch((e) => console.error("fw_cancel", e));
