@@ -27,6 +27,7 @@ import {
 } from "../fw/fwFx";
 import { changedRuns, parseBands, parseSums, type ScreenNote } from "../fw/fwScreen";
 import { keepList, keptLists, nextStep, usableList } from "../fw/fwFxCache";
+import { recheckSkins, resetSkinChecks } from "../fw/fwSkin";
 
 export type FwTab =
   | "sound"
@@ -328,6 +329,7 @@ const usbTransport = new WebSerialTransport();
 
 const linkCallbacks = {
   onStatusChange: (linkStatus: LinkStatus, detail?: string) => {
+    if (linkStatus !== "connected") resetSkinChecks();
     updateState({
       linkStatus,
       linkDetail: detail ?? null,
@@ -693,6 +695,7 @@ async function readModules(live: () => boolean): Promise<void> {
     return;
   }
 
+  recheckSkins(); // (an effect installed again may look different)
   const { sum } = header;
   const count = Math.min(header.count, 256);
   const kept = keptLists();

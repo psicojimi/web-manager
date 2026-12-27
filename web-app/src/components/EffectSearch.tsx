@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { searchEffects } from "../fw/effectSearch";
 import Sheet from "./Sheet";
 
@@ -9,6 +9,8 @@ export interface EffectOption {
   about?: string;
   words: (string | undefined)[];
   current?: boolean;
+  /** Its pedal: the results are then a grid of them. */
+  pedal?: ReactNode;
   pick: () => void;
 }
 
@@ -32,9 +34,10 @@ export default function EffectSearch({ options, onClose }: { options: EffectOpti
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && query.trim() && found[0] && pick(found[0])}
       />
-      <div className="menu effect-results">
+      <div className={`menu effect-results ${found.some((o) => o.pedal) ? "effect-grid" : ""}`}>
         {found.map((o) => (
           <button key={`${o.label}|${o.note}`} aria-current={o.current || undefined} onClick={() => pick(o)}>
+            {o.pedal}
             <span>{o.label}</span>
             {(o.note || o.about) && <small>{[o.note, o.about].filter(Boolean).join(" · ")}</small>}
           </button>

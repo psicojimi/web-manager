@@ -2,6 +2,7 @@ import Picker from "../components/Picker";
 import { ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, SlidersHorizontalIcon, TrashIcon } from "@phosphor-icons/react";
 import { memo, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import BlockIcon from "../components/BlockIcon";
+import { BlockPedal } from "../components/Pedal";
 import { DragGhost, useChainDrag } from "../components/chainDrag";
 import EqEditor, { EqPresetPicker } from "../components/EqEditor";
 import ViewPanel from "../components/ViewPanel";
@@ -345,7 +346,7 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
     <section className={`panel block-panel ${on ? "" : "block-off"}`} data-module={block.module} aria-label={chain.names[id]}>
       <header className="block-head">
         <span className="badge">
-          <BlockIcon module={block.module} />
+          <BlockPedal id={id} name={chain.names[id]} on={on} fallback={<BlockIcon module={block.module} />} />
         </span>
         <h2>{chain.names[id]}</h2>
         {!pickersBelow && pickers}
@@ -431,7 +432,7 @@ const BlockStrip = memo(function BlockStrip({ chain }: { chain: Chain }) {
         onPointerDown={(e) => press(id, e)}
         onClick={() => dragged.current || setSelectedBlock(id)}
       >
-        <BlockIcon module={b.module} />
+        <BlockPedal id={id} name={names[id]} on={on} fallback={<BlockIcon module={b.module} />} />
       </button>
     );
   };

@@ -7,6 +7,9 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+- Web and iPhone/iPad: the signal chain, the strip over a block's page and the effect search draw each block as the
+  pedal's CUSTOM style does (skins read from the pedal and kept), with the effect's own name. Needs firmware build 206;
+  older firmware shows the icons as before.
 - Search effects by name, cloned pedal or style: in a block's type list, and across every block from the signal chain (web, iPhone/iPad, desktop). Pedal and style words need firmware build 204 and effects that carry them.
 - Desktop: the app icon and logo are the iPhone app's.
 - Desktop: the signal chain is one line, left to right, with the Split's rows A and B inside it; dragging a block no

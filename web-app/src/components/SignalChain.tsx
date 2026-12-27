@@ -7,6 +7,7 @@ import { chainAction, num, setBlockOn, setBlockOpen, setSelectedBlock, useFwFiel
 import { blockSummary, laneList, type Chain, type Lane } from "../ui/chain";
 import { DragGhost, useChainDrag } from "./chainDrag";
 import BlockIcon from "./BlockIcon";
+import { BlockPedal } from "./Pedal";
 import Sheet, { ConfirmSheet } from "./Sheet";
 
 function TileLevel({ id }: { id: InstId }) {
@@ -43,8 +44,18 @@ const Tile = memo(function Tile({ id, name, caption, on, active, movable, drag, 
       onPointerDown={(e) => onPress(id, e)}
     >
       <button className="tile" aria-pressed={active} aria-label={`${name}, ${on ? "on" : "off"}`} onClick={() => onOpen(id)}>
-        <BlockIcon module={b.module} />
-        <span className="tile-name">{name}</span>
+        <BlockPedal
+          id={id}
+          name={name}
+          on={on}
+          full
+          fallback={
+            <>
+              <BlockIcon module={b.module} />
+              <span className="tile-name">{name}</span>
+            </>
+          }
+        />
         <TileLevel id={id} />
       </button>
       {b.on && (
@@ -98,7 +109,8 @@ export default function SignalChain({ chain }: { chain: Chain }) {
         key={id}
         id={id}
         name={names[id]}
-        caption={blockSummary(id, f, nam, ir, fxModules, fxLoaded)}
+        // the effect's own name (the Gate's own one says its threshold elsewhere)
+        caption={id === "gate" && !num(f, "gate_type") ? "Noise Gate" : blockSummary(id, f, nam, ir, fxModules, fxLoaded) || names[id]}
         on={b.on ? (num(f, b.on) ?? 1) > 0.5 : true}
         active={id === activeId}
         movable={free}

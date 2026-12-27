@@ -3633,3 +3633,91 @@ svg {
 .effect-results small {
   color: var(--text-3);
 }
+
+/* ---- the pedals as CUSTOM draws them (components/Pedal.tsx): 52 px wide tiles, the pedal 40 of them ---- */
+.pedal {
+  --ps: 1.5;
+  display: block;
+  flex: none;
+  width: calc(52px * var(--ps));
+  image-rendering: pixelated;
+}
+.chain:has(.pedal) {
+  --tile: 104px;
+}
+.chain:has(.pedal) .node {
+  width: 66px;
+}
+.node .tile:has(.pedal) {
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+}
+.tile:has(.pedal) .tile-level {
+  inset-inline: 12px;
+}
+/* the light and the switch are on the pedal: the button lies over them */
+.node:has(.pedal) .tile-led {
+  top: auto;
+  right: 12px;
+  bottom: 24px;
+  left: 12px;
+  width: auto;
+  height: 26px;
+  opacity: 0;
+}
+.node:has(.pedal) .node-caption {
+  color: var(--text);
+  font-weight: 700;
+}
+.chain-split:has(.pedal) {
+  --tile: 80px;
+}
+.chain-split .node .pedal {
+  --ps: 1.15;
+}
+.chain-split:has(.pedal) .node {
+  width: 52px;
+}
+@media (min-width: 700px) and (min-height: 600px) {
+  .node .pedal {
+    --ps: 1.7;
+  }
+  .chain:has(.pedal) {
+    --tile: 160px;
+  }
+  .chain:has(.pedal) .node {
+    width: 76px;
+  }
+}
+.badge:has(.pedal) {
+  width: auto;
+  height: auto;
+  background: transparent;
+}
+.badge .pedal {
+  --ps: 0.9;
+}
+.block-strip nav button:has(.pedal),
+.block-strip .strip-row:has(.pedal) {
+  width: 40px;
+  height: 54px;
+  background: transparent;
+}
+.strip-row button:has(.pedal) {
+  height: 54px;
+}
+.block-strip .pedal {
+  --ps: 0.8;
+}
+.effect-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+}
+.effect-grid button {
+  align-items: center;
+  text-align: center;
+}
+.effect-grid .pedal {
+  --ps: 1.4;
+}

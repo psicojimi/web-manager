@@ -1,4 +1,6 @@
 import { typeChoicesForBlock } from "../fw/fwFx";
+import BlockIcon from "./BlockIcon";
+import { Pedal } from "./Pedal";
 import { ADD_KINDS, CHAIN_MAX, instBlock, kindMax, kindOf, type InstId } from "../fw/fwParams";
 import { fwSet, setSelectedBlock, useFwStore } from "../store/fwStore";
 import type { useChain } from "../ui/chain";
@@ -18,7 +20,7 @@ export default function AllEffects({ chain, onClose }: { chain: ReturnType<typeo
     const other: InstId | null = open ?? (room ? null : (order.find((x) => kindOf(x) === b.kind) ?? null));
     const choices = typeChoicesForBlock(b.kind, b.type.labels, fxModules, null, fxLoaded).filter((c) => !c.missing);
     return choices.flatMap((c) => {
-      const base = { label: c.label, about: c.module?.about, words: [c.module?.tags, c.module?.about, c.module?.author, b.name] };
+      const base = { label: c.label, about: c.module?.about, words: [c.module?.tags, c.module?.about, c.module?.author, b.name], pedal: <Pedal kind={b.kind} module={c.module} fallback={<BlockIcon module={b.module} />} /> };
       const out: EffectOption[] = [];
       if (other)
         out.push({
