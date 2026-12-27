@@ -1,6 +1,6 @@
 import Picker from "../components/Picker";
 import { ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, SlidersHorizontalIcon, TrashIcon } from "@phosphor-icons/react";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import BlockIcon from "../components/BlockIcon";
 import { DragGhost, useChainDrag } from "../components/chainDrag";
 import EqEditor, { EqPresetPicker } from "../components/EqEditor";
@@ -10,6 +10,7 @@ import Knob from "../components/Knob";
 import { LevelMeter } from "../components/LevelMeter";
 import SignalChain from "../components/SignalChain";
 import Stepper from "../components/Stepper";
+import EffectSearch from "../components/EffectSearch";
 import { findInstalledModule, isInstalledNum, knobKey, knobParam, typeChoicesForBlock, kindNumber } from "../fw/fwFx";
 import { meterText, parseLvb } from "../fw/fwLevels";
 import { EQ_PRESETS, instBlock, isSlotBlock, rowOk, SCENE_NAMES, sceneNameKey, SCENES, SLOT_PICKERS, type InstId, type FwParam, type SlotBlock } from "../fw/fwParams";
@@ -320,6 +321,9 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
   const get = (k: string) => num(fields, k);
   const [cols, colsShort] = columns(dials.length);
 
+  const [searching, setSearching] = useState(false);
+  const openSearch = useCallback(() => setSearching(true), []);
+
   const pickers = (isSlotBlock(id) || choices.length > 0) && (
     <div className={`pickers ${eqPresets ? "pickers-eq" : ""}`}>
       {isSlotBlock(id) && <SlotPicker id={id} />}
@@ -330,6 +334,7 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
           options={choices.map((c) => c.label)}
           blank="Missing"
           onPick={(i) => fwSet(type.key, choices[i].value)}
+          onSearch={choices.length > 1 ? openSearch : undefined}
         />
       )}
       {eqPresets && <EqPresetPicker params={params} get={get} presets={eqPresets} onSet={fwSet} />}
@@ -384,6 +389,14 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
 
         <BlockLevels id={id} />
       </div>
+      {searching && type && (
+        <EffectSearch
+          options={choices
+            .filter((c) => !c.missing)
+            .map((c) => ({ label: c.label, about: c.module?.about, words: [c.module?.tags, c.module?.about, c.module?.author, block.name], current: c.value === typeIdx, pick: () => fwSet(type.key, c.value) }))}
+          onClose={() => setSearching(false)}
+        />
+      )}
     </section>
   );
 }

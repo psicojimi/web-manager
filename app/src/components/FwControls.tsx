@@ -10,6 +10,7 @@ import Knob from "./Knob";
 import Slider from "./Slider";
 import "./Detail.css";
 import "./ModelPicker.css";
+import { searchEffects } from "../effectSearch";
 
 /** A counter bumped when `value` changes other than by this app (a knob turned on the pedal). */
 export function useChangeFlash(key: string, value: number | null) {
@@ -86,6 +87,8 @@ export interface PickItem {
   /** Shown before the label (a slot number). */
   number?: string;
   disabled?: boolean;
+  /** Found by these too in a list with a search box. */
+  words?: (string | undefined)[];
 }
 
 /** A name that opens a list to pick from (a block's type, a model or IR slot, an EQ preset). */
@@ -95,6 +98,7 @@ export function FwPicker({
   text,
   disabled,
   small,
+  search,
   onPick,
 }: {
   items: PickItem[];
@@ -103,8 +107,12 @@ export function FwPicker({
   text?: string;
   disabled: boolean;
   small?: boolean;
+  /** A search box above the list (effects: by name, cloned pedal or style). */
+  search?: boolean;
   onPick: (value: number) => void;
 }) {
+  const [query, setQuery] = useState("");
+  const box = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   // in the chain, which scrolls sideways and would cut the list off: the list is placed over the window
   const [over, setOver] = useState<React.CSSProperties>();
@@ -116,12 +124,14 @@ export function FwPicker({
       const top = r.bottom + 6;
       setOver({ position: "fixed", top, left: Math.max(8, Math.min(r.left, window.innerWidth - 308)), right: "auto", maxHeight: Math.min(420, window.innerHeight - top - 8) });
     }
+    setQuery("");
     setOpen(!open);
   };
   const selected = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
     selected.current?.scrollIntoView({ block: "center" });
+    box.current?.focus({ preventScroll: true });
     const close = (e: MouseEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", close);
@@ -132,6 +142,11 @@ export function FwPicker({
     };
   }, [open]);
   const current = items.find((i) => i.value === value);
+  const shown = search ? searchEffects(items, query) : items;
+  const pick = (v: number) => {
+    setOpen(false);
+    if (v !== value) onPick(v);
+  };
   return (
     <div className={`picker ${small ? "fw-picker-small" : ""}`} ref={root}>
       <button className="picker-button" disabled={disabled} onClick={toggle}>
@@ -140,7 +155,23 @@ export function FwPicker({
       </button>
       {open && (
         <ul className="picker-list" role="listbox" style={over}>
-          {items.map((it) => (
+          {search && (
+            <li className="picker-search">
+              <input
+                ref={box}
+                type="search"
+                aria-label="Search effects"
+                placeholder="Name, pedal or style…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  const first = shown.find((i) => !i.disabled);
+                  if (e.key === "Enter" && query.trim() && first) pick(first.value);
+                }}
+              />
+            </li>
+          )}
+          {shown.map((it) => (
             <li key={it.value}>
               <button
                 ref={it.value === value ? selected : undefined}
@@ -148,17 +179,14 @@ export function FwPicker({
                 aria-selected={it.value === value}
                 className={it.value === value ? "picker-on" : ""}
                 disabled={it.disabled}
-                onClick={() => {
-                  setOpen(false);
-                  if (it.value !== value) onPick(it.value);
-                }}
+                onClick={() => pick(it.value)}
               >
                 {it.number != null && <span className="picker-number">{it.number}</span>}
                 {it.label}
               </button>
             </li>
           ))}
-          {items.length === 0 && <li className="fw-picker-empty">Nothing saved yet</li>}
+          {shown.length === 0 && <li className="fw-picker-empty">{items.length ? "No effect found" : "Nothing saved yet"}</li>}
         </ul>
       )}
     </div>

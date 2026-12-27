@@ -55,6 +55,8 @@ export interface FxModuleInfo {
   name: string;
   author?: string;
   about?: string;
+  /** Search words: cloned pedal and style (`tags=`). */
+  tags?: string;
   /** Build 202: `view=`, "" or absent: none (fwView.ts). */
   view?: string;
   origin?: string;
@@ -318,6 +320,7 @@ export function parseFxInfo(line: string, fallbackIndex: number): FxModuleInfo |
     name,
     author: kv.author ? percentDecode(kv.author) : undefined,
     about: kv.about ? percentDecode(kv.about) : undefined,
+    tags: kv.tags ? percentDecode(kv.tags) : undefined,
     view: kv.view,
     origin: place ?? kv.origin ?? kv.src,
     knobs,

@@ -98,6 +98,8 @@ pub struct Module {
     pub author: String,
     /// Build 186: the short description (`about=`), "" none.
     pub about: String,
+    /// Search words: cloned pedal and style (`tags=`), "" none.
+    pub tags: String,
     /// Build 202: the view (`view=<type>,<hex>`, as told: fwView.ts reads it), "" none.
     pub view: String,
     pub knobs: Vec<Knob>,
@@ -211,6 +213,7 @@ pub fn parse_fxinfo(line: &str) -> Option<Module> {
         name: get("name").map(percent_decode).unwrap_or_default(),
         author: get("author").map(percent_decode).unwrap_or_default(),
         about: get("about").map(percent_decode).unwrap_or_default(),
+        tags: get("tags").map(percent_decode).unwrap_or_default(),
         view: get("view").unwrap_or_default().to_string(),
         knobs,
     })

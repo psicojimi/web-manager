@@ -1,4 +1,5 @@
-import { PlusIcon, TrashIcon } from "@phosphor-icons/react";
+import { MagnifyingGlassIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
+import AllEffects from "./AllEffects";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { meterFrac, parseLvb } from "../fw/fwLevels";
 import { CHAIN_MAX, instBlock, ROW_MAX, type InstId } from "../fw/fwParams";
@@ -69,6 +70,7 @@ export default function SignalChain({ chain }: { chain: Chain }) {
   const connected = useFwStore((s) => s.connected);
 
   const root = useRef<HTMLDivElement>(null);
+  const [searching, setSearching] = useState(false);
   const [adding, setAdding] = useState<Lane | null>(null);
   const [clearing, setClearing] = useState(false);
   const { drag, press, dragged, mark } = useChainDrag(chain, root);
@@ -135,6 +137,9 @@ export default function SignalChain({ chain }: { chain: Chain }) {
           </span>
         )}
         <div className="chain-tools">
+          <button className="icon-btn" aria-label="Search all effects" title="Search all effects" disabled={!connected} onClick={() => setSearching(true)}>
+            <MagnifyingGlassIcon size={17} />
+          </button>
           {free && order.length > 0 && (
             <button className="icon-btn" aria-label="Clear the chain" title="Clear the chain" disabled={!connected} onClick={() => setClearing(true)}>
               <TrashIcon size={17} />
@@ -180,6 +185,7 @@ export default function SignalChain({ chain }: { chain: Chain }) {
 
       <DragGhost drag={drag} name={drag ? names[drag.id] : ""} />
 
+      {searching && <AllEffects chain={chain} onClose={() => setSearching(false)} />}
       {adding != null && (
         <Sheet title={adding ? `Add to row ${adding === 1 ? "A" : "B"}` : "Add a block"} onClose={() => setAdding(null)}>
           <div className="add-grid">

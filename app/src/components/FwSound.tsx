@@ -483,13 +483,35 @@ function Chain() {
     setSent(next);
   };
   // as the pedal's Add (chain.h chain_add): the kind's next block, at the end (of the chain or a row), switched on
-  const add = (kind: KindId, to: 0 | 1 | 2 = 0) => {
+  const add = (kind: KindId, to: 0 | 1 | 2 = 0, type?: number) => {
     const id = nextOfKind(kind, order, build, f);
     if (!id || order.length >= CHAIN_MAX) return;
     commit(withLane(lanes, to, [...lane(lanes, to), id]), { id, lane: to, added: true });
     fwSet(instBlock(id).on, 1);
+    const key = instBlock(id).type?.key;
+    if (key && type != null) fwSet(key, type);
     setFwUi({ block: id });
   };
+  // every effect of every block: into the open block when it takes it, as a new block, or into the chain's block of
+  // that kind when no more can be added
+  const everyEffect = ADD_KINDS.flatMap((b) => {
+    if (!b.type) return [];
+    const room = free && order.length < CHAIN_MAX && order.filter((x) => kindOf(x) === b.kind).length < kindMax(b.kind, build, f) && nextOfKind(b.kind, order, build, f) != null;
+    const open = selected && kindOf(selected) === b.kind ? selected : null;
+    const other = open ?? (room ? null : (order.find((x) => kindOf(x) === b.kind) ?? null));
+    return typeChoices(b, modules, null).flatMap((c) => {
+      const words = [c.module?.tags, c.module?.about, c.module?.author, b.name];
+      const set = (id: InstId) => () => {
+        fwSet(instBlock(id).type!.key, c.value);
+        fwSet(instBlock(id).on, 1);
+        setFwUi({ block: id });
+      };
+      const out: { label: string; words: (string | undefined)[]; run: () => void }[] = [];
+      if (other) out.push({ label: `${c.label} · replace ${names[other]}`, words, run: set(other) });
+      if (room) out.push({ label: `${c.label} · new ${b.name}`, words, run: () => add(b.kind, 0, c.value) });
+      return out;
+    });
+  });
   // (the Split: its rows' blocks stay, in the main chain)
   const remove = (id: InstId) => commit(id === "split" ? { main: order.filter((x) => x !== id), a: [], b: [] } : without(lanes, id));
   const nudge = (id: InstId, by: number) => {
@@ -554,6 +576,17 @@ function Chain() {
             <XCircleIcon size={14} /> Clear Chain
           </button>
         )}
+        <div className="fw-effect-search">
+          <FwPicker
+            small
+            search
+            items={everyEffect.map((e, i) => ({ value: i, label: e.label, words: e.words }))}
+            value={null}
+            text="Search Effects"
+            disabled={busy || everyEffect.length === 0}
+            onPick={(i) => everyEffect[i].run()}
+          />
+        </div>
         <p className="chain-hint">
           {free
             ? "Free chain: blocks in any order. Click a block to edit it, or its light to switch it on or off. Drag to reorder."
@@ -781,9 +814,10 @@ function Detail() {
   let title: React.ReactNode;
   if (block.type) {
     const choices = typeChoices(block, modules, t == null ? null : type);
-    const items = choices.map((c) => ({ value: c.value, label: c.label, disabled: c.missing }));
+    const items = choices.map((c) => ({ value: c.value, label: c.label, disabled: c.missing, words: [c.module?.tags, c.module?.about, c.module?.author, block.name] }));
     title = (
       <FwPicker
+        search={items.length > 1}
         items={items}
         value={t == null ? null : type}
         text={t == null ? undefined : typeName(block, modules, type)}

@@ -7,6 +7,7 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+- Search effects by name, cloned pedal or style: in a block's type list, and across every block from the signal chain (web, iPhone/iPad, desktop). Pedal and style words need firmware build 204 and effects that carry them.
 - Desktop: the app icon and logo are the iPhone app's.
 - Desktop: the signal chain is one line, left to right, with the Split's rows A and B inside it; dragging a block no
   longer gets stuck or jumps; a block's controls fit the window without scrolling on a laptop.

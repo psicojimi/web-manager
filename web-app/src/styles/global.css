@@ -3608,3 +3608,28 @@ svg {
   color: var(--text-3);
   font-weight: 400;
 }
+
+.sheet.sheet-top {
+  margin: 0 auto auto;
+  border-radius: 0 0 20px 20px;
+}
+.sheet-top .sheet-body {
+  padding-top: calc(16px + env(safe-area-inset-top));
+}
+.effect-results {
+  max-height: 45dvh;
+  overflow-y: auto;
+}
+.effect-results button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex-shrink: 0;
+  text-align: left;
+}
+.effect-results button[aria-current] {
+  font-weight: 700;
+}
+.effect-results small {
+  color: var(--text-3);
+}

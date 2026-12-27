@@ -1,4 +1,4 @@
-import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { CaretLeftIcon, CaretRightIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { memo, useCallback, useEffect, useRef } from "react";
 
 interface StepperProps {
@@ -7,6 +7,8 @@ interface StepperProps {
   options: string[];
   blank?: string;
   onPick: (i: number) => void;
+  /** A button to search the list (the same function on every draw). */
+  onSearch?: () => void;
 }
 
 /** A list with arrows to try the next one. */
@@ -20,7 +22,7 @@ export default function Stepper({ onPick, ...rest }: StepperProps) {
 
 /** (up to a hundred options: drawn again only when one of them changed) */
 const List = memo(
-  function List({ what, value, options, blank, onPick }: StepperProps) {
+  function List({ what, value, options, blank, onPick, onSearch }: StepperProps) {
   const n = options.length;
   return (
     <div className="stepper" role="group" aria-label={what}>
@@ -38,6 +40,11 @@ const List = memo(
       <button className="icon-btn" aria-label={`Next ${what}`} onClick={() => onPick((value + 1) % n)}>
         <CaretRightIcon size={18} weight="bold" />
       </button>
+      {onSearch && (
+        <button className="icon-btn" aria-label={`Search ${what}`} title="Search by name, pedal or style" onClick={onSearch}>
+          <MagnifyingGlassIcon size={18} weight="bold" />
+        </button>
+      )}
     </div>
   );
 },

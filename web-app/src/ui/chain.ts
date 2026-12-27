@@ -129,12 +129,14 @@ export function useChain() {
         })
         .filter((o) => o.max > 0),
 
-    add: (kind: KindId, lane: Lane) => {
+    add: (kind: KindId, lane: Lane, type?: number) => {
       const id = nextOfKind(kind, order, Infinity, f);
       if (!id || order.length >= CHAIN_MAX) return;
       commit(withLane(lanes, lane, [...laneList(lanes, lane), id]), { id, lane, added: true });
       const on = instBlock(id).on;
       if (on) fwSet(on, 1, false);
+      const key = instBlock(id).type?.key;
+      if (key && type != null) fwSet(key, type, false);
       setSelectedBlock(id);
     },
 

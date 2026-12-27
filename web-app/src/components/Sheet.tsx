@@ -2,7 +2,7 @@ import { XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, type ReactNode } from "react";
 
 /** A modal: a centred card on a computer, a sheet from the bottom edge on a phone. */
-export default function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export default function Sheet({ title, onClose, children, top }: { title: string; onClose: () => void; children: ReactNode; top?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current!;
@@ -12,7 +12,7 @@ export default function Sheet({ title, onClose, children }: { title: string; onC
   return (
     <dialog
       ref={ref}
-      className="sheet"
+      className={top ? "sheet sheet-top" : "sheet"}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();

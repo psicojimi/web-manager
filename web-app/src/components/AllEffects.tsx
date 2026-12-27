@@ -1,0 +1,39 @@
+import { typeChoicesForBlock } from "../fw/fwFx";
+import { ADD_KINDS, CHAIN_MAX, instBlock, kindMax, kindOf, type InstId } from "../fw/fwParams";
+import { fwSet, setSelectedBlock, useFwStore } from "../store/fwStore";
+import type { useChain } from "../ui/chain";
+import EffectSearch, { type EffectOption } from "./EffectSearch";
+
+/** Every effect of every block: into the open block when it takes it, as a new block, or into the chain's block of that
+ * kind when no more can be added. */
+export default function AllEffects({ chain, onClose }: { chain: ReturnType<typeof useChain>; onClose: () => void }) {
+  const fxModules = useFwStore((s) => s.fxModules);
+  const fxLoaded = useFwStore((s) => s.fxLoaded);
+  const { order, activeId, names, free } = chain;
+  const addable = chain.addOptions(0);
+  const options: EffectOption[] = ADD_KINDS.flatMap((b) => {
+    if (!b.type) return [];
+    const room = free && order.length < CHAIN_MAX && addable.some((o) => o.kind === b.kind && !o.disabled);
+    const open = activeId && kindOf(activeId) === b.kind ? activeId : null;
+    const other: InstId | null = open ?? (room ? null : (order.find((x) => kindOf(x) === b.kind) ?? null));
+    const choices = typeChoicesForBlock(b.kind, b.type.labels, fxModules, null, fxLoaded).filter((c) => !c.missing);
+    return choices.flatMap((c) => {
+      const base = { label: c.label, about: c.module?.about, words: [c.module?.tags, c.module?.about, c.module?.author, b.name] };
+      const out: EffectOption[] = [];
+      if (other)
+        out.push({
+          ...base,
+          note: `Replace ${names[other]}`,
+          pick: () => {
+            const { type, on } = instBlock(other);
+            fwSet(type!.key, c.value);
+            if (on) fwSet(on, 1);
+            setSelectedBlock(other);
+          },
+        });
+      if (room) out.push({ ...base, note: `New ${b.name}`, pick: () => chain.add(b.kind, 0, c.value) });
+      return out;
+    });
+  });
+  return <EffectSearch options={options} onClose={onClose} />;
+}
