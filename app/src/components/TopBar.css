@@ -20,14 +20,11 @@
   white-space: nowrap;
 }
 
-/* the logo: the pedal's two footswitches */
+/* the logo: the app's icon (src-tauri/icons/make_icons.py) */
 .brand-mark {
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-  background: var(--accent);
-  background-image: radial-gradient(circle at 30% 50%, transparent 3px, var(--bg) 3.5px, var(--bg) 5px, transparent 5.5px),
-    radial-gradient(circle at 70% 50%, transparent 3px, var(--bg) 3.5px, var(--bg) 5px, transparent 5.5px);
+  width: 22px;
+  height: 22px;
+  background: url("../assets/app-icon.png") center / contain no-repeat;
 }
 
 /* a pedal on Open Stomp: its pages, beside the name. The page shown is a filled chip with a filled icon, not an
