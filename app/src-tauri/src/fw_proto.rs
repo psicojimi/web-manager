@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 /// NAM and IR slots per kind (drivers/slots.h SLOT_COUNT).
-/// Slots per kind: 50 before v38, 100 from v38. Taken from the `slots` reply ([`parse_slots`]), never assumed.
+/// Slots per kind: 50 before v38, 100 from v38, 200 from build 186, 150 from build 200. Taken from the `slots` reply ([`parse_slots`]), never assumed.
 /// The most a `slots` / `presets` reply is believed.
 pub const SLOTS_MAX: usize = 999;
 /// Presets (drivers/presets.h PRESET_COUNT).

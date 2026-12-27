@@ -19,11 +19,37 @@ use serde::{Deserialize, Serialize};
 pub const AREAS: [(u32, u32); 3] = [(0x0020_0000, 0x0049_0000), (0x00EE_0000, 0x0012_0000), (0x0090_0000, 0x0057_8000)];
 /// Build 186 adds the third (NAM / IR slots 101-200 and presets 101-300).
 pub const BUILD_MORE: u32 = 186;
+/// Build 200 gives NAM / IR slots 151-200 to installed effects: the third area becomes three (NAM slots 101-150, IR slots
+/// 101-150, presets 101-300), and the effects between them are never read or written.
+pub const BUILD_FEWER: u32 = 200;
+pub const AREAS_200: [(u32, u32); 5] = [AREAS[0], AREAS[1], (0x0090_0000, 0x000C_8000), (0x00A9_0000, 0x0019_0000), (0x00DB_0000, 0x000C_8000)];
 
 /// The areas of a pedal on this firmware (`version`: what it reports).
 pub fn areas_for(version: Option<&str>) -> &'static [(u32, u32)] {
-    let build = version.and_then(|v| parse_version(v).0);
-    &AREAS[..if build.is_some_and(|b| b >= BUILD_MORE) { 3 } else { 2 }]
+    match version.and_then(|v| parse_version(v).0) {
+        Some(b) if b >= BUILD_FEWER => &AREAS_200,
+        Some(b) if b >= BUILD_MORE => &AREAS,
+        _ => &AREAS[..2],
+    }
+}
+
+/// The areas a backup of `n` areas holds (2: before build 186; 3: builds 186-199; 5: from 200).
+pub fn layout(n: usize) -> &'static [(u32, u32)] {
+    if n == AREAS_200.len() { &AREAS_200 } else { &AREAS[..n.min(AREAS.len())] }
+}
+
+/// What of a backup (`areas`, in its `layout`) goes on a pedal with the areas `pedal`: each part both have, with its data.
+pub fn fit(areas: &[Vec<u8>], pedal: &[(u32, u32)]) -> Vec<(u32, Vec<u8>)> {
+    let mut out = Vec::new();
+    for (&(off, len), d) in layout(areas.len()).iter().zip(areas) {
+        for &(o, l) in pedal {
+            let (lo, hi) = (off.max(o), (off + len).min(o + l));
+            if lo < hi {
+                out.push((lo, d[(lo - off) as usize..(hi - off) as usize].to_vec()));
+            }
+        }
+    }
+    out
 }
 /// `flashread` takes at most 64 KB, `flashcrc` 1 MB, `datawrite` 16 KB. The checks ask `flashcrc` for 256 KB at a
 /// time: builds 66..68 read flash in the main loop without telling their hang watch, and 1 MB took close to its 2 s,
@@ -139,7 +165,7 @@ impl DataMeta {
             model_id,
             model: model_id.and_then(model_name).map(str::to_owned),
             unit: unit.into_iter().map(|(n, c)| (n, format!("{c:08x}"))).collect(),
-            regions: AREAS
+            regions: layout(areas.len())
                 .iter()
                 .zip(areas)
                 .map(|(&(offset, length), d)| Region { offset, length, sha256: hex(&sha256(d)), crc32: format!("{:08x}", crc32(d)) })
@@ -221,7 +247,7 @@ pub fn write_file(path: &Path, meta: &DataMeta, areas: &[Vec<u8>]) -> Result<boo
         let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         z.start_file("meta.json", opts).map_err(|e| e.to_string())?;
         z.write_all(serde_json::to_string_pretty(meta).map_err(|e| e.to_string())?.as_bytes()).map_err(|e| e.to_string())?;
-        for (&(offset, _), d) in AREAS.iter().zip(areas) {
+        for (&(offset, _), d) in layout(areas.len()).iter().zip(areas) {
             z.start_file(area_name(offset), opts).map_err(|e| e.to_string())?;
             z.write_all(d).map_err(|e| e.to_string())?;
         }
@@ -247,7 +273,7 @@ fn read_meta(z: &mut zip::ZipArchive<fs::File>) -> Result<DataMeta, String> {
         return Err(format!("format {} (this Manager reads format {FORMAT})", meta.format));
     }
     let regions: Vec<(u32, u32)> = meta.regions.iter().map(|r| (r.offset, r.length)).collect();
-    if regions != AREAS[..2] && regions != AREAS {
+    if regions != AREAS[..2] && regions != AREAS && regions != AREAS_200 {
         return Err("its areas are not exactly the pedal's data areas".into());
     }
     Ok(meta)
@@ -348,12 +374,12 @@ impl DataStore {
     }
 }
 
-/// The blocks a restore goes through, in order: (offset, index into the area's data).
-pub fn blocks(areas: usize) -> Vec<(usize, u32, usize)> {
+/// The blocks a restore goes through, in order: (index into `areas`, offset, index into that area's data).
+pub fn blocks(areas: &[(u32, Vec<u8>)]) -> Vec<(usize, u32, usize)> {
     let mut out = Vec::new();
-    for (a, &(off, len)) in AREAS.iter().take(areas).enumerate() {
-        let mut at = 0;
-        while at < len {
+    for (a, (off, d)) in areas.iter().enumerate() {
+        let (off, mut at) = (*off, 0);
+        while at < d.len() as u32 {
             out.push((a, off + at, at as usize));
             at += WRITE_BLOCK;
         }
@@ -482,13 +508,34 @@ mod tests {
 
     #[test]
     fn blocks_cover_both_areas_in_16_kb_steps() {
-        let b = blocks(2);
+        let b = blocks(&fit(&[vec![0; AREAS[0].1 as usize], vec![0; AREAS[1].1 as usize]], &AREAS[..2]));
         assert_eq!(b.len(), (0x49_0000 + 0x12_0000) / 0x4000);
         assert_eq!(b[0], (0, 0x0020_0000, 0));
         assert_eq!(*b.last().unwrap(), (1, 0x00FF_C000, 0x11_C000));
         assert!(b.iter().all(|&(a, off, _)| off >= AREAS[a].0 && off + WRITE_BLOCK <= AREAS[a].0 + AREAS[a].1));
         assert_eq!(parse_version("0.9.0 build 66 model=3"), (Some(66), Some(3)));
         assert_eq!(parse_version("0.8.0"), (None, None));
+    }
+
+    #[test]
+    fn from_build_200_the_effects_are_left_out_of_backups_and_restores() {
+        let v = |b: u32| format!("1.2.2 build {b} model=2");
+        assert_eq!((areas_for(Some(&v(185))).len(), areas_for(Some(&v(199))).len(), areas_for(Some(&v(200))).len()), (2, 3, 5));
+        // no area of a build 200 pedal touches the effects
+        for &(o, l) in &AREAS_200 {
+            for (lo, hi) in [(0x69_0000, 0x90_0000), (0x9C_8000, 0xA9_0000), (0xC2_0000, 0xDB_0000)] {
+                assert!(o + l <= lo || o >= hi);
+            }
+        }
+        // a build 199 backup on a build 200 pedal: its NAM / IR slots 151-200 are dropped, the rest lands where it was
+        let old: Vec<Vec<u8>> = AREAS.iter().map(|&(o, l)| (0..l).map(|i| (((o + i) * 31) >> 9) as u8).collect()).collect();
+        let parts = fit(&old, &AREAS_200);
+        assert_eq!(parts.iter().map(|(o, d)| (*o, d.len() as u32)).collect::<Vec<_>>(), AREAS_200);
+        assert!(parts[3].1[..] == old[2][0x19_0000..0x32_0000]);
+        // and a build 200 backup on a build 199 pedal
+        let new: Vec<Vec<u8>> = parts.into_iter().map(|p| p.1).collect();
+        assert_eq!(fit(&new, &AREAS).len(), 5);
+        assert_eq!(layout(new.len()), AREAS_200);
     }
 
     #[test]

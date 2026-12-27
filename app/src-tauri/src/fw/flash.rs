@@ -37,9 +37,10 @@ impl Worker {
     }
 
     /// Each area, 1 MB at a time: does the pedal hold `areas`?
-    fn data_verify(&mut self, areas: &[Vec<u8>]) -> Io<bool> {
-        for (&(off, len), d) in fw_data::AREAS.iter().zip(areas) {
-            for (at, n) in pieces(len, fw_data::CRC_PIECE) {
+    fn data_verify(&mut self, areas: &[(u32, Vec<u8>)]) -> Io<bool> {
+        for (off, d) in areas {
+            let off = *off;
+            for (at, n) in pieces(d.len() as u32, fw_data::CRC_PIECE) {
                 if self.with_link(|l| l.flashcrc(off + at, n))? != Some(fw_convert::crc32(&d[at as usize..(at + n) as usize])) {
                     return Ok(false);
                 }
@@ -83,7 +84,8 @@ impl Worker {
             areas.push(d);
         }
         self.show_progress("Checking what was read".into(), total, total, false);
-        if !self.data_verify(&areas)? {
+        let held: Vec<(u32, Vec<u8>)> = wanted.iter().zip(&areas).map(|(a, d)| (a.0, d.clone())).collect();
+        if !self.data_verify(&held)? {
             return Ok(Some(Err("What was read doesn't match what the pedal holds (the check after reading failed). Nothing was saved; try again.".into())));
         }
         let (version, summary) = {
@@ -122,10 +124,18 @@ impl Worker {
         if !allow_other && (!meta.same_unit(&unit) || other_model) {
             return Ok(Some(Err("This data backup was made on another pedal. Confirm that it should go on this one to put it back.".into())));
         }
-        if areas.len() > fw_data::areas_for(self.state().version.as_deref()).len() {
+        let pedal = fw_data::areas_for(self.state().version.as_deref());
+        if areas.len() > 2 && pedal.len() == 2 {
             return Ok(Some(Err(format!("This data backup has presets or slots beyond 100: the pedal needs Open Stomp build {} or later.", fw_data::BUILD_MORE))));
         }
-        let blocks = fw_data::blocks(areas.len());
+        // NAM / IR slots 151-200 of an older backup have no place on a build 200 pedal
+        let dropped = if pedal.len() == fw_data::AREAS_200.len() {
+            meta.summary.nam.iter().chain(&meta.summary.ir).filter(|(n, _)| *n > 150).count()
+        } else {
+            0
+        };
+        let areas = fw_data::fit(&areas, pedal);
+        let blocks = fw_data::blocks(&areas);
         let total = blocks.len();
         let (mut written, mut skipped) = (0, 0);
         let mut touched = false;
@@ -136,7 +146,7 @@ impl Worker {
                 break;
             }
             self.show_progress(format!("Putting the data back: {written} blocks written, {skipped} already the same"), i, total, true);
-            let data = &areas[a][at..at + fw_data::WRITE_BLOCK as usize];
+            let data = &areas[a].1[at..at + fw_data::WRITE_BLOCK as usize];
             let want = fw_convert::crc32(data);
             match self.with_link(|l| l.flashcrc(off, fw_data::WRITE_BLOCK))? {
                 Some(c) if c == want => {
@@ -170,10 +180,15 @@ impl Worker {
         if !self.data_verify(&areas)? {
             return Ok(Some(Err(format!("The check after writing failed: the pedal doesn't hold the backup's data. Restore again.{restart}"))));
         }
-        Ok(Some(Ok(if written == 0 {
-            "The pedal already holds exactly this data; nothing was written.".into()
+        let left = if dropped > 0 {
+            format!(" {dropped} NAM models or IRs in slots 151-200 were left out: from build {} there are 150 of each.", fw_data::BUILD_FEWER)
         } else {
-            format!("Put the data back: {written} blocks written, {skipped} already the same.{restart}")
+            String::new()
+        };
+        Ok(Some(Ok(if written == 0 {
+            format!("The pedal already holds exactly this data; nothing was written.{left}")
+        } else {
+            format!("Put the data back: {written} blocks written, {skipped} already the same.{left}{restart}")
         })))
     }
 
@@ -262,7 +277,10 @@ impl Worker {
                         notes.push(format!("Its {what} is the last USB upload; not included."));
                         continue;
                     }
-                    Some(s) if s <= fw_presets::SLOT_COUNT as u32 => fw_presets::entry_slot(s).unwrap_or(0),
+                    // (a preset may still name a slot this pedal no longer has: 151-200 from build 200)
+                    Some(s) if s <= fw_presets::SLOT_COUNT as u32 && fw_presets::entry_slot(s).unwrap_or(0) < self.slots_of(kind).len() => {
+                        fw_presets::entry_slot(s).unwrap_or(0)
+                    }
                     _ => {
                         notes.push(format!("Its {what} number isn't a slot; not included."));
                         continue;

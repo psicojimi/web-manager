@@ -3949,7 +3949,7 @@ mod tests {
         assert!(s.flash.as_ref().unwrap() == &want);
         let dws: Vec<&String> = s.got.iter().filter(|c| c.starts_with("datawrite")).collect();
         assert_eq!(dws.len(), 6);
-        assert!(s.got.iter().filter(|c| c.starts_with("flashcrc")).count() >= fw_data::blocks(2).len());
+        assert!(s.got.iter().filter(|c| c.starts_with("flashcrc")).count() >= (0x49 + 0x12) * 4);
         drop(s);
         assert!(r.state().restart_needed);
         // until it restarts, nothing else goes to the pedal
