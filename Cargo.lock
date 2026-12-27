@@ -2921,7 +2921,7 @@ dependencies = [
 [[package]]
 name = "open-stomp-flash"
 version = "0.1.0"
-source = "git+https://github.com/JackMechem/open-stomp-firmware?tag=v1.1.2-beta.5#ff18f74e7fe57436259c04fa7d14e1103a778823"
+source = "git+https://github.com/psicojimi/open-stomp-firmware?rev=cff44bf59bcd9492061761e53258f08e4d87fa79#cff44bf59bcd9492061761e53258f08e4d87fa79"
 dependencies = [
  "open-stomp",
 ]

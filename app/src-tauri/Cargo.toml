@@ -30,8 +30,8 @@ serialport = { version = "4", default-features = false }
 # custom firmware: NAM / IR packs as .zip (fw_pack.rs); already in the tree through the updater
 zip = { version = "9.8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # Install firmware (install.rs): the flash backup, safety check and flasher, from open-stomp-firmware (flasher/), at a
-# firmware release. To work on it with a local checkout: a [patch] in Cargo.toml (see docs/building.md).
-open-stomp-flash = { git = "https://github.com/JackMechem/open-stomp-firmware", tag = "v1.1.2-beta.5" }
+# firmware release (build 201: the fork's, whose window reaches 0x60140000). To work on it with a local checkout: a [patch] in Cargo.toml (see docs/building.md).
+open-stomp-flash = { git = "https://github.com/psicojimi/open-stomp-firmware", rev = "cff44bf59bcd9492061761e53258f08e4d87fa79" }
 # the newest firmware release on GitHub (fw_release.rs): the HTTP client and TLS set up as tauri-plugin-updater
 # has them (already in the tree), and semver for the Manager's own version
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
