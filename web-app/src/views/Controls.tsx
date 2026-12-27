@@ -42,7 +42,8 @@ export function ParamControl({
         <Switch on={cur > 0.5} label={param.label} onChange={(on) => onChange(on ? 1 : 0)} />
       ) : (
         <select className="select" aria-label={param.label} value={Math.round(cur)} onChange={(e) => onChange(Number(e.target.value))}>
-          {param.labels!.map((l, i) => (
+          {/* a blank label: a value the pedal no longer has (the styles taken out) */}
+          {param.labels!.map((l, i) => l && (
             <option key={l} value={param.lo + i}>
               {l}
             </option>
