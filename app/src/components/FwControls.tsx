@@ -278,7 +278,8 @@ export function FwSettingRow({
           onChange={(e) => onChange(Number(e.target.value))}
         >
           {value == null && <option value="">—</option>}
-          {(list ?? []).map((l, i) => (
+          {/* a blank label: a value the pedal no longer has (the styles taken out) */}
+          {(list ?? []).map((l, i) => l && (
             <option key={i} value={param.lo + i}>
               {l}
             </option>
