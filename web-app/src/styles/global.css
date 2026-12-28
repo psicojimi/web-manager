@@ -1326,6 +1326,21 @@ svg {
   pointer-events: none;
   transform: translate(-50%, -70%) scale(1.08);
 }
+/* (the single app: the pedal held, at the size it had) */
+.engine .drag-ghost.drag-off {
+  background: var(--raised);
+  color: var(--text-3);
+}
+.engine .drag-ghost.drag-pedal {
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.45));
+}
+.engine .drag-ghost .pedal {
+  --ps: inherit;
+}
 .add-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));

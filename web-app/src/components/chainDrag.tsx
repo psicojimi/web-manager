@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { instBlock, ROW_MAX, rowOk, type InstId } from "../fw/fwParams";
 import { laneList, laneOf, withLane, without, type Chain, type Lane, type Lanes } from "../ui/chain";
+import { inEngine } from "../engine/engineLink";
+import { useFwField } from "../store/fwStore";
 import BlockIcon from "./BlockIcon";
+import { BlockPedal } from "./Pedal";
 
 const DRAG_THRESHOLD = 6;
 const HOLD_MS = 280;
@@ -19,6 +22,23 @@ export interface Drag {
   x: number;
   y: number;
   drop: Drop;
+  /** How the block held is drawn where it was, so that what follows the finger is the same. */
+  look?: Look;
+}
+
+interface Look {
+  width: number;
+  height: number;
+  /** The pedal's scale (`--ps`), when it is drawn as one. */
+  ps?: string;
+}
+
+function lookOf(root: HTMLElement, id: InstId): Look | undefined {
+  const el = root.querySelector<HTMLElement>(`[data-id="${id}"]`);
+  const box = el?.querySelector<HTMLElement>(".tile") ?? el;
+  if (!box) return;
+  const pedal = box.querySelector(".pedal");
+  return { width: box.offsetWidth, height: box.offsetHeight, ps: pedal ? getComputedStyle(pedal).getPropertyValue("--ps") : undefined };
 }
 
 /** Where a block let go at x, y would land. */
@@ -85,10 +105,12 @@ export function useChainDrag(chain: Chain, root: RefObject<HTMLElement | null>) 
     let at = start;
     let raf = 0;
 
-    const show = () => setDrag({ id, ...at, drop: dropAt(root.current!, latest.current, id, at.x, at.y) });
+    let look: Look | undefined;
+    const show = () => setDrag({ id, ...at, look, drop: dropAt(root.current!, latest.current, id, at.x, at.y) });
     const begin = () => {
       dragging.current = true;
       dragged.current = true;
+      look = inEngine ? lookOf(root.current!, id) : undefined;
       if (touch) navigator.vibrate?.(12);
       show();
       const scroll = () => {
@@ -152,11 +174,41 @@ export function useChainDrag(chain: Chain, root: RefObject<HTMLElement | null>) 
 /** The block under the finger. */
 export function DragGhost({ drag, name }: { drag: Drag | null; name: string }) {
   if (!drag) return null;
+  if (inEngine) return <HeldBlock drag={drag} name={name} />;
   const { module } = instBlock(drag.id);
   return (
     <div className="drag-ghost tile" data-module={module} style={{ left: drag.x, top: drag.y }} aria-hidden="true">
       <BlockIcon module={module} />
       <span className="tile-name">{name}</span>
+    </div>
+  );
+}
+
+/** The single app: as the block is drawn where it was, its pedal (or its tile), on or off, the same size. */
+function HeldBlock({ drag, name }: { drag: Drag; name: string }) {
+  const { module, on: key } = instBlock(drag.id);
+  const value = useFwField(key ?? "");
+  const on = !key || Number(value ?? 1) > 0.5;
+  const { width, height, ps } = drag.look ?? {};
+  return (
+    <div
+      className={`drag-ghost tile ${ps ? "drag-pedal" : ""} ${on ? "" : "drag-off"}`}
+      data-module={module}
+      style={{ left: drag.x, top: drag.y, width, height, ["--ps" as string]: ps }}
+      aria-hidden="true"
+    >
+      <BlockPedal
+        id={drag.id}
+        name={name}
+        on={on}
+        full
+        fallback={
+          <>
+            <BlockIcon module={module} />
+            <span className="tile-name">{name}</span>
+          </>
+        }
+      />
     </div>
   );
 }
