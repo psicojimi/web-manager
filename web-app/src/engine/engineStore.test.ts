@@ -219,3 +219,106 @@ describe("a pedal that can't be reached", () => {
     expect(getFwState().error).toBeNull();
   });
 });
+
+describe("a pedal that can't be reached when the app opens", () => {
+  it("is said without pressing anything, and again when asked", async () => {
+    vi.resetModules();
+    const { connectBluetooth, disconnectPedal, clearError, getFwState } = await import("../store/fwStore");
+    await settle();
+    disconnectPedal();
+    await connectBluetooth();
+    clearError();
+    disconnectPedal();
+    const fw = (s: object) => (win.engine as { event(n: string, b: string): void }).event("fw", b64(s));
+    vi.useFakeTimers();
+    await connectBluetooth();
+    const off = { connected: false, port: null, presets: [], message: { error: true, text: "Found the pedal at X but couldn't open it: Bluetooth is off." } };
+    fw(off);
+    expect(getFwState().error).toBe("Bluetooth is off.");
+    await connectBluetooth();
+    clearError();
+    vi.advanceTimersByTime(14000);
+    expect(getFwState().error).toBe("Bluetooth is off.");
+    expect(getFwState().linkStatus).toBe("disconnected");
+    vi.useRealTimers();
+  });
+});
+
+describe("a change the pedal doesn't take", () => {
+  it("goes back: a preset value, which is not reported again, and a global setting, which is read again", async () => {
+    vi.resetModules();
+    const { connectBluetooth, fwSet, getFwState } = await import("../store/fwStore");
+    await settle();
+    await connectBluetooth();
+    const page = win.engine as { event(n: string, b: string): void };
+    page.event("fw", b64({ connected: true, port: "P", presets: ["A"], settings: { bright: 1 } }));
+    page.event("fw-status", b64({ fields: { t: "1", drive: "0.300" } }));
+    await settle();
+    pedal = (line) => (line === "settings" ? ["settings bright=1.000"] : line.startsWith("drive ") || line.startsWith("bright ") ? ["err refused"] : ["ok"]);
+    void fwSet("bright", 3);
+    await settle();
+    await settle();
+    expect(getFwState().settings.bright).toBe(1);
+    const { drive } = await (async () => {
+      const store = await import("../store/fwStore");
+      await store.fwSet("drive", 0.9);
+      await new Promise((r) => setTimeout(r, 900));
+      return { drive: store.fieldNow("drive") };
+    })();
+    expect(drive).toBe("0.300");
+  });
+});
+
+describe("changes already on screen", () => {
+  const folders = [{ name: "General", places: [1, 2, null] }];
+  const open = async () => {
+    vi.resetModules();
+    const store = await import("../store/fwStore");
+    await settle();
+    await store.connectBluetooth();
+    const page = win.engine as { event(n: string, b: string): void };
+    page.event("fw", b64({ connected: true, port: "P", version: "0.9.0 build 211", presets: ["A", "B", null], folders }));
+    page.event("fw-status", b64({ fields: { t: "1", drive: "0.300", preset: "0" } }));
+    await settle();
+    sent.length = 0;
+    return store;
+  };
+
+  it("don't lose a name when a delete and then a new preset in its place both fail", async () => {
+    const { deletePreset, newPreset, getFwState } = await open();
+    pedal = (line) =>
+      line === "presets" ? ["1 A", "2 B", "3 (empty)", "ok presets"] : line === "folders" ? ["folder 0 1-2 General", "ok folders"] : ["err refused"];
+    held = [];
+    deletePreset(2);
+    void newPreset(2, true);
+    for (let i = 0; i < 6; i++) {
+      held.shift()?.();
+      await settle();
+    }
+    held = null;
+    expect(getFwState().presets[1]).toBe("B");
+  });
+
+  it("lists a preset saved where there was none", async () => {
+    const { savePreset } = await open();
+    pedal = (line) => (line === "folders" ? ["folder 0 1-3 General", "ok folders"] : ["ok saved"]);
+    savePreset(3, "C");
+    await settle();
+    await settle();
+    expect(sent).toContain("folders");
+  });
+
+  it("are undone past one the pedal didn't take", async () => {
+    const { fwSet, undo } = await open();
+    pedal = (line) => (line.startsWith("drive 0.9") ? ["err refused"] : ["ok"]);
+    await fwSet("drive", 0.5);
+    (win.engine as { event(n: string, b: string): void }).event("fw-status", b64({ fields: { drive: "0.500" } }));
+    await new Promise((r) => setTimeout(r, 800));
+    await fwSet("drive", 0.9);
+    await new Promise((r) => setTimeout(r, 800));
+    sent.length = 0;
+    undo();
+    await settle();
+    expect(sent.some((l) => l.startsWith("drive 0.3"))).toBe(true);
+  });
+});

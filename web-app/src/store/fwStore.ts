@@ -219,8 +219,11 @@ function hold(key: string, value: string, sent: Promise<unknown> | undefined) {
     setTimeout(() => {
       if (holds.get(key) !== h) return;
       holds.delete(key);
-      if (h.late == null || h.late === statusFields[key]) return;
-      statusFields = { ...statusFields, [key]: h.late };
+      // (the single app gets only what changes: a change the pedal didn't take is never reported again, and one
+      // reported before the reply was not kept here. What it last said counts.)
+      const said = h.late ?? (engine ? reported[key] : undefined);
+      if (said == null || said === statusFields[key]) return;
+      statusFields = { ...statusFields, [key]: said };
       notify();
     }, SETTLE_MS);
   });
@@ -269,8 +272,10 @@ function goTo(want: Values) {
 export function undo() {
   if (away()) return;
   if (endCompare()) return; // (the first press: back to the changes)
-  const last = changes.pop();
-  if (!last) return;
+  let last = changes.pop();
+  // (the single app: a change the pedal didn't take has nothing to put back, and must not use up a press)
+  while (engine && last && !soundPlan(presetValues(statusFields), last.before).length) last = changes.pop();
+  if (!last) return void updateState({ undoable: 0 });
   goTo(last.before);
   updateState({ undoable: changes.length, dirty: true });
 }
@@ -457,6 +462,9 @@ export function useFwStatus(): Record<string, string> {
   return useSyncExternalStore(subscribe, () => steadyFields);
 }
 
+/** The same, outside React. */
+export const fieldNow = (key: string): string | undefined => statusFields[key];
+
 /** One field of the status line, always as it is now. */
 export function useFwField(key: string): string | undefined {
   useEffect(() => (engine && METER_FIELDS.has(key) ? engine.watchMeters() : undefined), [key]);
@@ -577,6 +585,17 @@ export async function refreshFolders(): Promise<void> {
   } catch {
     // ignore
   }
+}
+
+/**
+ * The single app, after the pedal refused or didn't answer a change already on screen: the old name goes back in its
+ * place (no other: what was done since stays), and the lists are read again, behind what is still to be sent.
+ */
+function takeBack(slot: number, name: string | null, err: unknown) {
+  const presets = [...state.presets];
+  presets[slot - 1] = name;
+  updateState({ presets, error: err instanceof Error ? err.message : String(err) });
+  void refreshPresets();
 }
 
 /** What the pedal refuses is thrown: in the single app it is said on screen, and the list read again. */
@@ -835,6 +854,8 @@ function sendValue(key: string, enc: string): Promise<unknown> | undefined {
   pushConsole(true, `${key} ${enc}`);
   return link.sendCommand(`${key} ${enc}`, `set:${key}`).catch((err) => {
     updateState({ error: err instanceof Error ? err.message : String(err) });
+    // (the single app: a global setting is only read again when the pedal counts a change, so ask what it has)
+    if (engine && key in state.settings) void readCommand("settings").catch(() => {});
   });
 }
 
@@ -913,9 +934,8 @@ export function savePreset(preset: number, name: string, at?: { folder: number; 
         failed = true;
         holds.delete("edited");
         statusFields = { ...statusFields, edited: reported.edited };
-        const presets = [...state.presets];
-        presets[preset - 1] = was.name;
-        updateState({ presets, dirty: was.dirty, error: err instanceof Error ? err.message : String(err) });
+        updateState({ dirty: was.dirty });
+        takeBack(preset, was.name, err);
         return [] as string[];
       }))
     : sendCommand(line);
@@ -927,6 +947,8 @@ export function savePreset(preset: number, name: string, at?: { folder: number; 
     return void sent.then(() => (failed ? refreshFolders() : placePreset(preset, at.folder, at.place)));
   }
   if (at) void sent.then(refreshFolders).then(() => placePreset(preset, at.folder, at.place));
+  // (saved where there was nothing: the pedal gives it a place, and in the single app no one else reads it)
+  else if (engine && state.folders && was.name == null) void sent.then(refreshFolders);
 }
 
 export function renamePreset(preset: number, name: string) {
@@ -939,11 +961,7 @@ export function renamePreset(preset: number, name: string) {
   const line = `preset_name ${preset} ${clean}`;
   if (!engine) return void sendCommand(line);
   pushConsole(true, line);
-  askPedal(line).catch((err) => {
-    const presets = [...state.presets];
-    presets[preset - 1] = was;
-    updateState({ presets, error: err instanceof Error ? err.message : String(err) });
-  });
+  askPedal(line).catch((err) => takeBack(preset, was, err));
 }
 
 export function deletePreset(preset: number) {
@@ -960,7 +978,7 @@ export function deletePreset(preset: number) {
  * no list is read again. It comes back if the pedal says no.
  */
 async function deleteNow(preset: number, presets: (string | null)[]) {
-  const before = { presets: state.presets, folders: state.folders };
+  const was = state.presets[preset - 1];
   const folders = state.folders?.map((f, i) => ({
     ...f,
     places: i === 0 ? f.places.map((s) => (s === preset ? null : s)) : f.places.filter((s) => s !== preset),
@@ -971,7 +989,7 @@ async function deleteNow(preset: number, presets: (string | null)[]) {
   try {
     await askPedal(line);
   } catch (err) {
-    updateState({ ...before, error: err instanceof Error ? err.message : String(err) });
+    takeBack(preset, was, err);
   }
 }
 
@@ -1015,14 +1033,14 @@ export async function newPreset(preset: number, free: boolean, at?: { folder: nu
  */
 async function newNow(preset: number, free: boolean, at?: { folder: number; place: number }) {
   let slot = preset;
-  let before = { presets: state.presets, folders: state.folders };
+  let was: string | null = null;
   const named = (name: string) => {
     const presets = [...state.presets];
     presets[slot - 1] = name;
     return presets;
   };
   const show = () => {
-    before = { presets: state.presets, folders: state.folders };
+    was = state.presets[slot - 1];
     updateState({ presets: named(`Preset ${slot}`), folders: at && state.folders ? withSlot(state.folders, slot, at.folder, at.place) : state.folders });
   };
   const make = () => {
@@ -1038,7 +1056,7 @@ async function newNow(preset: number, free: boolean, at?: { folder: number; plac
       lines = await make();
     } catch (err) {
       if (!String(err).includes("not empty")) throw err;
-      updateState(before);
+      updateState({ presets: named(was as string) });
       await refreshPresets();
       const other = freeSlot(state.presets);
       if (!other) throw err;
@@ -1053,7 +1071,8 @@ async function newNow(preset: number, free: boolean, at?: { folder: number; plac
     if (at) await placePreset(slot, at.folder, at.place);
     else await refreshFolders();
   } catch (err) {
-    updateState({ ...(made ? {} : before), error: err instanceof Error ? err.message : String(err) });
+    if (made) updateState({ error: err instanceof Error ? err.message : String(err) });
+    else takeBack(slot, was, err);
   }
 }
 
