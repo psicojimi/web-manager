@@ -476,6 +476,10 @@ export function SoundView() {
   const open = useFwStore((s) => s.blockOpen);
   const id = chain.activeId;
   const panel = id && <BlockPanel key={id} chain={chain} id={id} />;
+  // (the single app: the last block taken out from its own page leaves no page to be on)
+  useEffect(() => {
+    if (inEngine && open && !id) setBlockOpen(false);
+  }, [open, id]);
 
   if (phone && open && panel)
     return (

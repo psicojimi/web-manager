@@ -18,7 +18,7 @@ export const Button = ({ main, onClick, children }: { main?: boolean; onClick: (
 );
 
 /** A command to the pedal and what it answers; throws what it says against it. */
-export const ask = (line: string, end?: (l: string) => boolean) => askPedal(line, end);
+export const ask = (line: string, end?: (l: string) => boolean, background = false) => askPedal(line, end, background);
 
 export interface Host {
   connected: boolean;

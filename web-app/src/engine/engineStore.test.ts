@@ -85,6 +85,14 @@ describe("the store on the engine", () => {
     expect(sent).not.toContain("presets");
   });
 
+  it("says why the pedal refuses a folder change", async () => {
+    const { newFolder, getFwState } = await import("../store/fwStore");
+    await settle();
+    pedal = (line) => (line.startsWith("folder_new") ? ["err folder_new"] : line === "folders" ? ["folder 0 1 General", "ok folders"] : [`ok ${line}`]);
+    await expect(newFolder("X")).resolves.toBe(false);
+    expect(getFwState().error).toContain("err folder_new");
+  });
+
   it("moves a slider at once and sends only the last value waiting", async () => {
     const { fwSet, getFwState } = await import("../store/fwStore");
     await settle();
@@ -149,5 +157,22 @@ describe("the chain", () => {
     }
     held = null;
     expect(sent.filter((l) => l.startsWith("chain"))).toEqual(["chain a,b", "chain a,b", "chain new x", "chain b,a"]);
+  });
+});
+
+describe("the MIDI list", () => {
+  it("is read once more, not once a preset, when presets go by", async () => {
+    const midi = await import("../midi/store");
+    await settle();
+    pedal = (line) => (line === "ma" ? ["ma n=0/0"] : line.startsWith("cc list") ? ["cc n=0/0"] : line === "cc targets" ? ["cc targets a"] : [`ok ${line}`]);
+    sent.length = 0;
+    held = [];
+    for (let i = 0; i < 6; i++) void midi.refresh();
+    for (let i = 0; i < 20; i++) {
+      held.shift()?.();
+      await settle();
+    }
+    held = null;
+    expect(sent.filter((l) => l === "ma").length).toBe(2);
   });
 });

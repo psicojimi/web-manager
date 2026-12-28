@@ -569,8 +569,12 @@ export async function refreshFolders(): Promise<void> {
   }
 }
 
+/** What the pedal refuses is thrown: in the single app it is said on screen, and the list read again. */
+const orSay = (sent: Promise<string[]>) =>
+  engine ? sent.catch((err) => [err instanceof Error && err.message.startsWith("err") ? err.message : `err ${err instanceof Error ? err.message : String(err)}`]) : sent;
+
 async function folderCommand(line: string, verb: string): Promise<boolean> {
-  const lines = await askPedal(line, (l) => l.startsWith(`ok ${verb}`) || l.startsWith("err"));
+  const lines = await orSay(askPedal(line, (l) => l.startsWith(`ok ${verb}`) || l.startsWith("err")));
   const bad = lines.find((l) => l.startsWith("err"));
   if (bad) updateState({ error: bad });
   await refreshFolders();
@@ -635,7 +639,7 @@ async function readPedalDesc(live: () => boolean): Promise<void> {
 /** A preset to another place; the ones between move one along (to an empty place: it alone goes). */
 export async function movePreset(from: number, to: number): Promise<void> {
   if (from === to) return;
-  const lines = await askPedal(`preset_move ${from} ${to}`, (l) => l.startsWith("ok preset_move") || l.startsWith("err"));
+  const lines = await orSay(askPedal(`preset_move ${from} ${to}`, (l) => l.startsWith("ok preset_move") || l.startsWith("err")));
   const bad = lines.find((l) => l.startsWith("err"));
   if (bad) updateState({ error: bad });
   await refreshPresets();
@@ -888,6 +892,11 @@ export function savePreset(preset: number, name: string, at?: { folder: number; 
   const sent = sendCommand(clean ? `preset_save ${preset} ${clean}` : `preset_save ${preset}`);
   holdUnedited(sent);
   updateState({ presets: next, dirty: false });
+  // (the single app: in its place at once; placing it reads the folders)
+  if (at && engine && state.folders) {
+    updateState({ folders: withSlot(state.folders, preset, at.folder, at.place) });
+    return void sent.then(() => placePreset(preset, at.folder, at.place));
+  }
   if (at) void sent.then(refreshFolders).then(() => placePreset(preset, at.folder, at.place));
 }
 

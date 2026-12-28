@@ -67,13 +67,15 @@ let onPedal: Assign[] = [];
 let history: Assign[][] = [];
 let session = 0;
 let syncing: Promise<void> | null = null;
+let reading = false;
+let again = false;
 
 const answers = (head: string) => (l: string) => l.startsWith(head) || l.startsWith("?") || l.startsWith("err");
-const askLine = async (line: string, head: string) => (await ask(line, answers(head))).find((l) => l.startsWith(head)) ?? null;
+const askLine = async (line: string, head: string, background = false) => (await ask(line, answers(head), background)).find((l) => l.startsWith(head)) ?? null;
 
-async function readList(): Promise<Assign[] | null> {
-  const ma = parseMa((await askLine("ma", "ma n=")) ?? "");
-  const cc = ma && parseCc((await askLine("cc list ch pd pin", "cc n=")) ?? "");
+async function readList(background = false): Promise<Assign[] | null> {
+  const ma = parseMa((await askLine("ma", "ma n=", background)) ?? "");
+  const cc = ma && parseCc((await askLine("cc list ch pd pin", "cc n=", background)) ?? "");
   return ma && cc ? [...cc, ...ma] : null;
 }
 
@@ -84,7 +86,7 @@ async function readTargets() {
   const version = inEngine ? getFwState().version : null;
   const kept = version ? localStorage.getItem("os-cc-targets") : null;
   if (kept?.startsWith(`${version}\n`)) return kept.slice(kept.indexOf("\n") + 1);
-  const line = await askLine("cc targets", "cc targets");
+  const line = await askLine("cc targets", "cc targets", inEngine);
   if (version && line) localStorage.setItem("os-cc-targets", `${version}\n${line}`);
   return line;
 }
@@ -92,10 +94,13 @@ async function readTargets() {
 /** Read it again: on connecting, on a new preset, and before showing it. */
 export async function refresh() {
   if (syncing) return;
+  // (the single app: presets gone through fast are one read after the other, not one for each, behind what the person does)
+  if (inEngine && reading) return void (again = true);
+  reading = true;
   const s = session;
   try {
-    const list = await readList();
-    if (s !== session || syncing) return;
+    const list = await readList(inEngine);
+    if (s !== session || syncing || again) return;
     if (!list) return set({ supported: false });
     onPedal = list;
     set({ supported: true, list });
@@ -105,6 +110,12 @@ export async function refresh() {
     }
   } catch (e) {
     if (s === session && state.supported) set({ error: message(e) });
+  } finally {
+    reading = false;
+    if (again) {
+      again = false;
+      void refresh();
+    }
   }
 }
 
