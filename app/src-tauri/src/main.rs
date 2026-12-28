@@ -24,9 +24,9 @@ mod import;
 mod install;
 mod log;
 mod logbook;
-#[cfg_attr(target_os = "wasi", path = "passthrough_web.rs")]
+#[cfg_attr(any(target_os = "wasi", target_os = "ios"), path = "passthrough_web.rs")]
 mod passthrough;
-#[cfg(not(target_os = "wasi"))]
+#[cfg(not(any(target_os = "wasi", target_os = "ios")))]
 mod passthrough_dsp;
 mod t3k;
 mod update;
@@ -615,6 +615,13 @@ fn read_theme(path: String) -> Result<String, String> {
 fn write_theme(path: String, text: String) -> Result<(), String> {
     is_css(&path)?;
     std::fs::write(&path, text).map_err(|e| format!("Couldn't write {path}: {e}"))
+}
+
+/// The engine inside the iPhone app (ios-engine/): runs until the app ends.
+#[cfg(target_os = "ios")]
+#[unsafe(no_mangle)]
+pub extern "C" fn stomp_engine_run() {
+    main()
 }
 
 fn main() {

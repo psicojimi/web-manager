@@ -1,0 +1,51 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stomp Motor</title>
+<style>
+body{font:16px -apple-system;background:#0c0e12;color:#eee;margin:12px}
+button{font:inherit;padding:8px 12px;margin:2px;background:#222833;color:inherit;border:0;border-radius:8px}
+input{width:100%}#log{font-size:12px;color:#8a93a5;white-space:pre-wrap}
+</style>
+<p><button onclick="post('choose')">Elegir pedal</button><button onclick="post('bridge')">Puente MIDI</button></p>
+<p id="state">Arrancando el motor…</p>
+<p>Volumen del preset: <b id="vol">—</b><input id="knob" type="range" min="-24" max="12" step="0.5"></p>
+<div id="presets"></div>
+<div id="log"></div>
+<script>
+const post = (t) => window.webkit?.messageHandlers.engine.postMessage(t);
+const $ = (id) => document.getElementById(id);
+const text = (b) => new TextDecoder().decode(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)));
+const t0 = performance.now();
+const log = (m) => ($("log").textContent = `${((performance.now() - t0) / 1000).toFixed(1)} s  ${m}\n` + $("log").textContent);
+let calls = 0, was, count;
+const invoke = (cmd, args) => post(JSON.stringify({ id: ++calls, cmd, args }));
+const job = (j) => invoke("fw_job", { job: j });
+function show(s) {
+  const n = s.presets.filter(Boolean).length;
+  if (s.connected !== was) log((was = s.connected) ? `conectado (${s.transport})` : "sin conexión");
+  if (n !== count) log(`${(count = n)} presets`);
+  $("state").textContent = s.connected ? `Conectado · firmware ${s.version ?? "?"} · ${n} presets` : "Sin conexión";
+  $("presets").replaceChildren(...s.presets.map((name, i) => {
+    if (!name) return "";
+    const b = document.createElement("button");
+    b.textContent = `${i + 1} ${name}`;
+    b.onclick = () => job({ type: "loadPreset", preset: i });
+    return b;
+  }));
+}
+$("knob").onchange = (e) => { $("vol").textContent = e.target.value + " dB"; job({ type: "set", key: "p_vol", value: e.target.value }); };
+window.engine = {
+  ready() { log("motor listo"); invoke("fw_snapshot", {}); },
+  event(name, b) {
+    const v = JSON.parse(text(b));
+    if (name === "fw") show(v);
+    if (name === "fw-status" && v.fields.p_vol != null) { $("knob").value = v.fields.p_vol; $("vol").textContent = v.fields.p_vol + " dB"; }
+  },
+  reply(id, ok, b) {
+    if (!ok) return log("error: " + text(b));
+    const v = b ? JSON.parse(text(b)) : null;
+    if (v?.state) show(v.state);
+  },
+};
+</script>

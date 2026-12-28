@@ -1,0 +1,56 @@
+# The Manager's Rust engine as a library for the iPhone test app (ios-app-motor/): the desktop sources, built as the
+# browser build is (web/), against its stand-in crates, which reach the pedal through Swift.
+[package]
+name = "open-stomp-ios"
+description = "Open Stomp Manager's engine inside an iPhone app"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+path = "../app/src-tauri/src/main.rs"
+
+[workspace]
+
+[dependencies]
+open-stomp = { path = "../../open-stomp-lib", features = ["ble"] }
+webhost = { path = "../web/shims/webhost" }
+tauri = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-opener = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.23"
+getrandom = "0.3"
+serialport = "4"
+hidapi = "2.6"
+zip = { version = "9.8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+open-stomp-flash = { git = "https://github.com/psicojimi/open-stomp-firmware", rev = "cff44bf59bcd9492061761e53258f08e4d87fa79" }
+reqwest = "0.13"
+rustls = "0.23"
+semver = "1"
+rustfft = { version = "6", features = [] }
+rtrb = "0.3"
+
+[patch.crates-io]
+tauri = { path = "../web/shims/tauri" }
+tauri-plugin-dialog = { path = "../web/shims/tauri-plugin-dialog" }
+tauri-plugin-updater = { path = "../web/shims/tauri-plugin-updater" }
+tauri-plugin-opener = { path = "../web/shims/tauri-plugin-opener" }
+serialport = { path = "../web/shims/serialport" }
+hidapi = { path = "../web/shims/hidapi" }
+midir = { path = "../web/shims/midir" }
+btleplug = { path = "../web/shims/btleplug" }
+reqwest = { path = "../web/shims/reqwest" }
+rustls = { path = "../web/shims/rustls" }
+
+[patch."https://github.com/JackMechem/open-stomp-lib"]
+open-stomp = { path = "../../open-stomp-lib" }
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"

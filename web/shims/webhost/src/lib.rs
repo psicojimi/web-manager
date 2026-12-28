@@ -6,12 +6,16 @@ use serde_json::Value;
 #[link(wasm_import_module = "stomp_host")]
 unsafe extern "C" {
     /// Ask the page for `op`; waits. Returns the answer's length, or -(length + 1) for an error text; `take` copies it.
+    #[cfg_attr(not(target_family = "wasm"), link_name = "stomp_call")]
     fn call(op: *const u8, op_len: usize, json: *const u8, json_len: usize, data: *const u8, data_len: usize) -> i32;
+    #[cfg_attr(not(target_family = "wasm"), link_name = "stomp_take")]
     fn take(into: *mut u8, len: usize);
     /// The same without an answer (and without waiting).
+    #[cfg_attr(not(target_family = "wasm"), link_name = "stomp_post")]
     fn post(op: *const u8, op_len: usize, json: *const u8, json_len: usize, data: *const u8, data_len: usize);
     /// The next frame of a stream, after at most `timeout_ms` (negative: no limit): its length, -1 when none came,
     /// -2 when the stream has ended.
+    #[cfg_attr(not(target_family = "wasm"), link_name = "stomp_stream_read")]
     fn stream_read(stream: i32, timeout_ms: i32, into: *mut u8, cap: usize) -> i32;
 }
 

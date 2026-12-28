@@ -86,8 +86,12 @@ impl Manager for AppHandle {
 
 /// The page's own folders (web/host/fs.ts keeps them in the browser's storage).
 pub struct Folders;
+/// Inside the iPhone app the folders are under `STOMP_ROOT` (the browser build leaves it unset).
+fn rooted(p: &str) -> PathBuf {
+    std::env::var("STOMP_ROOT").map_or_else(|_| PathBuf::from(p), |r| PathBuf::from(r).join(p.trim_start_matches('/')))
+}
 macro_rules! folders {
-    ($($f:ident $p:literal)*) => { impl Folders { $(pub fn $f(&self) -> Result<PathBuf> { Ok(PathBuf::from($p)) })* } };
+    ($($f:ident $p:literal)*) => { impl Folders { $(pub fn $f(&self) -> Result<PathBuf> { Ok(rooted($p)) })* } };
 }
 folders! {
     document_dir "/Documents" download_dir "/Downloads" picture_dir "/Pictures" home_dir "/"

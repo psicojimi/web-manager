@@ -1,0 +1,43 @@
+name: iPhone engine test app
+
+# Phase 2 of the single app: builds ios-app-motor without signing it, and takes a screenshot on a simulator.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: ["ios-app-motor/**", "ios-engine/**", ".github/workflows/ios-motor.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - run: git clone --depth 1 --branch v0.8.0 https://github.com/JackMechem/open-stomp-lib ../open-stomp-lib
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - name: Build for a device
+        working-directory: ios-app-motor
+        run: xcodebuild -project OpenStompMotor.xcodeproj -scheme OpenStompMotor -configuration Release -sdk iphoneos -destination generic/platform=iOS -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Build for the simulator
+        working-directory: ios-app-motor
+        run: xcodebuild -project OpenStompMotor.xcodeproj -scheme OpenStompMotor -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Screenshot
+        working-directory: ios-app-motor
+        run: |
+          mkdir -p shots
+          id=$(xcrun simctl list devices available | grep -E "^ +iPhone" | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/OpenStompMotor.app
+          xcrun simctl launch "$id" io.github.psicojimi.openstomp.motor
+          sleep 15
+          xcrun simctl io "$id" screenshot shots/iphone.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: motor-screenshot
+          path: ios-app-motor/shots
