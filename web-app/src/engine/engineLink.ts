@@ -30,12 +30,16 @@ export interface EngineState {
   settings: Record<string, number>;
   unsaved: string[];
   themes: string[];
+  /** The engine's last news or complaint. */
+  message?: { text: string; error: boolean } | null;
 }
 
 export interface EngineCallbacks extends LinkCallbacks {
   onStatus: (fields: Record<string, string>) => void;
   /** Only the lists the engine has read and that changed since it last said. */
   onLists: (lists: Partial<EngineState>) => void;
+  /** Why the pedal can't be reached (null: it has been since). */
+  onProblem: (text: string | null) => void;
 }
 
 const LISTS = ["version", "presets", "folders", "namSlots", "irSlots", "settings", "unsaved", "themes"] as const;
@@ -52,6 +56,9 @@ function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<unknow
 }
 
 const decode = (body: string) => new TextDecoder().decode(Uint8Array.from(atob(body), (c) => c.charCodeAt(0)));
+
+/** A little over the wait of the app's Bluetooth (Hub.attach). */
+const CONNECT_WAIT_MS = 13000;
 
 /** The same setting goes to the pedal at most this often. */
 const KEY_GAP_MS = 60;
@@ -88,6 +95,9 @@ export class EngineLink {
   private build = 0;
   /** Each list as the engine last gave it. */
   private seen = new Map<string, string>();
+  /** Why the last try to reach the pedal failed. The engine says it once, not at each try. */
+  private problem: string | null = null;
+  private stillNot: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private cb: EngineCallbacks) {
     (window as { engine?: unknown }).engine = {
@@ -138,7 +148,12 @@ export class EngineLink {
   private take(s: EngineState) {
     if (s.connected && this.off) return;
     if (s.version != null) this.build = Number(/build (\d+)/.exec(s.version)?.[1] ?? 0);
+    // (never reached since asked: say why and give the buttons back. The engine goes on trying.)
+    if (!s.connected && this.status === "connecting" && s.message?.error) this.fail(s.message.text.replace(/^Found the pedal .*couldn't open it: /, ""));
     if (s.connected) {
+      if (this.stillNot) clearTimeout(this.stillNot);
+      if (this.problem) this.cb.onProblem(null);
+      this.problem = null;
       this.wanted = true;
       // (also after a lost connection: the page starts again from what the pedal reports now)
       if (this.status !== "connected") this.setStatus("connecting");
@@ -165,6 +180,12 @@ export class EngineLink {
     if (Object.keys(lists).length) this.cb.onLists(lists as Partial<EngineState>);
   }
 
+  private fail(text: string) {
+    this.problem = text;
+    this.setStatus("disconnected");
+    this.cb.onProblem(text);
+  }
+
   getStatus(): LinkStatus {
     return this.status;
   }
@@ -177,11 +198,17 @@ export class EngineLink {
     if (this.status === "connected") return;
     this.setStatus("connecting");
     host!.postMessage("connect");
+    // (asked again with the same trouble: the engine won't repeat it)
+    if (this.stillNot) clearTimeout(this.stillNot);
+    const before = this.problem;
+    if (before) this.stillNot = setTimeout(() => this.status === "connecting" && this.fail(before), CONNECT_WAIT_MS);
   }
 
   disconnect(): void {
     this.off = true;
     this.wanted = false;
+    this.problem = null;
+    if (this.stillNot) clearTimeout(this.stillNot);
     host!.postMessage("disconnect");
     this.drop();
     this.seen.clear();

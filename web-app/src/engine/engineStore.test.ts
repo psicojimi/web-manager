@@ -202,3 +202,18 @@ describe("the MIDI list", () => {
     expect(sent.filter((l) => l === "ma").length).toBe(2);
   });
 });
+
+describe("a pedal that can't be reached", () => {
+  it("is said, with the buttons back, until it is reached", async () => {
+    const { connectBluetooth, disconnectPedal, getFwState } = await import("../store/fwStore");
+    const fw = (s: object) => (win.engine as { event(n: string, b: string): void }).event("fw", b64(s));
+    disconnectPedal();
+    await connectBluetooth();
+    fw({ connected: false, port: null, presets: [], message: { error: true, text: "Found the pedal at X (Bluetooth) but couldn't open it: Bluetooth is off." } });
+    expect(getFwState().linkStatus).toBe("disconnected");
+    expect(getFwState().error).toBe("Bluetooth is off.");
+    fw({ connected: true, port: "P", presets: [] });
+    expect(getFwState().linkStatus).toBe("connected");
+    expect(getFwState().error).toBeNull();
+  });
+});

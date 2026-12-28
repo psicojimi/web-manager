@@ -431,7 +431,7 @@ const linkCallbacks = {
 
 let activeTransport: LinkTransport = midiTransport;
 /** In the single app the engine has the pedal. */
-const engine = inEngine ? new EngineLink({ ...linkCallbacks, onStatus: takeStatus, onLists: takeLists }) : null;
+const engine = inEngine ? new EngineLink({ ...linkCallbacks, onStatus: takeStatus, onLists: takeLists, onProblem: (error) => updateState({ error }) }) : null;
 let link: OpenStompLink | EngineLink = engine ?? new OpenStompLink(activeTransport, linkCallbacks);
 
 function useTransport(next: LinkTransport) {
