@@ -400,6 +400,10 @@ pub enum Job {
     Perf,
     Bench { steps: u8 },
     Console { line: String },
+    /// A line for the pedal and every line of its answer, for a page that reads the replies itself (the web Manager
+    /// in the iPhone and iPad app, web-app/src/engine/).
+    #[serde(skip)]
+    Ask { line: String, reply: mpsc::Sender<Result<Vec<String>, String>> },
     ClearMessage,
     /// The app is quitting: let go of the pedal (over Bluetooth: disconnect, so BlueZ isn't left holding it), then
     /// say so. Not from the frontend.
@@ -628,6 +632,11 @@ impl Fw {
         self.ask(|reply| Job::Midi { line, reply }, Duration::from_secs(30))
     }
 
+    /// A line to the pedal and the lines of its answer.
+    pub fn ask_lines(&self, line: String) -> Result<Vec<String>, String> {
+        self.ask(|reply| Job::Ask { line, reply }, Duration::from_secs(60))
+    }
+
     /// The effect modules on the pedal and the store's room (`fxlist`), as last read.
     pub fn modules(&self) -> (Option<Vec<fw_fx::Module>>, Option<fw_fx::Store>) {
         let s = self.shared.state.lock().unwrap();
@@ -782,7 +791,7 @@ impl Worker {
     /// meanwhile. Only from the front of the queue and only quick jobs, so nothing changes its order.
     fn serve(&mut self) {
         self.take_jobs();
-        let quick = |j: &Job| matches!(j, Job::Set { .. } | Job::LoadPreset { .. } | Job::Scene { .. } | Job::Tuner { .. } | Job::Drums { .. });
+        let quick = |j: &Job| matches!(j, Job::Set { .. } | Job::LoadPreset { .. } | Job::Scene { .. } | Job::Tuner { .. } | Job::Drums { .. } | Job::Ask { .. });
         let n = self.pending.iter().take_while(|j| quick(j)).count();
         if n > 0 {
             let jobs = self.pending.drain(..n).collect();
@@ -1552,6 +1561,32 @@ impl Worker {
             }
             return;
         }
+        if let Job::Ask { line, reply } = job {
+            if self.link.is_none() || self.state().restart_needed {
+                return; // (no answer: Fw::ask_lines says so)
+            }
+            let answer = match proto::clean_console(&line) {
+                Err(e) => Ok(Err(e)),
+                Ok(cmd) => {
+                    let head = format!("{} ", cmd.split(' ').next().unwrap_or(&cmd));
+                    let end = |l: &str| {
+                        proto::is_reply_end(l) || l.starts_with(&head) || l.starts_with("params:") || l.starts_with("loopwave ") || proto::parse_themes(l).is_some()
+                    };
+                    self.with_link(|l| l.command(&cmd, Duration::from_secs(4), end)).map(Ok)
+                }
+            };
+            match answer {
+                Ok(r) => {
+                    let _ = reply.send(r);
+                }
+                Err(_) => {
+                    self.lost();
+                    self.message(Err("The pedal disconnected.".into()));
+                    self.emit();
+                }
+            }
+            return;
+        }
         // (kept ones show without a pedal; the pedal's are fetched one at a time when there is nothing else to do)
         if let Job::Skin { key, arg } = job {
             self.want_skin(key, arg);
@@ -1644,7 +1679,7 @@ impl Worker {
                 let _ = reply.send(r.map(|(_, plan)| plan));
                 None
             }),
-            Job::Midi { .. } => Ok(None), // (above)
+            Job::Midi { .. } | Job::Ask { .. } => Ok(None), // (above)
             Job::FlashCrc { regions, reply } => self.flash_crcs(&regions).map(|r| {
                 let _ = reply.send(r);
                 None

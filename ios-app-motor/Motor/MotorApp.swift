@@ -12,8 +12,8 @@ struct MotorApp: App {
 
     var body: some Scene {
         WindowGroup {
-            TestPage(web: engine.web)
-                .ignoresSafeArea(edges: .bottom)
+            WebPage(web: engine.web)
+                .ignoresSafeArea()
                 .sheet(item: $engine.panel, onDismiss: engine.panelClosed) { panel in
                     DevicesView(choosePedal: panel == .choosePedal)
                 }

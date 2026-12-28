@@ -1,0 +1,194 @@
+/**
+ * In the single iPhone and iPad app (ios-app-motor/) the pedal belongs to the Rust engine (app/src-tauri), not to the
+ * page. This takes the place of OpenStompLink: commands go through the engine, and what it reads on connecting and in
+ * the status line comes to the page from it. Anywhere else (the browser, the current app) none of this is used.
+ */
+import type { LinkCallbacks, LinkStatus } from "../ble/link";
+
+type Post = { postMessage(message: string): void };
+const host: Post | undefined =
+  typeof window === "undefined"
+    ? undefined
+    : (window as { webkit?: { messageHandlers?: { engine?: Post } } }).webkit?.messageHandlers?.engine;
+export const inEngine = host != null;
+
+/** The engine's state (fw.rs FwState): only what the page takes from it. */
+export interface EngineState {
+  connected: boolean;
+  port: string | null;
+  version: string | null;
+  presets: (string | null)[];
+  folders: { name: string; places: (number | null)[] }[];
+  namSlots: (string | null)[];
+  irSlots: (string | null)[];
+  settings: Record<string, number>;
+  unsaved: string[];
+  themes: string[];
+}
+
+export interface EngineCallbacks extends LinkCallbacks {
+  onStatus: (fields: Record<string, string>) => void;
+  /** Only the lists the engine has read and that changed since it last said. */
+  onLists: (lists: Partial<EngineState>) => void;
+}
+
+const LISTS = ["version", "presets", "folders", "namSlots", "irSlots", "settings", "unsaved", "themes"] as const;
+
+const calls = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+let lastCall = 0;
+
+function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const id = ++lastCall;
+    calls.set(id, { resolve, reject });
+    host!.postMessage(JSON.stringify({ id, cmd, args }));
+  });
+}
+
+const decode = (body: string) => new TextDecoder().decode(Uint8Array.from(atob(body), (c) => c.charCodeAt(0)));
+
+interface Command {
+  line: string;
+  key?: string;
+  background: boolean;
+  matchEnd?: (line: string) => boolean;
+  resolve: (lines: string[]) => void;
+  reject: (e: Error) => void;
+}
+
+export class EngineLink {
+  private status: LinkStatus = "disconnected";
+  /** The person asked for the pedal, or had it. */
+  private wanted = false;
+  private queue: Command[] = [];
+  private busy = false;
+  /** Each list as the engine last gave it. */
+  private seen = new Map<string, string>();
+
+  constructor(private cb: EngineCallbacks) {
+    (window as { engine?: unknown }).engine = {
+      ready: () => {},
+      event: (name: string, body: string) => {
+        if (name === "fw") this.take(JSON.parse(decode(body)) as EngineState);
+        if (name === "fw-status") cb.onStatus((JSON.parse(decode(body)) as { fields: Record<string, string> }).fields);
+      },
+      reply: (id: number, ok: boolean, body: string) => {
+        const call = calls.get(id);
+        calls.delete(id);
+        if (!call) return;
+        if (!ok) return call.reject(new Error(decode(body)));
+        call.resolve(body ? JSON.parse(decode(body)) : null);
+      },
+      /** The list of pedals closed without one. */
+      cancelled: () => {
+        this.wanted = false;
+        this.setStatus("disconnected");
+      },
+    };
+    // (it may have been connected for a while: the app was opened by the pedal, or the page loaded again)
+    const look = () =>
+      void invoke("fw_snapshot").then((v) => {
+        const { state, status } = v as { state: EngineState; status?: { fields: Record<string, string> } };
+        this.take(state);
+        if (status && Object.keys(status.fields).length) cb.onStatus(status.fields);
+      });
+    queueMicrotask(look);
+    // (behind another app the events don't reach the page)
+    document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && look());
+  }
+
+  private setStatus(status: LinkStatus, detail?: string) {
+    if (status === this.status) return;
+    this.status = status;
+    this.cb.onStatusChange?.(status, detail);
+  }
+
+  private take(s: EngineState) {
+    if (s.connected) {
+      this.wanted = true;
+      if (this.status === "disconnected") this.setStatus("connecting");
+      this.setStatus("connected", s.port?.replace(/ \(Bluetooth\)$/, "") ?? undefined);
+      this.pump();
+    } else if (this.status === "connected") {
+      this.seen.clear();
+      this.drop();
+      this.setStatus(this.wanted ? "reconnecting" : "disconnected");
+    }
+    const lists: Record<string, unknown> = {};
+    // (empty: not read yet)
+    if (!s.presets.length) return;
+    for (const k of LISTS) {
+      const v = s[k];
+      if (v == null || (k !== "folders" && k !== "unsaved" && k !== "version" && !Object.keys(v).length)) continue;
+      const text = JSON.stringify(v);
+      if (this.seen.get(k) === text) continue;
+      this.seen.set(k, text);
+      lists[k] = v;
+    }
+    if (Object.keys(lists).length) this.cb.onLists(lists as Partial<EngineState>);
+  }
+
+  getStatus(): LinkStatus {
+    return this.status;
+  }
+
+  retryNow(): void {}
+
+  async connect(): Promise<void> {
+    this.wanted = true;
+    if (this.status === "connected") return;
+    this.setStatus("connecting");
+    host!.postMessage("connect");
+  }
+
+  disconnect(): void {
+    this.wanted = false;
+    host!.postMessage("disconnect");
+    this.drop();
+    this.seen.clear();
+    this.setStatus("disconnected");
+  }
+
+  private drop() {
+    for (const c of this.queue.splice(0)) c.reject(new Error("Disconnected"));
+  }
+
+  sendCommand(line: string, key?: string, matchEnd?: (line: string) => boolean, background = false): Promise<string[]> {
+    if (this.status === "disconnected") return Promise.reject(new Error("Not connected"));
+    return new Promise((resolve, reject) => {
+      const command = { line, key, background, matchEnd, resolve, reject };
+      const at = key ? this.queue.findIndex((q) => q.key === key) : -1;
+      if (at >= 0) {
+        this.queue[at].resolve([]); // (the newer value goes in its place)
+        this.queue[at] = command;
+      } else this.queue.push(command);
+      this.pump();
+    });
+  }
+
+  sendData(_line: string, _data: Uint8Array): Promise<string[]> {
+    return Promise.reject(new Error("Not connected over USB"));
+  }
+
+  /** One at a time, so that what the person does goes ahead of the reading. */
+  private pump() {
+    if (this.busy || this.status !== "connected" || !this.queue.length) return;
+    const first = this.queue.findIndex((c) => !c.background);
+    const [c] = this.queue.splice(Math.max(first, 0), 1);
+    this.busy = true;
+    invoke("fw_ask", { line: c.line })
+      .then((v) => {
+        const lines = v as string[];
+        lines.forEach((l) => this.cb.onLine?.(l));
+        const last = lines.at(-1)?.trim();
+        if (last?.startsWith("err")) c.reject(new Error(last));
+        else if (last == null) c.reject(new Error(`Command timed out: ${c.line}`));
+        else c.resolve(lines);
+      })
+      .catch((e: Error) => c.reject(e))
+      .finally(() => {
+        this.busy = false;
+        this.pump();
+      });
+  }
+}

@@ -462,6 +462,12 @@ async fn fw_midi(app: tauri::AppHandle, line: String) -> Result<String, String> 
     tauri::async_runtime::spawn_blocking(move || app.state::<fw::Fw>().midi(line)).await.map_err(|e| e.to_string())?
 }
 
+/// A line to the pedal and the lines of its answer (web-app/src/engine/).
+#[tauri::command]
+async fn fw_ask(app: tauri::AppHandle, line: String) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<fw::Fw>().ask_lines(line)).await.map_err(|e| e.to_string())?
+}
+
 /// What an effect module file (.osfx) is, read here before it is sent (build 77 on).
 #[tauri::command]
 async fn fw_fx_inspect(path: String) -> Result<fw_fx::FileInfo, String> {
@@ -730,6 +736,7 @@ fn main() {
             fw_data_check,
             fw_fx_inspect,
             fw_midi,
+            fw_ask,
             fw_import_name,
             t3k_pick,
             t3k_cancel,

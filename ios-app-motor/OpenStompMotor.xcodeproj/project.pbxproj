@@ -7,10 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A10000000000000000000001 /* Web in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* Web */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A20000000000000000000001 /* OpenStompMotor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OpenStompMotor.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000002 /* Web */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Web; sourceTree = "<group>"; };
 		A20000000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -37,6 +39,7 @@
 			isa = PBXGroup;
 			children = (
 				A30000000000000000000001 /* Motor */,
+				A20000000000000000000002 /* Web */,
 				A20000000000000000000003 /* Info.plist */,
 				A50000000000000000000002 /* Products */,
 			);
@@ -106,6 +109,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A10000000000000000000001 /* Web in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

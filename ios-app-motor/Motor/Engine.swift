@@ -1,10 +1,11 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import WebKit
 
 /// The engine's entry (app/src-tauri/src/main.rs): runs until the app ends.
 @_silgen_name("stomp_engine_run") private func stompEngineRun()
 
-struct TestPage: UIViewRepresentable {
+struct WebPage: UIViewRepresentable {
     let web: WKWebView
     func makeUIView(context: Context) -> WKWebView { web }
     func updateUIView(_ web: WKWebView, context: Context) {}
@@ -55,18 +56,28 @@ final class Engine: NSObject, ObservableObject, WKScriptMessageHandler {
     private var nextStream: Int32 = 0
     private var notify: Int32?
     private var attached = false
+    /// The person disconnected: the engine doesn't see the pedal until asked for again.
+    private var held = false
     private var started = false
-    private var ready = false
-    private var early: [String] = []
 
     override private init() {
         super.init()
         let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(self, forURLScheme: "openstomp")
         config.userContentController.add(self, name: "engine")
+        // (nativeApp.ts: the page's buttons for the list of devices)
+        let js = "window.openStompApp = { showDevices: () => window.webkit.messageHandlers.engine.postMessage('bridge') };"
+        config.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web = WKWebView(frame: .zero, configuration: config)
-        if let url = Bundle.main.url(forResource: "index", withExtension: "html") {
-            web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
-        }
+        web.navigationDelegate = self
+        web.isOpaque = false
+        web.backgroundColor = UIColor(red: 0x0C / 255, green: 0x0E / 255, blue: 0x12 / 255, alpha: 1)
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.scrollView.bounces = false
+        #if DEBUG
+        web.isInspectable = true
+        #endif
+        load()
         Hub.shared.onPacket = { [weak self] data in self?.stream(self?.notify)?.push(data) }
         Hub.shared.onGone = { [weak self] in self?.gone() }
     }
@@ -82,7 +93,18 @@ final class Engine: NSObject, ObservableObject, WKScriptMessageHandler {
         thread.start()
     }
 
-    func panelClosed() {}
+    private func load() {
+        web.load(URLRequest(url: URL(string: "openstomp://app/index.html")!))
+    }
+
+    /// The list closed: with a pedal chosen the engine finds it; without one the page stops waiting.
+    func panelClosed() {
+        if Hub.shared.known[.pedal] == nil { toPage("window.engine?.cancelled()") }
+    }
+
+    private func setHeld(_ value: Bool) {
+        lock.lock(); held = value; lock.unlock()
+    }
 
     private func stream(_ id: Int32?) -> Frames? {
         lock.lock(); defer { lock.unlock() }
@@ -103,7 +125,13 @@ final class Engine: NSObject, ObservableObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let text = message.body as? String else { return }
         switch text {
-        case "choose": panel = .choosePedal
+        case "connect":
+            setHeld(false)
+            if Hub.shared.known[.pedal] == nil { panel = .choosePedal }
+        case "disconnect":
+            setHeld(true)
+            Hub.shared.detach()
+            gone()
         case "bridge": panel = .devices
         default: stream(0)?.push(Data(text.utf8))
         }
@@ -125,7 +153,8 @@ final class Engine: NSObject, ObservableObject, WKScriptMessageHandler {
     }
 
     private func pedal() -> [[String: Any]] {
-        lock.lock(); let on = attached; lock.unlock()
+        lock.lock(); let on = attached, off = held; lock.unlock()
+        if off { return [] }
         let known = DispatchQueue.main.sync { Hub.shared.known[.pedal] }
         return known.map { [["id": $0.id.uuidString, "name": $0.name, "connected": on]] } ?? []
     }
@@ -161,17 +190,56 @@ final class Engine: NSObject, ObservableObject, WKScriptMessageHandler {
     func post(_ op: String, _ args: Any, _ data: Data) {
         let body = data.base64EncodedString()
         switch op {
-        case "event": toPage("engine.event('\(args as? String ?? "")','\(body)')")
+        case "event":
+            // (behind another app the page sleeps: it asks for everything when it is back)
+            DispatchQueue.main.async {
+                guard UIApplication.shared.applicationState != .background else { return }
+                self.toPage("window.engine?.event('\(args as? String ?? "")','\(body)')")
+            }
         case "reply":
             let a = args as? [String: Any] ?? [:]
-            toPage("engine.reply(\(a["id"] as? Int ?? -1),\(a["ok"] as? Bool ?? false),'\(body)')")
-        case "ready": toPage("engine.ready()")
+            toPage("window.engine?.reply(\(a["id"] as? Int ?? -1),\(a["ok"] as? Bool ?? false),'\(body)')")
         default: break
         }
     }
 
     func read(_ stream: Int32, _ timeoutMs: Int32, _ into: UnsafeMutablePointer<UInt8>, _ cap: Int) -> Int32 {
         self.stream(stream)?.read(timeoutMs, into: into, cap: cap) ?? -2
+    }
+}
+
+// MARK: the web Manager, from the app's own files (as WebPage.swift in the current app)
+
+extension Engine: WKURLSchemeHandler {
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url, let root = Bundle.main.url(forResource: "Web", withExtension: nil)?.standardizedFileURL else {
+            return task.didFailWithError(URLError(.fileDoesNotExist))
+        }
+        let path = url.path.isEmpty || url.path == "/" ? "/index.html" : url.path
+        let file = root.appendingPathComponent(path).standardizedFileURL
+        guard file.path.hasPrefix(root.path + "/"), let data = try? Data(contentsOf: file) else {
+            return task.didFailWithError(URLError(.fileDoesNotExist))
+        }
+        let ext = file.pathExtension
+        let type = ext == "js" ? "text/javascript" : UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream"
+        let headers = ["Content-Type": type.hasPrefix("text/") ? "\(type); charset=utf-8" : type, "Content-Length": "\(data.count)", "Cache-Control": "no-cache"]
+        task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!)
+        task.didReceive(data)
+        task.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
+
+extension Engine: WKNavigationDelegate {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url, ["http", "https", "mailto"].contains(url.scheme) else { return decisionHandler(.allow) }
+        UIApplication.shared.open(url)
+        decisionHandler(.cancel)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        load()
     }
 }
 

@@ -28,6 +28,7 @@ import {
 import { changedRuns, parseBands, parseSums, type ScreenNote } from "../fw/fwScreen";
 import { keepList, keptLists, nextStep, usableList } from "../fw/fwFxCache";
 import { recheckSkins, resetSkinChecks } from "../fw/fwSkin";
+import { EngineLink, inEngine, type EngineState } from "../engine/engineLink";
 
 export type FwTab =
   | "sound"
@@ -102,9 +103,9 @@ const INITIAL_STATE: WebFwState = {
   portName: null,
   ports: [],
   webMidiSupported: hasWebMidi(),
-  webBluetoothSupported: hasWebBluetooth(),
+  webBluetoothSupported: inEngine || hasWebBluetooth(),
   webSerialSupported: hasWebSerial(),
-  transportKind: "webmidi",
+  transportKind: inEngine ? "webbluetooth" : "webmidi",
   connected: false,
   presets: new Array(PRESETS).fill(null),
   folders: null,
@@ -327,6 +328,38 @@ const midiTransport = new WebMidiTransport();
 const btTransport = new WebBluetoothTransport();
 const usbTransport = new WebSerialTransport();
 
+/** A status line's fields: what the pedal reports now. */
+function takeStatus(parsed: Record<string, string>) {
+  // (not on the first line: an old message)
+  if (parsed.note && reported.t && parsed.note !== reported.note) updateState({ error: parseNote(parsed.note) });
+  reported = { ...reported, ...parsed };
+  if (["preset", "scene"].some((k) => parsed[k] != null && statusFields[k] != null && !holds.has(k) && parsed[k] !== statusFields[k])) forgetEdits();
+  if (parsed.preset != null && parsed.preset !== savedOf) {
+    saved = new Map();
+    savedOf = parsed.preset;
+  }
+  noteSaved();
+  const shown = { ...statusFields };
+  for (const k in parsed) {
+    const h = holds.get(k);
+    if (!h) shown[k] = parsed[k];
+    else if (h.replied) h.late = parsed[k];
+  }
+  statusFields = shown;
+  noteComparable();
+  notify();
+}
+
+/** The lists as the engine read them. */
+function takeLists({ folders, version, ...lists }: Partial<EngineState>) {
+  updateState({
+    ...lists,
+    ...(folders && { folders: folders.length ? folders : null }),
+    ...(version != null && { version: version.replace(/ model=.*/, "").trim() }),
+  });
+  keepState();
+}
+
 const linkCallbacks = {
   onStatusChange: (linkStatus: LinkStatus, detail?: string) => {
     if (linkStatus !== "connected") resetSkinChecks();
@@ -346,32 +379,12 @@ const linkCallbacks = {
       if (modules) updateState({ fxModules: parseAll(modules) });
     }
     if (linkStatus === "connected") {
-      void refreshAll();
+      void refreshAll(inEngine); // (the engine reads the lists itself)
     }
   },
   onLine: (line: string) => {
     const parsed = parseStatus(line);
-    if (parsed) {
-      // (not on the first line: an old message)
-      if (parsed.note && reported.t && parsed.note !== reported.note) updateState({ error: parseNote(parsed.note) });
-      reported = { ...reported, ...parsed };
-      if (["preset", "scene"].some((k) => parsed[k] != null && statusFields[k] != null && !holds.has(k) && parsed[k] !== statusFields[k])) forgetEdits();
-      if (parsed.preset != null && parsed.preset !== savedOf) {
-        saved = new Map();
-        savedOf = parsed.preset;
-      }
-      noteSaved();
-      const shown = { ...statusFields };
-      for (const k in parsed) {
-        const h = holds.get(k);
-        if (!h) shown[k] = parsed[k];
-        else if (h.replied) h.late = parsed[k];
-      }
-      statusFields = shown;
-      noteComparable();
-      notify();
-      return;
-    }
+    if (parsed) return takeStatus(parsed);
     const wave = parseLoopWave(line);
     if (wave) {
       updateState({ loopWave: wave });
@@ -404,10 +417,12 @@ const linkCallbacks = {
 };
 
 let activeTransport: LinkTransport = midiTransport;
-let link = new OpenStompLink(activeTransport, linkCallbacks);
+/** In the single app the engine has the pedal. */
+const engine = inEngine ? new EngineLink({ ...linkCallbacks, onStatus: takeStatus, onLists: takeLists }) : null;
+let link: OpenStompLink | EngineLink = engine ?? new OpenStompLink(activeTransport, linkCallbacks);
 
 function useTransport(next: LinkTransport) {
-  if (activeTransport !== next) {
+  if (!engine && activeTransport !== next) {
     link.disconnect();
     activeTransport = next;
     link = new OpenStompLink(activeTransport, linkCallbacks);
@@ -644,7 +659,7 @@ export async function readMemory(): Promise<MemoryType[]> {
 }
 
 /** Read everything from the pedal. The lists and the effects take turns, so neither waits for all of the other. */
-export async function refreshAll(): Promise<void> {
+export async function refreshAll(listsRead = false): Promise<void> {
   if (link.getStatus() !== "connected") return;
   const run = ++refreshes;
   const from = link;
@@ -658,8 +673,9 @@ export async function refreshAll(): Promise<void> {
       // older firmware, or no reply: the rest is still worth reading
     }
   };
-  await read("version");
+  if (!listsRead) await read("version");
   const lists = async () => {
+    if (listsRead) return readPedalDesc(live);
     await refreshPresets();
     await read("settings");
     await read("slots", (l) => updateState({ namSlots: parseSlots(l) }));
