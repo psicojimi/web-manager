@@ -3736,6 +3736,13 @@ svg {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.effect-results {
+  overscroll-behavior: contain;
+}
+/* (with the keyboard up, the end of the list stays above it) */
+.sheet-top:has(.input:focus) .effect-results {
+  max-height: 36dvh;
+}
 .effect-results button:disabled {
   opacity: 0.45;
 }

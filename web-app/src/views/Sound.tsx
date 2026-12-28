@@ -326,8 +326,6 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
 
   const [searching, setSearching] = useState(false);
   const openSearch = useCallback(() => setSearching(true), []);
-  const [listing, setListing] = useState(false);
-  const openList = useCallback(() => setListing(true), []);
   const typeOptions = () =>
     choices
       .filter((c) => !c.missing)
@@ -350,8 +348,9 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
           options={choices.map((c) => c.label)}
           blank="Missing"
           onPick={(i) => fwSet(type.key, choices[i].value)}
-          onSearch={choices.length > 1 ? openSearch : undefined}
-          onList={inEngine ? openList : undefined}
+          // (the single app: the type itself opens the search, so it needs no button of its own)
+          onSearch={!inEngine && choices.length > 1 ? openSearch : undefined}
+          onList={inEngine ? openSearch : undefined}
         />
       )}
       {eqPresets && <EqPresetPicker params={params} get={get} presets={eqPresets} onSet={fwSet} />}
@@ -406,8 +405,7 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
 
         <BlockLevels id={id} />
       </div>
-      {searching && type && <EffectSearch options={typeOptions()} onClose={() => setSearching(false)} />}
-      {listing && type && <EffectSearch options={typeOptions()} list={type.label} onClose={() => setListing(false)} />}
+      {searching && type && <EffectSearch options={typeOptions()} list={inEngine ? type.label : undefined} onClose={() => setSearching(false)} />}
     </section>
   );
 }

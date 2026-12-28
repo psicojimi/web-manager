@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { searchEffects } from "../fw/effectSearch";
 import Sheet from "./Sheet";
 
@@ -20,6 +20,12 @@ export interface EffectOption {
 export default function EffectSearch({ options, onClose, list }: { options: EffectOption[]; onClose: () => void; /** A list to choose from, by this title: no keyboard until the field is touched. */ list?: string }) {
   const [query, setQuery] = useState("");
   const found = searchEffects(options, query);
+  const results = useRef<HTMLDivElement>(null);
+  // the one in use is in view when the list opens, and only then: the pedal's news draws this again several times a
+  // second, and the list is the finger's
+  useEffect(() => {
+    if (list) requestAnimationFrame(() => results.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }));
+  }, []);
   const pick = (o: EffectOption) => {
     if (o.disabled) return;
     if (!o.current) o.pick();
@@ -39,9 +45,9 @@ export default function EffectSearch({ options, onClose, list }: { options: Effe
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && query.trim() && found[0] && pick(found.find((o) => !o.disabled) ?? found[0])}
       />
-      <div className={`menu effect-results ${found.some((o) => o.pedal) ? "effect-grid" : ""}`}>
+      <div ref={results} className={`menu effect-results ${found.some((o) => o.pedal) ? "effect-grid" : ""}`}>
         {found.map((o, i) => (
-          <button key={`${o.label}|${i}`} ref={list && o.current ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined} aria-current={o.current || undefined} disabled={o.disabled} onClick={() => pick(o)}>
+          <button key={`${o.label}|${i}`} aria-current={o.current || undefined} disabled={o.disabled} onClick={() => pick(o)}>
             {o.pedal}
             <span>{o.label}</span>
             {(o.note || o.about) && <small>{[o.note, o.about].filter(Boolean).join(" · ")}</small>}
