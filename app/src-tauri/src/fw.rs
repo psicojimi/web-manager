@@ -633,6 +633,10 @@ impl Fw {
 type Outcome = Option<Result<String, String>>;
 
 struct Worker {
+    /// The app's jobs. Kept here so that the long reads on connecting can serve what the user does ([`Worker::serve`]).
+    inbox: Option<Receiver<Job>>,
+    /// Jobs taken from `inbox` and not run yet.
+    pending: std::collections::VecDeque<Job>,
     sink: Box<dyn Fn(Event) + Send>,
     open: Opener,
     shared: Arc<Shared>,
@@ -679,6 +683,8 @@ struct Worker {
 impl Worker {
     fn new(sink: Box<dyn Fn(Event) + Send>, open: Opener, shared: Arc<Shared>) -> Worker {
         Worker {
+            inbox: None,
+            pending: Default::default(),
             sink,
             open,
             shared,
@@ -710,17 +716,22 @@ impl Worker {
     }
 
     fn run(mut self, rx: Receiver<Job>) {
+        self.inbox = Some(rx);
         loop {
             if self.link.is_none() {
                 self.connect();
             }
             let wait = if self.link.is_some() { 40 } else { 1000 };
-            match rx.recv_timeout(Duration::from_millis(wait)) {
+            let Some(rx) = &self.inbox else { return };
+            let next = match self.pending.pop_front() {
+                Some(job) => Ok(job),
+                None => rx.recv_timeout(Duration::from_millis(wait)),
+            };
+            match next {
                 Ok(job) => {
+                    self.take_jobs();
                     let mut batch = vec![job];
-                    while let Ok(j) = rx.try_recv() {
-                        batch.push(j);
-                    }
+                    batch.extend(self.pending.drain(..));
                     if let Some(Job::Shutdown(done)) = batch.iter().position(|j| matches!(j, Job::Shutdown(_))).map(|i| batch.swap_remove(i)) {
                         self.link = None;
                         // (the opener holds the Bluetooth link: dropping it disconnects and stops its thread)
@@ -741,6 +752,24 @@ impl Worker {
                 Err(RecvTimeoutError::Disconnected) => return,
             }
             self.poll(Duration::from_millis(15));
+        }
+    }
+
+    fn take_jobs(&mut self) {
+        if let Some(rx) = &self.inbox {
+            self.pending.extend(rx.try_iter());
+        }
+    }
+
+    /// Between the reads on connecting (over Bluetooth about half a minute the first time): run what the user has done
+    /// meanwhile. Only from the front of the queue and only quick jobs, so nothing changes its order.
+    fn serve(&mut self) {
+        self.take_jobs();
+        let quick = |j: &Job| matches!(j, Job::Set { .. } | Job::LoadPreset { .. } | Job::Scene { .. } | Job::Tuner { .. } | Job::Drums { .. });
+        let n = self.pending.iter().take_while(|j| quick(j)).count();
+        if n > 0 {
+            let jobs = self.pending.drain(..n).collect();
+            self.batch(jobs);
         }
     }
 
@@ -1118,10 +1147,13 @@ impl Worker {
         // (each list is shown as it comes: over Bluetooth all of it takes a while, the modules ~30 s the first time)
         self.read_presets()?;
         self.emit();
+        self.serve();
         self.read_slots()?;
         self.emit();
+        self.serve();
         self.read_settings()?;
         self.emit();
+        self.serve();
         let themes = self.with_link(|l| l.line("themes", proto::parse_themes))?;
         self.set(|s| s.themes = themes.unwrap_or_default());
         self.read_cc(true)?;
@@ -1129,7 +1161,9 @@ impl Worker {
         self.read_theme_colors()?;
         if everything {
             self.emit();
+            self.serve();
             self.read_desc()?;
+            self.serve();
             self.read_modules()?;
         }
         Ok(())
@@ -1180,6 +1214,7 @@ impl Worker {
         let mut list = Vec::with_capacity(count);
         let mut lines = Vec::with_capacity(count);
         for i in 0..count {
+            self.serve();
             let mut m = None;
             for _ in 0..READ_TRIES {
                 m = self.with_link(|l| l.line(&format!("fxinfo {i}"), |x| fw_fx::parse_fxinfo(x).map(|m| (m, x.to_string()))))?;
@@ -1334,6 +1369,10 @@ impl Worker {
         let mut keep: Vec<Job> = Vec::new();
         for j in jobs {
             keep.retain(|k| !j.supersedes(k));
+            // of presets picked one after another, only the last (not across another job: a save must keep its preset)
+            if matches!(j, Job::LoadPreset { .. }) && matches!(keep.last(), Some(Job::LoadPreset { .. })) {
+                keep.pop();
+            }
             keep.push(j);
         }
         let mut sets = Vec::new();
@@ -2946,6 +2985,21 @@ mod tests {
         for v in [Via::Auto, Via::Usb, Via::Bluetooth] {
             assert_eq!(Via::of(v as u8), v);
         }
+    }
+
+    #[test]
+    fn a_preset_picked_while_connecting_goes_before_the_rest() {
+        let mut r = rig();
+        r.got();
+        let (tx, rx) = mpsc::channel();
+        r.w.inbox = Some(rx);
+        tx.send(Job::LoadPreset { preset: 1 }).unwrap();
+        tx.send(Job::LoadPreset { preset: 2 }).unwrap();
+        r.w.batch(vec![Job::Refresh]);
+        let got = r.got();
+        let at = |c: &str| got.iter().position(|g| g == c);
+        assert_eq!(at("preset 3"), Some(at("presets").unwrap() + 1), "{got:?}");
+        assert_eq!(at("preset 2"), None, "{got:?}");
     }
 
     #[test]
