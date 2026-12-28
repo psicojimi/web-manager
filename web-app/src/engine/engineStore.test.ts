@@ -16,7 +16,7 @@ const win: Record<string, unknown> = {
           const answer = () => {
             const state = { connected: true, port: "P", version: "0.9.0 build 210", presets: ["A", null, null], folders: [], namSlots: [], irSlots: [], settings: { bright: 1 }, unsaved: [], themes: [] };
             if (cmd === "fw_ask") sent.push(args.line);
-            (win.engine as Page).reply(id, true, b64(cmd === "fw_snapshot" ? { state } : pedal(args.line)));
+            (win.engine as Page).reply(id, true, b64(cmd === "fw_snapshot" ? { state } : cmd === "fw_ask" ? pedal(args.line) : null));
           };
           if (held && cmd === "fw_ask") held.push(answer);
           else queueMicrotask(answer);
@@ -205,7 +205,9 @@ describe("the MIDI list", () => {
 
 describe("a pedal that can't be reached", () => {
   it("is said, with the buttons back, until it is reached", async () => {
+    vi.resetModules();
     const { connectBluetooth, disconnectPedal, getFwState } = await import("../store/fwStore");
+    await settle();
     const fw = (s: object) => (win.engine as { event(n: string, b: string): void }).event("fw", b64(s));
     disconnectPedal();
     await connectBluetooth();
