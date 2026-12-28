@@ -26,10 +26,10 @@ pub const LINE_MAX: usize = 95;
 /// Block names `chain` takes, by block id.
 pub const CHAIN_NAMES: [&str; 8] = ["gate", "drive", "amp", "cab", "eq", "mod", "delay", "rev"];
 /// The extra copies a free chain may hold (v58, main.c chain_name after the eight; os_dsp.h DSP_XKIND order); firmware
-/// build 139: the second Amp and Cab (named after the Split); build 176: the two AMPs and the two Comps.
-pub const CHAIN_COPIES: [&str; 22] = [
+/// build 139: the second Amp and Cab (named after the Split); build 176: the two AMPs and the two Comps; build 186: Mod 4 and 5; build 209: the DI (one per chain).
+pub const CHAIN_COPIES: [&str; 25] = [
     "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "amp2", "cab2", "drive4", "drive5", "drive6", "drive7", "drive8", "drive9", "drive10",
-    "ampsim", "ampsim2", "comp", "comp2",
+    "ampsim", "ampsim2", "comp", "comp2", "di", "mod4", "mod5",
 ];
 /// The Wah block (v60e, main.c chain_name after the copies): one per free chain, and in a fixed chain too while
 /// Settings > Chain > Wah in fixed chains is on (the pedal's `chain` order for a fixed chain still names the eight).
@@ -692,5 +692,11 @@ track=100C00 gate=FFB200 od=FF9600 amp=FF7900 cab=E6A239 eq=FFCA52 mod=DE8E10 de
         assert_eq!(clean_console("  flash 4096 ").unwrap(), "flash 4096");
         assert!(is_reply_end("ok gate") && is_reply_end("err preset 1..100") && is_reply_end("? frob"));
         assert!(!is_reply_end("12 (empty)"));
+    }
+
+    #[test]
+    fn chains_with_the_di_and_the_fifth_mod_are_read() {
+        let c = parse_chain("ok chain free drive,di,mod4,mod5").expect("a chain");
+        assert_eq!(c.order, ["drive", "di", "mod4", "mod5"]);
     }
 }

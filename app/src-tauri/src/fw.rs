@@ -32,6 +32,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::fw_ble;
+use crate::fw_skin;
 use crate::fw_convert;
 use crate::fw_data::{self, DataMeta, DataStore, Summary};
 use crate::fw_fx;
@@ -343,6 +344,11 @@ pub enum Job {
     ChainNew { block: String },
     /// The preset's chain (v58): `free` / `fixed` converts it (as Settings > Chain), `clear` empties a free one.
     ChainAction { action: String },
+    /// The skin of a block to draw (fw_skin.rs): `key` is the app's name for it, `arg` what `fxskin` takes. Answered
+    /// with `fw-skin` events.
+    Skin { key: String, arg: String },
+    /// Build 209: the DI block's Auto Align (`chain align`): the pedal listens, then sets `di_align` and `di_pol`.
+    DiAlign,
     LoadPreset { preset: u16 },
     /// An empty name keeps the pedal's choice (the current preset's name, else the slot's, else "Preset NN").
     SavePreset { preset: u16, name: String },
@@ -471,6 +477,8 @@ enum Event {
     Status(FwStatus),
     /// The mirrored screen changed (its new number): the frontend fetches it with `fw_screen`.
     Screen(u64),
+    /// A block's skin: its key and bytes (event `fw-skin`).
+    Skin(String, fw_skin::Skin),
 }
 
 struct Shared {
@@ -518,6 +526,7 @@ impl Fw {
                 Event::State(s) => app.emit("fw", s),
                 Event::Status(s) => app.emit("fw-status", s),
                 Event::Screen(seq) => app.emit("fw-screen", seq),
+                Event::Skin(key, skin) => app.emit("fw-skin", (key, skin)),
             };
         });
         // Bluetooth starts (and scans, beside the hub's own link for stock pedals) the first time no USB pedal is found
@@ -633,6 +642,11 @@ impl Fw {
 type Outcome = Option<Result<String, String>>;
 
 struct Worker {
+    /// The kept skins (read from disk at the first ask), those to ask the pedal for, and the keys already asked for on
+    /// this connection.
+    skins: Option<BTreeMap<String, fw_skin::Skin>>,
+    skins_wanted: std::collections::VecDeque<(String, String)>,
+    skins_asked: std::collections::HashSet<String>,
     /// The app's jobs. Kept here so that the long reads on connecting can serve what the user does ([`Worker::serve`]).
     inbox: Option<Receiver<Job>>,
     /// Jobs taken from `inbox` and not run yet.
@@ -684,6 +698,9 @@ impl Worker {
     fn new(sink: Box<dyn Fn(Event) + Send>, open: Opener, shared: Arc<Shared>) -> Worker {
         Worker {
             inbox: None,
+            skins: None,
+            skins_wanted: Default::default(),
+            skins_asked: Default::default(),
             pending: Default::default(),
             sink,
             open,
@@ -809,6 +826,8 @@ impl Worker {
                 let transport = Transport::of(&path);
                 self.link = Some(Link::new(p, transport));
                 self.last_preset = None;
+                self.skins_wanted.clear();
+                self.skins_asked.clear();
                 self.last_pgen = None;
                 self.last_sgen = None;
                 self.last_theme = None;
@@ -871,7 +890,7 @@ impl Worker {
             return;
         }
         self.pass_status();
-        if self.due().is_err() {
+        if self.due().is_err() || self.fetch_skin().is_err() {
             self.lost();
             return;
         }
@@ -993,6 +1012,53 @@ impl Worker {
         }
         if changed {
             self.emit();
+        }
+        Ok(())
+    }
+
+    fn want_skin(&mut self, key: String, arg: String) {
+        let dir = self.shared.cache_dir.lock().unwrap().clone();
+        let skins = self.skins.get_or_insert_with(|| dir.map(|d| fw_skin::load(&d)).unwrap_or_default());
+        if let Some(s) = skins.get(&key) {
+            (self.sink)(Event::Skin(key.clone(), s.clone()));
+        }
+        // (a command of its own: nothing but a name or a number goes into it)
+        let plain = !arg.is_empty() && arg.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+        if self.link.is_some() && plain && self.skins_asked.insert(key.clone()) {
+            self.skins_wanted.push_back((key, arg));
+        }
+    }
+
+    fn fetch_skin(&mut self) -> Io<()> {
+        let Some((key, arg)) = self.skins_wanted.pop_front() else { return Ok(()) };
+        let old = self.skins.as_ref().and_then(|s| s.get(&key)).cloned();
+        let cmd = old.as_ref().map_or_else(|| format!("fxskin {arg}"), |o| format!("fxskin {arg} {}", o.sum));
+        let mine = format!("fxskin {arg} ");
+        let done = |l: &str| l.starts_with(&mine) || l.starts_with("err") || l.starts_with('?');
+        let lines = self.with_link(|l| l.command(&cmd, Duration::from_secs(5), done))?;
+        let Some(line) = lines.iter().find(|l| done(l)) else {
+            self.skins_asked.remove(&key); // (asked again when it is next shown)
+            return Ok(());
+        };
+        // a firmware without the command says so: its keys stay asked, so nothing more goes for them
+        if line.starts_with('?') {
+            self.skins_wanted.clear();
+            return Ok(());
+        }
+        match fw_skin::parse(line, &arg, old.as_ref()) {
+            Some(s) if old.as_ref() != Some(&s) => {
+                if let Some(all) = self.skins.as_mut() {
+                    all.insert(key.clone(), s.clone());
+                    if let Some(dir) = self.shared.cache_dir.lock().unwrap().clone() {
+                        fw_skin::save(&dir, all);
+                    }
+                }
+                (self.sink)(Event::Skin(key, s));
+            }
+            Some(_) => {}
+            None => {
+                self.skins_asked.remove(&key);
+            }
         }
         Ok(())
     }
@@ -1486,6 +1552,11 @@ impl Worker {
             }
             return;
         }
+        // (kept ones show without a pedal; the pedal's are fetched one at a time when there is nothing else to do)
+        if let Job::Skin { key, arg } = job {
+            self.want_skin(key, arg);
+            return;
+        }
         if self.link.is_none() {
             if !matches!(job, Job::ClearMessage | Job::FlashCrc { .. } | Job::PresetPlan { .. }) {
                 self.message(Err("The pedal isn't connected with the custom firmware.".into()));
@@ -1525,6 +1596,8 @@ impl Worker {
             Job::Chain { order } => self.chain(&order),
             Job::ChainNew { block } => self.chain_new(&block),
             Job::ChainAction { action } => self.chain_action(&action),
+            Job::DiAlign => self.simple("chain align", "Auto Align: play a few notes."),
+            Job::Skin { .. } => Ok(None), // (taken above)
             Job::LoadPreset { preset } => self.load_preset(preset),
             Job::SavePreset { preset, name } => self.save_preset(preset, &name),
             Job::NewPreset { preset, free } => self.new_preset(preset, free),

@@ -17,6 +17,7 @@ mod fw_presets;
 mod fw_pack;
 mod fw_proto;
 mod fw_release;
+mod fw_skin;
 mod fx_library;
 mod backup;
 mod hub;
