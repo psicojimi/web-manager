@@ -3713,6 +3713,13 @@ svg {
 .effect-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  /* each row as tall as its pedal and name: the list scrolls (WebKit squeezed the rows into its height, and the
+     buttons' min-height let their contents run over each other) */
+  grid-auto-rows: max-content;
+  align-content: start;
+}
+.effect-grid button + button {
+  border-top: 0;
 }
 .effect-grid button {
   align-items: center;
