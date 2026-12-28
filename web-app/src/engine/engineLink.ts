@@ -3,6 +3,7 @@
  * page. This takes the place of OpenStompLink: commands go through the engine, and what it reads on connecting and in
  * the status line comes to the page from it. Anywhere else (the browser, the current app) none of this is used.
  */
+import { logDebug } from "../ble/debugLog";
 import type { LinkCallbacks, LinkStatus } from "../ble/link";
 
 type Post = { postMessage(message: string): void };
@@ -86,10 +87,14 @@ export class EngineLink {
       },
     };
     // (it may have been connected for a while: the app was opened by the pedal, or the page loaded again)
+    let first = true;
     const look = () =>
-      void invoke("fw_snapshot").then((v) => {
+      invoke("fw_snapshot").then((v) => {
         const { state, status } = v as { state: EngineState; status?: { fields: Record<string, string> } };
         this.take(state);
+        // (a page loaded again: what the engine read on connecting is behind what the last page changed since)
+        if (first && state.connected && state.presets.length) void invoke("fw_job", { job: { type: "refresh" } });
+        first = false;
         if (status && Object.keys(status.fields).length) cb.onStatus(status.fields);
       });
     queueMicrotask(look);
@@ -106,7 +111,8 @@ export class EngineLink {
   private take(s: EngineState) {
     if (s.connected) {
       this.wanted = true;
-      if (this.status === "disconnected") this.setStatus("connecting");
+      // (also after a lost connection: the page starts again from what the pedal reports now)
+      if (this.status !== "connected") this.setStatus("connecting");
       this.setStatus("connected", s.port?.replace(/ \(Bluetooth\)$/, "") ?? undefined);
       this.pump();
     } else if (this.status === "connected") {
@@ -176,9 +182,11 @@ export class EngineLink {
     const first = this.queue.findIndex((c) => !c.background);
     const [c] = this.queue.splice(Math.max(first, 0), 1);
     this.busy = true;
+    const sent = Date.now();
     invoke("fw_ask", { line: c.line })
       .then((v) => {
         const lines = v as string[];
+        logDebug("BLE", `${c.line}: ${lines.length} lines in ${Date.now() - sent} ms`);
         lines.forEach((l) => this.cb.onLine?.(l));
         const last = lines.at(-1)?.trim();
         if (last?.startsWith("err")) c.reject(new Error(last));

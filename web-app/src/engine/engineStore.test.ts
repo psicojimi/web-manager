@@ -62,3 +62,17 @@ describe("the store on the engine", () => {
     expect(sent.filter((l) => l.startsWith("bright")).map((l) => parseFloat(l.split(" ")[1]))).toEqual([2, 5]);
   });
 });
+
+describe("the engine link", () => {
+  it("starts again after a lost connection, and reads again in a page loaded late", async () => {
+    const { EngineLink } = await import("./engineLink");
+    const seen: string[] = [];
+    new EngineLink({ onStatus: () => {}, onLists: () => {}, onStatusChange: (s) => seen.push(s) });
+    await settle();
+    expect(seen).toEqual(["connecting", "connected"]);
+    const fw = (connected: boolean) => (win.engine as { event(n: string, b: string): void }).event("fw", b64({ connected, port: "P", presets: [] }));
+    fw(false);
+    fw(true);
+    expect(seen.slice(2)).toEqual(["reconnecting", "connecting", "connected"]);
+  });
+});

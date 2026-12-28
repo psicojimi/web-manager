@@ -59,6 +59,8 @@ use screen::SCREEN_EVERY;
 const IDS: [(u16, u16); 2] = [(0x3962, 0x2000), (0x1209, 0x0001)];
 /// How often the settings are read again (they can change on the pedal's own Settings page). Over Bluetooth less
 /// often: the reply is ~2 KB, over a second of what the module delivers (~1.5 KB/s), with the worker waiting.
+/// How long after the page's change to the presets the pedal's count of it may come.
+const PAGE_CHANGE: Duration = Duration::from_secs(3);
 const SETTINGS_EVERY: Duration = Duration::from_secs(5);
 const SETTINGS_EVERY_BLE: Duration = Duration::from_secs(30);
 const SETTINGS_EVERY_SGEN: Duration = Duration::from_secs(600);
@@ -654,6 +656,9 @@ struct Worker {
     /// In the iPhone and iPad app the page is the web Manager, which reads effects, `desc`, MIDI maps and theme colours
     /// itself and keeps its own settings: reading them here too only delays what the person does.
     page_reads: bool,
+    /// When the page last sent a change to the preset list: it shows that itself, so the pedal counting it
+    /// (`pgen=`) a moment later doesn't have all the presets read again.
+    page_changed: Option<Instant>,
     /// The kept skins (read from disk at the first ask), those to ask the pedal for, and the keys already asked for on
     /// this connection.
     skins: Option<BTreeMap<String, fw_skin::Skin>>,
@@ -712,6 +717,7 @@ impl Worker {
             inbox: None,
             skins: None,
             page_reads: cfg!(target_os = "ios"),
+            page_changed: None,
             skins_wanted: Default::default(),
             skins_asked: Default::default(),
             pending: Default::default(),
@@ -933,7 +939,8 @@ impl Worker {
         let pgen = fields.get("pgen").cloned();
         if pgen.is_some() {
             // build 131: the pedal counts its preset-list changes
-            if self.last_pgen.is_some() && pgen != self.last_pgen {
+            let pages_own = self.page_changed.is_some_and(|t| t.elapsed() < PAGE_CHANGE);
+            if self.last_pgen.is_some() && pgen != self.last_pgen && !pages_own {
                 self.presets_due = true;
             }
         } else if let Some((p, e)) = &self.last_preset {
@@ -1224,8 +1231,10 @@ impl Worker {
     fn refresh(&mut self, everything: bool) -> Io<()> {
         if everything {
             self.light_seen.clear();
-            let keys = self.with_link(|l| l.line("help", proto::parse_help))?;
-            self.set(|s| s.keys = keys.unwrap_or_default());
+            if !self.page_reads {
+                let keys = self.with_link(|l| l.line("help", proto::parse_help))?;
+                self.set(|s| s.keys = keys.unwrap_or_default());
+            }
             let version = self.with_link(|l| l.ask("version", Duration::from_secs(2)))?;
             self.set(|s| s.version = version.ok().map(|v| v.trim_start_matches("ok version").trim().to_string()));
         }
@@ -1585,7 +1594,11 @@ impl Worker {
                     let end = |l: &str| {
                         proto::is_reply_end(l) || l.starts_with(&head) || l.starts_with("params:") || l.starts_with("loopwave ") || proto::parse_themes(l).is_some()
                     };
-                    self.with_link(|l| l.command(&cmd, Duration::from_secs(4), end)).map(Ok)
+                    if self.page_reads && ["preset_", "folder_", "save "].iter().any(|p| cmd.starts_with(p)) {
+                        self.page_changed = Some(Instant::now());
+                    }
+                    // (a reply cut short is no reply: half a list must not take the place of a whole one)
+                    self.with_link(|l| l.command(&cmd, Duration::from_secs(4), end)).map(|lines| Ok(if lines.last().is_some_and(|l| end(l)) { lines } else { Vec::new() }))
                 }
             };
             match answer {
@@ -3480,6 +3493,34 @@ mod tests {
         r.w.poll(Duration::from_millis(5));
         r.w.poll(Duration::from_millis(5));
         assert!(r.got().is_empty());
+    }
+
+    #[test]
+    fn with_the_page_reading_connecting_asks_only_for_the_lists_it_takes() {
+        let mut r = rig();
+        r.w.page_reads = true;
+        r.got();
+        r.w.batch(vec![Job::Refresh]);
+        let asked = r.got();
+        for not in ["help", "desc", "fxlist", "theme_colors", "fsmap", "cc list"] {
+            assert!(!asked.iter().any(|c| c.starts_with(not)), "{not}: {asked:?}");
+        }
+    }
+
+    #[test]
+    fn the_pages_own_change_to_the_presets_reads_them_once() {
+        let mut r = rig();
+        r.w.page_reads = true;
+        r.status("preset=7 edited=0 pgen=1");
+        r.w.poll(Duration::from_millis(5));
+        r.got();
+        let (reply, rx) = mpsc::channel();
+        r.w.batch(vec![Job::Ask { line: "preset_name 7 New".into(), reply }]);
+        rx.recv().unwrap().unwrap();
+        r.status("preset=7 edited=0 pgen=2");
+        r.w.poll(Duration::from_millis(5));
+        r.w.poll(Duration::from_millis(5));
+        assert_eq!(r.got(), ["preset_name 7 New"]);
     }
 
     #[test]
