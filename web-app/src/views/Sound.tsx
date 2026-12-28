@@ -1,3 +1,4 @@
+import { parseNote } from "../ble/fwProto";
 import Picker from "../components/Picker";
 import { ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, SlidersHorizontalIcon, TrashIcon } from "@phosphor-icons/react";
 import { memo, useEffect, useMemo, useRef, useState, useCallback } from "react";
@@ -18,7 +19,7 @@ import { findInstalledModule, isInstalledNum, knobKey, knobParam, typeChoicesFor
 import { meterText, parseLvb } from "../fw/fwLevels";
 import { EQ_PRESETS, instBlock, isSlotBlock, rowOk, SCENE_NAMES, sceneNameKey, SCENES, SLOT_PICKERS, type InstId, type FwParam, type SlotBlock } from "../fw/fwParams";
 import { locate, models, switchModel, usbEntry } from "../fw/fwSlots";
-import { fwSet, num, savePreset, setBlockOn, setBlockOpen, setLive, setScene, setSelectedBlock, setTab, stepPreset, toggleCompare, undo, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
+import { fwSet, num, savePreset, sendCommand, setBlockOn, setBlockOpen, setLive, setScene, setSelectedBlock, setTab, stepPreset, toggleCompare, undo, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
 import { laneList, laneOf, useChain, type Chain } from "../ui/chain";
 import { blockTarget } from "../fw/midi";
 import { ACT, MidiButton, useMidiTarget } from "../midi/Midi";
@@ -296,6 +297,37 @@ function BlockLevels({ id }: { id: InstId }) {
   );
 }
 
+/** How long the pedal listens at most for Auto Align before it gives up (di.h: 10 s), and its search after. */
+const ALIGN_MS = 20000;
+
+/** Build 209: the pedal listens to a few notes and sets the DI's Align and Polarity. It says how it went in `note=`. */
+function AutoAlign() {
+  const note = useFwStatus().note;
+  const connected = useFwStore((s) => s.connected);
+  const [asked, setAsked] = useState<{ note: string | undefined } | null>(null);
+  const waiting = asked != null && asked.note === note;
+  useEffect(() => {
+    if (!asked) return;
+    const t = setTimeout(() => setAsked(null), ALIGN_MS);
+    return () => clearTimeout(t);
+  }, [asked]);
+  return (
+    <div className="di-align">
+      <button
+        className="btn"
+        disabled={!connected || waiting}
+        onClick={() => {
+          setAsked({ note });
+          void sendCommand("chain align");
+        }}
+      >
+        Auto Align
+      </button>
+      <span role="status">{waiting ? "Listening: play a few notes…" : asked && note ? parseNote(note) : ""}</span>
+    </div>
+  );
+}
+
 function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
   const fields = chain.f;
   const fxModules = useFwStore((s) => s.fxModules);
@@ -397,6 +429,7 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
                 {choices.length > 1 ? "Choose an amp above." : "The pedal has no amps yet. Install one with Open Stomp Manager on a computer."}
               </p>
             )}
+            {block.kind === "di" && <AutoAlign />}
             {extras.length > 0 && (
               <div className="choices">
                 {extras.map((p) => (

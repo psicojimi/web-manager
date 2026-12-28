@@ -1,4 +1,5 @@
 export type ModuleKey =
+  | "di"
   | "odfx"
   | "amp"
   | "cab"

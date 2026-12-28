@@ -345,6 +345,7 @@
 [data-module="reverb"] { --mod: var(--c-reverb); }
 [data-module="wah"] { --mod: var(--c-wah); }
 [data-module="split"] { --mod: var(--c-split); }
+[data-module="di"] { --mod: #8c96a6; }
 [data-module="ampsim"] { --mod: var(--c-ampsim); }
 [data-module="comp"] { --mod: var(--c-comp); }
 [data-module="loop"] { --mod: var(--c-loop); }
@@ -1340,6 +1341,16 @@ svg {
 }
 .engine .drag-ghost .pedal {
   --ps: inherit;
+}
+.di-align {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.di-align .btn {
+  min-height: 44px;
 }
 .add-grid {
   display: grid;

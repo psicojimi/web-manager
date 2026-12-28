@@ -4,6 +4,7 @@ import {
   BroadcastIcon,
   CassetteTapeIcon,
   ArrowsInIcon,
+  PlugIcon,
   FootprintsIcon,
   LightningIcon,
   MetronomeIcon,
@@ -66,6 +67,7 @@ const ICONS: Record<ModuleKey, ComponentType<IconProps>> = {
   comp: ArrowsInIcon,
   loop: CassetteTapeIcon,
   drum: MetronomeIcon,
+  di: PlugIcon,
 };
 
 export default function BlockIcon({ module, size = 22 }: { module: ModuleKey; size?: number }) {

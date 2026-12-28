@@ -15,6 +15,13 @@ export default function AllEffects({ chain, onClose }: { chain: ReturnType<typeo
   const { order, activeId, names, free } = chain;
   const addable = chain.addOptions(0);
   const options: EffectOption[] = ADD_KINDS.flatMap((b) => {
+    // (the DI has no types: one entry of its own, where one can be added)
+    if (inEngine && b.kind === "di") {
+      const slot = free ? addable.find((o) => o.kind === "di") : undefined;
+      if (!slot) return [];
+      const why = order.length >= CHAIN_MAX ? "Chain full" : slot.disabled ? "One per chain" : undefined;
+      return [{ label: "DI", words: ["di", "direct", "dry"], pedal: <BlockIcon module={b.module} />, note: why, disabled: why != null, pick: () => chain.add("di", 0) }];
+    }
     if (!b.type) return [];
     const room = free && order.length < CHAIN_MAX && addable.some((o) => o.kind === b.kind && !o.disabled);
     const open = activeId && kindOf(activeId) === b.kind ? activeId : null;

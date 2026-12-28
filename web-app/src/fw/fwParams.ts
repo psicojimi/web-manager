@@ -3,10 +3,11 @@
 // controls, EQ presets), chain.h (the free chain's copies) and main.c (keys[] ranges, skeys[], the LABELS lists, the
 // Settings groups_def[] and their g_* tables). Keep in step with them.
 
+import { inEngine } from "../engine/engineLink";
 import type { ModuleKey } from "./types";
 
 /** How the pedal shows a value (ui.h enum ui_fmt). */
-export type Fmt = "tenth" | "pct" | "db" | "ms" | "list" | "hz" | "onoff" | "q" | "lcut" | "hcut" | "cent" | "int" | "fx" | "pan" | "bpm";
+export type Fmt = "tenth" | "pct" | "db" | "ms" | "align" | "list" | "hz" | "onoff" | "q" | "lcut" | "hcut" | "cent" | "int" | "fx" | "pan" | "bpm";
 
 export interface FwParam {
   key: string;
@@ -50,10 +51,10 @@ export type BlockId = "gate" | "drive" | "amp" | "cab" | "eq" | "mod" | "delay" 
 export type CopyId = "drive2" | "drive3" | "eq2" | "eq3" | "mod2" | "mod3" | "delay2" | "delay3" | "rev2" | "amp2" | "cab2"
   | "drive4" | "drive5" | "drive6" | "drive7" | "drive8" | "drive9" | "drive10" | "mod4" | "mod5";
 /** Firmware build 177: the parametric amps and the compressors, two of each. */
-export type NewId = "ampsim" | "ampsim2" | "comp" | "comp2";
+export type NewId = "ampsim" | "ampsim2" | "comp" | "comp2" | "di";
 /** v60e: the Wah block: its own kind, no main block among the eight (one, instance 17); build 83: the Split (18);
  * build 177: AMP and Comp. */
-export type KindId = BlockId | "wah" | "split" | "ampsim" | "comp";
+export type KindId = BlockId | "wah" | "split" | "ampsim" | "comp" | "di";
 /** A block in the chain: one of the eight, a copy, the Wah, the Split, an AMP or a Comp. */
 export type InstId = BlockId | CopyId | NewId | "wah" | "split";
 
@@ -208,7 +209,7 @@ export const BLOCKS: (FwBlock & { id: BlockId })[] = [
 /** Every block the chain may hold, by the pedal's instance number: the eight, then the copies (build 139: amp2, cab2
  * after the Split). */
 export const INSTANCES: InstId[] = [...BLOCKS.map((b) => b.id), "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "wah", "split", "amp2", "cab2", "drive4", "drive5", "drive6", "drive7", "drive8", "drive9", "drive10", "mod4", "mod5",
-  "ampsim", "ampsim2", "comp", "comp2"];
+  "ampsim", "ampsim2", "comp", "comp2", ...(inEngine ? (["di"] as const) : [])];
 /** Firmware build 139: the second Amp and Cab, and Amps and Cabs in the Split's rows. */
 export const TWO_AMPS_BUILD = 139;
 const newIn139 = (id: InstId) => id === "amp2" || id === "cab2";
@@ -273,12 +274,32 @@ const compBlock = (id: "comp" | "comp2", name: string): FwBlock => ({
 });
 const AMP_BLOCKS = [ampBlock("ampsim", "AMP"), ampBlock("ampsim2", "AMP 2")];
 const COMP_BLOCKS = [compBlock("comp", "Comp"), compBlock("comp2", "Comp 2")];
+/**
+ * Build 209: the DI (chain.h di_rows, DSP_DI): the sound where it stands, mixed in after the chain. One, in free chains,
+ * never in the Split's rows. In the single app only.
+ */
+export const DI_BLOCK: FwBlock = {
+  id: "di",
+  kind: "di",
+  name: "DI",
+  module: "di",
+  on: "di",
+  params: () => [
+    { ...db("di_level", "Level", -60, 12), def: -6 },
+    pan("di_pan", "Pan", 0),
+    p("di_align", "Align", 0, 5, "align", 0.05),
+    p("di_lcut", "Low cut", 20, 1000, "lcut", 200),
+    p("di_hcut", "High cut", 1000, 20000, "hcut", 200),
+    list("di_pol", "Polarity", ["Normal", "Inverted"]),
+    list("di_geq", "Global EQ", ["Through", "Skip"]),
+  ],
+};
 /** Blocks in each of the Split's rows at most (main.c ROW_MAX). */
 export const ROW_MAX = 4;
 /** Can a block go in the Split's rows? Not the Gate, nor the Split itself; the Amps and Cabs from firmware build 139
  * (before: one model, one IR). build: the pedal's (unknown: as the newest). */
 export const rowOk = (id: InstId, build = Infinity) =>
-  !["gate", "split"].includes(kindOf(id)) && (build >= TWO_AMPS_BUILD || !["amp", "cab"].includes(kindOf(id)));
+  !["gate", "split", "di"].includes(kindOf(id)) && (build >= TWO_AMPS_BUILD || !["amp", "cab"].includes(kindOf(id)));
 /** Build 83: a block's row key (0 the main chain, 1 row A, 2 row B) and its Stereo / Mono key (main.c ROWK, MONOK). */
 export const rowKey = (id: InstId) => `row_${id}`;
 export const monoKey = (id: InstId) => `mono_${id}`;
@@ -286,12 +307,12 @@ export const PATHS = ["Main", "Row A", "Row B"] as const;
 /** The kinds that may play stereo (the ones besides Mod, Delay and Reverb only with an installed module: FwSound). */
 export const stereoKinds: KindId[] = ["drive", "mod", "delay", "rev", "gate", "eq", "wah", "ampsim", "comp"];
 /** The kinds a free chain's Add list offers (chain.h kind_name order: the eight, then the Wah, the Split, AMP, Comp). */
-export const ADD_KINDS: FwBlock[] = [...BLOCKS, WAH_BLOCK, SPLIT_BLOCK, AMP_BLOCKS[0], COMP_BLOCKS[0]];
+export const ADD_KINDS: FwBlock[] = [...BLOCKS, WAH_BLOCK, SPLIT_BLOCK, AMP_BLOCKS[0], COMP_BLOCKS[0], ...(inEngine ? [DI_BLOCK] : [])];
 /** Blocks in a free chain at most (DSP_CHAIN). */
 export const CHAIN_MAX = 12;
 export const kindOf = (id: InstId): KindId => id.replace(/\d+$/, "") as KindId;
 /** OD/FX 4..10, Mod 4..5 (build 186, which has OD/FX up to 5), the AMPs and the Comps: only a firmware that reports their `pos_` keys has them. */
-const isReported = (id: InstId) => /^(?:drive(?:[4-9]|10)|mod[45]|(?:ampsim|comp)2?)$/.test(id);
+const isReported = (id: InstId) => /^(?:drive(?:[4-9]|10)|mod[45]|(?:ampsim|comp)2?|di)$/.test(id);
 const inFirmware = (id: InstId, build: number, f: Record<string, unknown>) =>
   (build >= TWO_AMPS_BUILD || !newIn139(id)) && (!isReported(id) || `pos_${id}` in f);
 /** How many of a kind a free chain may hold (0: the firmware hasn't the kind): one Gate and Wah; three EQ, Mod and
@@ -325,7 +346,7 @@ function copyBlock(id: CopyId): FwBlock {
   };
 }
 const ALL_BLOCKS: FwBlock[] = INSTANCES.map((id) =>
-  id === "wah" ? WAH_BLOCK : id === "split" ? SPLIT_BLOCK : id === "amp2" ? AMP2_BLOCK : id === "cab2" ? CAB2_BLOCK
+  id === "wah" ? WAH_BLOCK : id === "di" ? DI_BLOCK : id === "split" ? SPLIT_BLOCK : id === "amp2" ? AMP2_BLOCK : id === "cab2" ? CAB2_BLOCK
     : [...BLOCKS, ...AMP_BLOCKS, ...COMP_BLOCKS].find((b) => b.id === id) ?? copyBlock(id as CopyId),
 );
 /** A block or copy by its id. */
@@ -1124,6 +1145,8 @@ export function formatValue(x: FwParam, v: number, labels?: readonly string[]): 
     }
     case "ms":
       return `${r(v)} ms`;
+    case "align":
+      return `${v.toFixed(2)} ms`;
     case "cent":
       return `${r(Math.max(0, v))} cents`;
     case "int":

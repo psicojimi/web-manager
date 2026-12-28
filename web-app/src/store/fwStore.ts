@@ -17,7 +17,7 @@ import { OpenStompLink, type LinkStatus } from "../ble/link";
 import { hasWebSerial, WebSerialTransport } from "../ble/webSerial";
 import { hasWebMidi, WebMidiTransport, type LinkTransport, type MidiPortInfo } from "../ble/webMidi";
 import { isFreeChain, num } from "../fw/fwChain";
-import { encode, type InstId } from "../fw/fwParams";
+import { encode, INSTANCES, type InstId } from "../fw/fwParams";
 import { chainValues, presetValues, soundPlan, valuesWith, type Values } from "../fw/soundPlan";
 import {
   parseFxInfo,
@@ -1120,8 +1120,22 @@ export function chainAction(action: "free" | "fixed" | "clear") {
   void sendCommand(`chain ${action}`);
 }
 
+/**
+ * The single app: blocks the pedal has in the chain that the app doesn't know (a newer firmware's) keep their place.
+ * `chain a,b,..` takes out whatever it doesn't name.
+ */
+function withUnknown(order: InstId[]): string[] {
+  const out: string[] = [...order];
+  if (!engine || !out.length) return out;
+  const unknown = Object.keys(statusFields)
+    .filter((k) => k.startsWith("pos_") && !(INSTANCES as string[]).includes(k.slice(4)) && Number(statusFields[k]) >= 0)
+    .sort((a, b) => Number(statusFields[a]) - Number(statusFields[b]));
+  for (const k of unknown) out.splice(Number(statusFields[k]), 0, k.slice(4));
+  return out;
+}
+
 export function setChainOrder(order: InstId[]) {
-  const sent = sendCommand(`chain ${order.join(",") || "empty"}`);
+  const sent = sendCommand(`chain ${withUnknown(order).join(",") || "empty"}`);
   if (!isFreeChain(statusFields)) return; // (a fixed chain: the pedal places the Wah itself)
   for (const key in statusFields) {
     if (key.startsWith("pos_")) hold(key, String(order.indexOf(key.slice(4) as InstId)), sent);
