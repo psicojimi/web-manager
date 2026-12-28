@@ -1,3 +1,5 @@
+import { inEngine } from "../engine/engineLink";
+import { PHONE, useMedia } from "../ui/hooks";
 import { MagnifyingGlassIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import AllEffects from "./AllEffects";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
@@ -79,6 +81,7 @@ export default function SignalChain({ chain }: { chain: Chain }) {
   const fxModules = useFwStore((s) => s.fxModules);
   const fxLoaded = useFwStore((s) => s.fxLoaded);
   const connected = useFwStore((s) => s.connected);
+  const phone = useMedia(PHONE);
 
   const root = useRef<HTMLDivElement>(null);
   const [searching, setSearching] = useState(false);
@@ -112,7 +115,8 @@ export default function SignalChain({ chain }: { chain: Chain }) {
         // the effect's own name (the Gate's own one says its threshold elsewhere)
         caption={id === "gate" && !num(f, "gate_type") ? "Noise Gate" : blockSummary(id, f, nam, ir, fxModules, fxLoaded) || names[id]}
         on={b.on ? (num(f, b.on) ?? 1) > 0.5 : true}
-        active={id === activeId}
+        // (the single app on a phone, where the block opens on its own page: none stays marked in the chain)
+        active={id === activeId && !(inEngine && phone)}
         movable={free}
         drag={mark(id)}
         onPress={press}

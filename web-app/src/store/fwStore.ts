@@ -933,6 +933,7 @@ let making = false;
 export async function newPreset(preset: number, free: boolean, at?: { folder: number; place: number }) {
   if (making || link.getStatus() === "disconnected") return; // (pressed again while the first one is made)
   making = true;
+  if (engine) return newNow(preset, free, at).finally(() => { making = false; });
   let slot = preset;
   const make = () => {
     const line = `preset_new ${slot} ${free ? "free" : "fixed"}`;
@@ -958,6 +959,66 @@ export async function newPreset(preset: number, free: boolean, at?: { folder: nu
   } finally {
     making = false;
   }
+}
+
+/**
+ * The single app: the preset shows in its place at once, and only the folders are read after (the pedal answers with
+ * its name, so the 300 of them aren't asked again). It goes again if the pedal says no.
+ */
+async function newNow(preset: number, free: boolean, at?: { folder: number; place: number }) {
+  let slot = preset;
+  let before = { presets: state.presets, folders: state.folders };
+  const named = (name: string) => {
+    const presets = [...state.presets];
+    presets[slot - 1] = name;
+    return presets;
+  };
+  const show = () => {
+    before = { presets: state.presets, folders: state.folders };
+    updateState({ presets: named(`Preset ${slot}`), folders: at && state.folders ? withSlot(state.folders, slot, at.folder, at.place) : state.folders });
+  };
+  const make = () => {
+    const line = `preset_new ${slot} ${free ? "free" : "fixed"}`;
+    pushConsole(true, line);
+    return askPedal(line);
+  };
+  let made = false;
+  try {
+    show();
+    let lines: string[];
+    try {
+      lines = await make();
+    } catch (err) {
+      if (!String(err).includes("not empty")) throw err;
+      updateState(before);
+      await refreshPresets();
+      const other = freeSlot(state.presets);
+      if (!other) throw err;
+      slot = other;
+      show();
+      lines = await make();
+    }
+    made = true;
+    const head = `ok created ${slot} `;
+    const name = lines.find((l) => l.startsWith(head))?.slice(head.length).trim();
+    if (name) updateState({ presets: named(name) });
+    if (at) await placePreset(slot, at.folder, at.place);
+    else await refreshFolders();
+  } catch (err) {
+    updateState({ ...(made ? {} : before), error: err instanceof Error ? err.message : String(err) });
+  }
+}
+
+/** The folders with `slot` put in one, as the pedal will: `place` 1-based, 0 for the end (General: the first empty one). */
+function withSlot(folders: Folder[], slot: number, folder: number, place: number): Folder[] {
+  return folders.map((f, i) => {
+    const places = i === 0 ? f.places.map((s) => (s === slot ? null : s)) : f.places.filter((s) => s !== slot);
+    if (i !== folder) return { ...f, places };
+    const at = place > 0 ? place - 1 : i === 0 ? places.indexOf(null) : places.length;
+    if (at >= 0 && at < places.length && places[at] == null) places[at] = slot;
+    else places.splice(at < 0 ? places.length : at, 0, slot);
+    return { ...f, places };
+  });
 }
 
 export function setScene(scene: number) {

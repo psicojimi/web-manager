@@ -65,6 +65,26 @@ describe("the store on the engine", () => {
     expect(getFwState().error).toContain("err preset");
   });
 
+  it("shows a new preset in its folder before the pedal answers, and reads no names", async () => {
+    const { newPreset, getFwState } = await import("../store/fwStore");
+    await settle();
+    const folders = [{ name: "General", places: [1, null, null] }, { name: "Live", places: [] }];
+    (win.engine as { event(n: string, b: string): void }).event("fw", b64({ connected: true, port: "P", presets: ["A", null, null], folders }));
+    pedal = (line) => (line.startsWith("preset_new") ? ["ok created 2 Preset 02"] : line === "folders" ? ["folder 0 1 General", "folder 1 2 Live", "ok folders"] : [`ok ${line.split(" ")[0]}`]);
+    sent.length = 0;
+    held = [];
+    const done = newPreset(2, true, { folder: 1, place: 0 });
+    expect(getFwState().folders?.[1].places).toEqual([2]);
+    while (held.length) {
+      held.shift()!();
+      await settle();
+    }
+    held = null;
+    await done;
+    expect(getFwState().presets[1]).toBe("Preset 02");
+    expect(sent).not.toContain("presets");
+  });
+
   it("moves a slider at once and sends only the last value waiting", async () => {
     const { fwSet, getFwState } = await import("../store/fwStore");
     await settle();
@@ -112,5 +132,22 @@ describe("the pedal's meters", () => {
     link.watchMeters();
     await settle();
     expect(sent.filter((l) => l.startsWith("stmeters"))).toEqual(["stmeters off", "stmeters on"]);
+  });
+});
+
+describe("the chain", () => {
+  it("sends only the last of the orders waiting", async () => {
+    const { EngineLink } = await import("./engineLink");
+    const link = new EngineLink({ onStatus: () => {}, onLists: () => {} });
+    await settle();
+    sent.length = 0;
+    held = [];
+    for (const l of ["chain a,b", "chain b,a", "chain a,b", "chain new x", "chain b,a"]) void link.sendCommand(l);
+    while (held.length) {
+      held.shift()!();
+      await settle();
+    }
+    held = null;
+    expect(sent.filter((l) => l.startsWith("chain"))).toEqual(["chain a,b", "chain a,b", "chain new x", "chain b,a"]);
   });
 });

@@ -3,6 +3,8 @@
 
 import { useSyncExternalStore } from "react";
 import { ask, conflictOf, isFull, newAssign, parseCc, parseMa, parseState, planOf, sameMsg, sameTarget, type Assign, type Conflict, type Msg, type Target } from "./host";
+import { inEngine } from "../engine/engineLink";
+import { getFwState } from "../store/fwStore";
 
 export interface Learn {
   to: Target;
@@ -77,6 +79,16 @@ async function readList(): Promise<Assign[] | null> {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** What a CC may drive is the firmware's: the single app keeps it, one read a firmware (7 s of the start). */
+async function readTargets() {
+  const version = inEngine ? getFwState().version : null;
+  const kept = version ? localStorage.getItem("os-cc-targets") : null;
+  if (kept?.startsWith(`${version}\n`)) return kept.slice(kept.indexOf("\n") + 1);
+  const line = await askLine("cc targets", "cc targets");
+  if (version && line) localStorage.setItem("os-cc-targets", `${version}\n${line}`);
+  return line;
+}
+
 /** Read it again: on connecting, on a new preset, and before showing it. */
 export async function refresh() {
   if (syncing) return;
@@ -88,7 +100,7 @@ export async function refresh() {
     onPedal = list;
     set({ supported: true, list });
     if (state.targets.size === 0) {
-      const line = await askLine("cc targets", "cc targets");
+      const line = await readTargets();
       if (s === session && line) set({ targets: new Set(line.split(/\s+/).slice(2)) });
     }
   } catch (e) {

@@ -62,6 +62,9 @@ interface Command {
   reject: (e: Error) => void;
 }
 
+/** `chain a,b,c`: the whole order (not `chain free`, `fixed`, `clear` or `new <id>`). */
+const isOrder = (line: string) => /^chain (?!free$|fixed$|clear$)\S+$/.test(line);
+
 export class EngineLink {
   private status: LinkStatus = "disconnected";
   /** The person asked for the pedal, or had it. */
@@ -114,7 +117,11 @@ export class EngineLink {
       });
     queueMicrotask(look);
     // (behind another app the events don't reach the page)
-    document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && look());
+    document.addEventListener("visibilitychange", () => {
+      // (in the log: a command left without an answer is read against this)
+      logDebug("BLE", document.visibilityState === "visible" ? "app in front" : "app behind");
+      if (document.visibilityState === "visible") look();
+    });
   }
 
   private setStatus(status: LinkStatus, detail?: string) {
@@ -209,7 +216,10 @@ export class EngineLink {
     if (this.status === "disconnected") return Promise.reject(new Error("Not connected"));
     return new Promise((resolve, reject) => {
       const command = { line, key, background, matchEnd, resolve, reject };
-      const at = key ? this.queue.findIndex((q) => q.key === key) : -1;
+      let at = key ? this.queue.findIndex((q) => q.key === key) : -1;
+      // (a new order of the chain right behind one still waiting takes its place: only the last one matters. Only
+      // right behind it, so that what was asked in between still comes after the order it needs)
+      if (!key && isOrder(line) && isOrder(this.queue.at(-1)?.line ?? "")) at = this.queue.length - 1;
       if (at >= 0) {
         this.queue[at].resolve([]); // (the newer value goes in its place)
         this.queue[at] = command;

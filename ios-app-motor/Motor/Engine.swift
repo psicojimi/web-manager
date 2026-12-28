@@ -18,7 +18,10 @@ final class Frames {
     private var ended = false
 
     func push(_ data: Data) {
-        lock.lock(); waiting.append(data); lock.signal(); lock.unlock()
+        lock.lock()
+        // (nobody reading for long: the newest matter)
+        if waiting.count >= 2048 { waiting.removeFirst() }
+        waiting.append(data); lock.signal(); lock.unlock()
     }
 
     func end() {
@@ -81,8 +84,10 @@ final class Engine: NSObject, ObservableObject, WKScriptMessageHandler {
         #endif
         load()
         Hub.shared.onPacket = { [weak self] data in
-            // (behind another app the engine rests, as the page does: the bridge goes on in Hub)
-            guard let self, UIApplication.shared.applicationState != .background else { return }
+            // (also while the engine rests behind another app: it takes them on coming back. Thrown away, the
+            // numbered text had a hole and the first command after could go without an answer. The pedal holds back
+            // what isn't confirmed, so little waits here.)
+            guard let self else { return }
             self.stream(self.notify)?.push(data)
         }
         Hub.shared.onGone = { [weak self] in self?.gone() }
