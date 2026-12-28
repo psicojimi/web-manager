@@ -1,0 +1,4 @@
+// What is the same everywhere. Your signing team (and another identifier, if you need one) go in Local.xcconfig, which
+// git ignores, so that Xcode doesn't change the project and `git pull` doesn't conflict.
+PRODUCT_BUNDLE_IDENTIFIER = io.github.psicojimi.openstomp.motor
+#include? "Local.xcconfig"
