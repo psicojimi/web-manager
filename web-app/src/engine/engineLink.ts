@@ -244,9 +244,10 @@ export class EngineLink {
     invoke("fw_ask", { line: c.line })
       .then((v) => {
         const lines = v as string[];
-        logDebug("BLE", `${c.line}: ${lines.length} lines in ${Date.now() - sent} ms`);
-        lines.forEach((l) => this.cb.onLine?.(l));
         const last = lines.at(-1)?.trim();
+        // (what the pedal said no to, in full: the log is all there is to look at afterwards)
+        logDebug("BLE", `${c.line}: ${lines.length} lines in ${Date.now() - sent} ms${last?.startsWith("err") ? `, ${last}` : ""}`);
+        lines.forEach((l) => this.cb.onLine?.(l));
         if (last?.startsWith("err")) c.reject(new Error(last));
         else if (last == null) c.reject(new Error(`Command timed out: ${c.line}`));
         else c.resolve(lines);

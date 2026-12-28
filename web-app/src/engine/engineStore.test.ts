@@ -46,6 +46,25 @@ describe("the store on the engine", () => {
     expect(getFwState().error).toBeNull();
   });
 
+  it("takes a deleted preset off its folder at once, and puts it back if the pedal says no", async () => {
+    const { deletePreset, getFwState } = await import("../store/fwStore");
+    await settle();
+    const folders = [{ name: "General", places: [1, 2, null] }, { name: "Live", places: [3] }];
+    (win.engine as { event(n: string, b: string): void }).event("fw", b64({ connected: true, port: "P", presets: ["A", "B", "C"], folders }));
+    pedal = () => ["ok deleted"];
+    sent.length = 0;
+    deletePreset(2);
+    deletePreset(3);
+    await settle();
+    expect(getFwState().folders).toEqual([{ name: "General", places: [1, null, null] }, { name: "Live", places: [] }]);
+    expect(sent).toEqual(["preset_delete 2", "preset_delete 3"]);
+    pedal = () => ["err preset -1"];
+    deletePreset(1);
+    await settle();
+    expect(getFwState().presets[0]).toBe("A");
+    expect(getFwState().error).toContain("err preset");
+  });
+
   it("moves a slider at once and sends only the last value waiting", async () => {
     const { fwSet, getFwState } = await import("../store/fwStore");
     await settle();

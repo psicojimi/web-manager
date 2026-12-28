@@ -903,8 +903,29 @@ export function renamePreset(preset: number, name: string) {
 export function deletePreset(preset: number) {
   const next = [...state.presets];
   next[preset - 1] = null;
+  if (engine) return void deleteNow(preset, next);
   updateState({ presets: next });
   void sendCommand(`preset_delete ${preset}`);
+}
+
+/**
+ * The single app: the row goes at once, as the pedal does it (General keeps the place empty, a folder closes up), so
+ * no list is read again. It comes back if the pedal says no.
+ */
+async function deleteNow(preset: number, presets: (string | null)[]) {
+  const before = { presets: state.presets, folders: state.folders };
+  const folders = state.folders?.map((f, i) => ({
+    ...f,
+    places: i === 0 ? f.places.map((s) => (s === preset ? null : s)) : f.places.filter((s) => s !== preset),
+  }));
+  updateState({ presets, folders: folders ?? null });
+  const line = `preset_delete ${preset}`;
+  pushConsole(true, line);
+  try {
+    await askPedal(line);
+  } catch (err) {
+    updateState({ ...before, error: err instanceof Error ? err.message : String(err) });
+  }
 }
 
 let making = false;
