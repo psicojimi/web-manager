@@ -1,3 +1,4 @@
+import { inEngine } from "./engine/engineLink";
 import {
   BatteryHighIcon,
   BatteryLowIcon,
@@ -216,6 +217,11 @@ export default function App() {
           <button className="btn btn-primary" onClick={applyPwaUpdate}>
             Reload
           </button>
+        </div>
+      )}
+      {inEngine && status === "reconnecting" && (
+        <div className="banner" role="status">
+          Reconnecting to the pedal: what you press now isn't sent.
         </div>
       )}
       {isOffline && (

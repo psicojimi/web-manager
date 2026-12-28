@@ -3,6 +3,7 @@ import { findInstalledModule, isInstalledNum, knobKey, knobParam, type FxModuleI
 import { keptSkin, subscribeSkins, wantSkin } from "../fw/fwSkin";
 import { instBlock, kindOf, type InstId, type KindId } from "../fw/fwParams";
 import { factoryArtIndex, ICON, parseArt, parseSkin, PEDAL_H, renderPedal, TILE_H, TILE_W, type PedalLook } from "../skin/pedal";
+import { inEngine } from "../engine/engineLink";
 import { askPedal, useFwField, useFwStore } from "../store/fwStore";
 
 const ICONS: Partial<Record<KindId, number>> = {
@@ -74,6 +75,7 @@ export const Pedal = memo(function Pedal({ kind, name = "", module, on = true, c
       icon: icon!,
       id: plate(icon!, name),
       on,
+      plain: inEngine,
       compact,
       knobs: [knob1, knob2],
       skin: skin ? parseSkin(skin) : null,

@@ -6,6 +6,8 @@ export interface KeptSkin {
   /** The bytes in hex, "" none. */
   skin: string;
   art: string;
+  /** The single app: the firmware and effect list it was last found right under. */
+  of?: string;
 }
 
 const KEY = "os-web-skins";
@@ -51,6 +53,10 @@ const listeners = new Set<() => void>();
 export const subscribeSkins = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
 export const keptSkin = (key: string): KeptSkin | undefined => all()[key];
 
+/** What the pedal's effects are now (null: it doesn't say). A skin found right under the same isn't asked about. */
+let now: string | null = null;
+export const skinsAre = (of: string | null) => void (now = of);
+
 type Ask = (line: string, matchEnd: (line: string) => boolean) => Promise<string[]>;
 const asked = new Set<string>();
 const tries = new Map<string, number>();
@@ -66,6 +72,7 @@ export function resetSkinChecks() {
   asked.clear();
   tries.clear();
   queue.length = 0;
+  now = null;
   unsupported = false;
   listeners.forEach((l) => l());
 }
@@ -84,6 +91,7 @@ async function pump(ask: Ask) {
   for (let next = queue.shift(); next && !unsupported; next = queue.shift()) {
     const [key, arg] = next;
     const old = all()[key];
+    if (now && old?.of === now) continue;
     try {
       const mine = (l: string) => l.startsWith(`fxskin ${arg} `) || l.startsWith("err") || l.startsWith("?");
       const lines = await ask(`fxskin ${arg}${old ? ` ${old.sum}` : ""}`, mine);
@@ -91,8 +99,8 @@ async function pump(ask: Ask) {
       // a firmware without the command answers with its help
       if (line?.startsWith("?") || line?.startsWith("help")) unsupported = true;
       const got = line ? parseSkinReply(line, arg, old) : null;
-      if (got && got !== old) {
-        all()[key] = got;
+      if (got && (got !== old || (now && old.of !== now))) {
+        all()[key] = now ? { ...got, of: now } : got;
         try {
           localStorage.setItem(KEY, JSON.stringify(all()));
         } catch {

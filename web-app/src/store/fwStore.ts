@@ -27,8 +27,8 @@ import {
 } from "../fw/fwFx";
 import { changedRuns, parseBands, parseSums, type ScreenNote } from "../fw/fwScreen";
 import { keepList, keptLists, nextStep, usableList } from "../fw/fwFxCache";
-import { recheckSkins, resetSkinChecks } from "../fw/fwSkin";
-import { EngineLink, inEngine, type EngineState } from "../engine/engineLink";
+import { recheckSkins, resetSkinChecks, skinsAre } from "../fw/fwSkin";
+import { AWAY, EngineLink, inEngine, type EngineState } from "../engine/engineLink";
 
 export type FwTab =
   | "sound"
@@ -199,10 +199,18 @@ function updateState(patch: Partial<WebFwState>) {
  * so it waits until the pedal has replied and had time to report the new value.
  */
 const holds = new Map<string, { replied: boolean; late?: string }>();
+/** The single app, the pedal being found again: nothing is sent, and nothing shown as if it were. It says so. */
+function away(): boolean {
+  if (!engine || !["connecting", "reconnecting"].includes(engine.getStatus())) return false;
+  if (state.error !== AWAY) updateState({ error: AWAY });
+  return true;
+}
+
 /** From the reply on: the pedal reports a change within 200 ms, and the line takes its time over the air. */
 const SETTLE_MS = 700;
 
 function hold(key: string, value: string, sent: Promise<unknown> | undefined) {
+  if (away()) return;
   statusFields = { ...statusFields, [key]: value };
   const h: { replied: boolean; late?: string } = { replied: false };
   holds.set(key, h);
@@ -259,6 +267,7 @@ function goTo(want: Values) {
 }
 
 export function undo() {
+  if (away()) return;
   if (endCompare()) return; // (the first press: back to the changes)
   const last = changes.pop();
   if (!last) return;
@@ -285,6 +294,7 @@ function noteComparable() {
 
 /** A / B: the saved sound, and back to the one with the changes. */
 export function toggleCompare() {
+  if (away()) return;
   if (endCompare()) return;
   const was = saved.get(statusFields.scene ?? "1");
   if (!was) return;
@@ -718,12 +728,14 @@ async function readModules(live: () => boolean): Promise<void> {
   }
   if (!live()) return;
   if (!header) {
+    if (engine) skinsAre(null);
     updateState({ fxLoaded: true });
     return;
   }
 
   recheckSkins(); // (an effect installed again may look different)
   const { sum } = header;
+  if (engine) skinsAre(sum ? `${state.version} ${sum}` : null);
   const count = Math.min(header.count, 256);
   const kept = keptLists();
   const same = kept.find((l) => l.sum === sum && l.raws.length === count);
@@ -799,6 +811,7 @@ export function sendCommand(line: string) {
  * `undoable`: Undo puts it back.
  */
 export function fwSet(key: string, value: number, undoable = true) {
+  if (away()) return Promise.resolve();
   const enc = encode(value);
   if (undoable && !(key in state.settings)) {
     endCompare();
@@ -843,6 +856,7 @@ export async function setBlockOn(key: string, on: boolean) {
 }
 
 export function loadPreset(preset: number) {
+  if (away()) return;
   forgetEdits();
   saved = new Map();
   const sent = sendCommand(`preset ${preset}`);
@@ -885,31 +899,55 @@ export function closeLeaving() {
 }
 
 export function savePreset(preset: number, name: string, at?: { folder: number; place: number }) {
+  if (away()) return;
   endCompare();
   const clean = name.replace(/\s+/g, " ").trim().slice(0, 23).trimEnd();
   const next = [...state.presets];
   next[preset - 1] = clean || `Preset ${preset}`;
-  const sent = sendCommand(clean ? `preset_save ${preset} ${clean}` : `preset_save ${preset}`);
+  const line = clean ? `preset_save ${preset} ${clean}` : `preset_save ${preset}`;
+  // (the single app: a save the pedal refuses leaves the name and the unsaved changes as they were)
+  const was = { name: state.presets[preset - 1], dirty: state.dirty };
+  let failed = false;
+  const sent = engine
+    ? (pushConsole(true, line), askPedal(line).catch((err) => {
+        failed = true;
+        holds.delete("edited");
+        statusFields = { ...statusFields, edited: reported.edited };
+        const presets = [...state.presets];
+        presets[preset - 1] = was.name;
+        updateState({ presets, dirty: was.dirty, error: err instanceof Error ? err.message : String(err) });
+        return [] as string[];
+      }))
+    : sendCommand(line);
   holdUnedited(sent);
   updateState({ presets: next, dirty: false });
   // (the single app: in its place at once; placing it reads the folders)
   if (at && engine && state.folders) {
     updateState({ folders: withSlot(state.folders, preset, at.folder, at.place) });
-    return void sent.then(() => placePreset(preset, at.folder, at.place));
+    return void sent.then(() => (failed ? refreshFolders() : placePreset(preset, at.folder, at.place)));
   }
   if (at) void sent.then(refreshFolders).then(() => placePreset(preset, at.folder, at.place));
 }
 
 export function renamePreset(preset: number, name: string) {
   const clean = name.replace(/\s+/g, " ").trim().slice(0, 23).trimEnd();
-  if (!clean) return;
+  if (!clean || away()) return;
+  const was = state.presets[preset - 1];
   const next = [...state.presets];
   next[preset - 1] = clean;
   updateState({ presets: next });
-  void sendCommand(`preset_name ${preset} ${clean}`);
+  const line = `preset_name ${preset} ${clean}`;
+  if (!engine) return void sendCommand(line);
+  pushConsole(true, line);
+  askPedal(line).catch((err) => {
+    const presets = [...state.presets];
+    presets[preset - 1] = was;
+    updateState({ presets, error: err instanceof Error ? err.message : String(err) });
+  });
 }
 
 export function deletePreset(preset: number) {
+  if (away()) return;
   const next = [...state.presets];
   next[preset - 1] = null;
   if (engine) return void deleteNow(preset, next);
@@ -941,6 +979,7 @@ let making = false;
 
 export async function newPreset(preset: number, free: boolean, at?: { folder: number; place: number }) {
   if (making || link.getStatus() === "disconnected") return; // (pressed again while the first one is made)
+  if (away()) return;
   making = true;
   if (engine) return newNow(preset, free, at).finally(() => { making = false; });
   let slot = preset;
@@ -1031,6 +1070,7 @@ function withSlot(folders: Folder[], slot: number, folder: number, place: number
 }
 
 export function setScene(scene: number) {
+  if (away()) return;
   endCompare();
   forgetEdits();
   hold("scene", String(scene), sendCommand(`scene ${scene}`));
@@ -1075,6 +1115,7 @@ export async function readScreen(old: string[]): Promise<{ sums: string[]; bands
 }
 
 export function chainAction(action: "free" | "fixed" | "clear") {
+  if (away()) return;
   noteChainChange();
   void sendCommand(`chain ${action}`);
 }

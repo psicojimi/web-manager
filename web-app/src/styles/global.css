@@ -1144,6 +1144,10 @@ svg {
     0 0 0 2px var(--surface),
     0 0 0 4px var(--text);
 }
+/* the single app: no line round a block that is off; its grey (or its pedal with the light out) says it */
+.engine .node:not(.node-on):not(.node-active) .tile {
+  box-shadow: none;
+}
 .tile:hover {
   filter: brightness(1.12);
 }

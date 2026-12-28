@@ -248,7 +248,11 @@ function BlockTools({ chain, id, phone }: { chain: Chain; id: InstId; phone: boo
       <button className="icon-btn" aria-label="Move right" title="Move right" disabled={at >= list.length - 1} onClick={() => chain.nudge(id, 1)}>
         <ArrowRightIcon size={18} />
       </button>
-      <button className="icon-btn" aria-label="Remove from the chain" title="Remove from the chain" onClick={() => chain.remove(id)}>
+      <button className="icon-btn" aria-label="Remove from the chain" title="Remove from the chain" onClick={() => {
+        chain.remove(id);
+        // (the single app on a phone: back to the chain, not on to another block's page)
+        if (inEngine && phone) setBlockOpen(false);
+      }}>
         <TrashIcon size={18} />
       </button>
     </div>

@@ -93,6 +93,32 @@ describe("the store on the engine", () => {
     expect(getFwState().error).toContain("err folder_new");
   });
 
+  it("puts a name back when the pedal refuses it, and sends nothing while reconnecting", async () => {
+    const { renamePreset, savePreset, fwSet, loadPreset, getFwState, clearError } = await import("../store/fwStore");
+    await settle();
+    const fw = (connected: boolean) => (win.engine as { event(n: string, b: string): void }).event("fw", b64({ connected, port: "P", presets: ["A", "B", "C"] }));
+    fw(true);
+    pedal = () => ["err preset -1"];
+    renamePreset(1, "New");
+    savePreset(2, "Other");
+    await settle();
+    expect(getFwState().presets.slice(0, 2)).toEqual(["A", "B"]);
+    expect(getFwState().error).toContain("err preset");
+    clearError();
+    fw(false);
+    sent.length = 0;
+    pedal = (line) => [`ok ${line}`];
+    loadPreset(3);
+    void fwSet("bright", 9);
+    renamePreset(1, "New");
+    expect(getFwState().error).toContain("Reconnecting");
+    fw(true);
+    await settle();
+    expect(sent.filter((l) => /^(preset|bright)/.test(l))).toEqual([]);
+    expect(getFwState().presets[0]).toBe("A");
+    clearError();
+  });
+
   it("moves a slider at once and sends only the last value waiting", async () => {
     const { fwSet, getFwState } = await import("../store/fwStore");
     await settle();

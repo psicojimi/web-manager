@@ -174,6 +174,8 @@ export interface PedalLook {
   skin: Skin | null;
   /** Colour art: the skin's own, or (no skin) the factory's of this kind. */
   art: Art | null;
+  /** The single app: one that is off has no light line round it, as the pedal's screen draws. */
+  plain?: boolean;
 }
 
 const view = (s: Skin, h: number) => (h < 60 && s.views & 2 ? 1 : s.views & 1 ? 0 : 1);
@@ -346,12 +348,12 @@ function skinPedal(t: Tile, x: number, y: number, w: number, h: number, look: Pe
   for (let k = 0; k < h; k++) {
     const i0 = inset(f.shape, k, w, h);
     for (let i = i0; i < w - i0; i++) t.set(x + i, y + k, pattern(f.pattern, i, k, w, h) ? accent : body);
-    if (!on) {
+    if (!on && !look.plain) {
       t.set(x + i0, y + k, OFF.dim);
       t.set(x + w - 1 - i0, y + k, OFF.dim);
     }
   }
-  if (!on) {
+  if (!on && !look.plain) {
     const a = inset(f.shape, 0, w, h), z = inset(f.shape, h - 1, w, h);
     t.fill(x + a, y, w - 2 * a, 1, OFF.dim);
     t.fill(x + z, y + h - 1, w - 2 * z, 1, OFF.dim);
@@ -447,7 +449,7 @@ function artPedal(t: Tile, x: number, y: number, w: number, h: number, look: Ped
   }
   relief(t, x, y, w, h, shape, on);
   let prev = inset(shape, 0, w, h);
-  const line = on ? BLACK : OFF.dim;
+  const line = on || look.plain ? BLACK : OFF.dim;
   for (let k = 0; k < h; k++) {
     const i = inset(shape, k, w, h), lo = Math.min(i, prev), n = Math.abs(i - prev) + 1;
     t.fill(x + lo, y + k, n, 1, line);

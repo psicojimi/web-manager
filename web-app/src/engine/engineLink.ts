@@ -12,6 +12,11 @@ const host: Post | undefined =
     ? undefined
     : (window as { webkit?: { messageHandlers?: { engine?: Post } } }).webkit?.messageHandlers?.engine;
 export const inEngine = host != null;
+// (what is drawn differently in the single app: styles/global.css)
+if (inEngine) (globalThis as { document?: Document }).document?.documentElement?.classList.add("engine");
+
+/** What is pressed while the pedal is being found again is not kept for later: a preset would change by itself. */
+export const AWAY = "Reconnecting to the pedal: that wasn't sent";
 
 /** The engine's state (fw.rs FwState): only what the page takes from it. */
 export interface EngineState {
@@ -214,6 +219,7 @@ export class EngineLink {
 
   sendCommand(line: string, key?: string, matchEnd?: (line: string) => boolean, background = false): Promise<string[]> {
     if (this.status === "disconnected") return Promise.reject(new Error("Not connected"));
+    if (this.status !== "connected") return Promise.reject(new Error(AWAY));
     return new Promise((resolve, reject) => {
       const command = { line, key, background, matchEnd, resolve, reject };
       let at = key ? this.queue.findIndex((q) => q.key === key) : -1;
