@@ -47,7 +47,9 @@ import { EQ_TYPES,
   type FwParam,
   type InstId,
 } from "../fwParams";
-import { FwControl, FwPicker, FwSwitch, useChangeFlash } from "./FwControls";
+import { FwControl, FwSwitch, useChangeFlash } from "./FwControls";
+import Picker from "./Picker";
+import { announce } from "../announce";
 import { blockTarget } from "../midi";
 import { ACT, MidiButton, useMidiTarget } from "../midi/Midi";
 import { LevelMeter } from "./FwMixer";
@@ -519,6 +521,7 @@ function Chain() {
     const list = lane(lanes, l);
     const at = Math.max(0, Math.min(list.length - 1, list.indexOf(id) + by));
     commit(withLane(lanes, l, moveTo(list, id, at)));
+    announce(`${names[id]}, ${l === 0 ? "" : `row ${l === 1 ? "A" : "B"}, `}position ${at + 1} of ${list.length}`);
   };
   // dragging by hand: the blocks stay where they are (moving them under the pointer lost the drag); a copy follows the
   // pointer and a line shows where it would go
@@ -577,7 +580,8 @@ function Chain() {
           </button>
         )}
         <div className="fw-effect-search">
-          <FwPicker
+          <Picker
+            name="Search Effects"
             small
             search
             items={everyEffect.map((e, i) => ({ value: i, label: e.label, words: e.words }))}
@@ -623,7 +627,8 @@ function Chain() {
                         ))}
                         {free && list.length < ROW_MAX && (
                           <div className="fw-split-add">
-                            <FwPicker
+                            <Picker
+                              name={`Add a block to row ${l === 1 ? "A" : "B"}`}
                               small
                               items={addItems(order, true, build, f)}
                               value={null}
@@ -643,7 +648,8 @@ function Chain() {
         })}
         {free && (
           <div className="chain-slot fw-chain-add">
-            <FwPicker
+            <Picker
+              name="Add Block"
               small
               items={addItems(order, false, build, f)}
               value={null}
@@ -689,25 +695,31 @@ function Tile({
 }) {
   const flash = useChangeFlash(block.on, on ? 1 : 0);
   const midi = useMidiTarget(blockTarget(block.id, name));
+  const pick = useRef<HTMLButtonElement>(null);
   return (
     <div
-      role="button"
-      tabIndex={0}
-      aria-pressed={selected}
       data-module={block.module}
-      aria-label={`${name}: ${text}, ${on ? "on" : "off"}`}
-      aria-keyshortcuts={onRemove ? "Alt+ArrowLeft Alt+ArrowRight Delete" : undefined}
       title={onRemove ? "Drag, or Alt+← / →, to move it; Delete takes it out" : undefined}
       className={`block ${on ? "block-on" : ""} ${selected ? "block-selected" : ""} ${levels !== undefined ? "block-metered" : ""}`}
-      onClick={onPick}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") onPick();
-        else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-          e.preventDefault();
-          onNudge(e.key === "ArrowLeft" ? -1 : 1);
-        } else if (onRemove && e.key === "Delete") onRemove();
+      onClick={() => {
+        pick.current?.focus(); // (WebKit doesn't focus a clicked button: Alt+← / → and Delete work after a click too)
+        onPick();
       }}
     >
+      {/* over the whole tile, beside its light and ×: buttons side by side, not inside each other. A click bubbles to the tile */}
+      <button
+        ref={pick}
+        className="block-pick"
+        aria-current={selected || undefined}
+        aria-label={`${name}: ${text}, ${on ? "on" : "off"}`}
+        aria-keyshortcuts={`Alt+ArrowLeft Alt+ArrowRight${onRemove ? " Delete" : ""}`}
+        onKeyDown={(e) => {
+          if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+            e.preventDefault();
+            onNudge(e.key === "ArrowLeft" ? -1 : 1);
+          } else if (onRemove && e.key === "Delete") onRemove();
+        }}
+      />
       {flash > 0 && <span key={flash} className="flash" />}
       <span className="block-top">
         <button
@@ -816,7 +828,8 @@ function Detail() {
     const choices = typeChoices(block, modules, t == null ? null : type);
     const items = choices.map((c) => ({ value: c.value, label: c.label, disabled: c.missing, words: [c.module?.tags, c.module?.about, c.module?.author, block.name] }));
     title = (
-      <FwPicker
+      <Picker
+        name={`${name} type`}
         search={items.length > 1}
         items={items}
         value={t == null ? null : type}
@@ -838,7 +851,8 @@ function Detail() {
     const model = at ? list[at[0]] : null;
     title = (
       <div className="fw-model-pick">
-        <FwPicker
+        <Picker
+          name={isAmp ? `${name} model` : `${name} IR`}
           items={list.map((m, i) => ({ value: i, label: m.variants.length > 1 ? `${m.name}  (${m.variants.length})` : m.name, number: m.variants[0].usb ? "USB" : two((entrySlot(m.variants[0].entry, slots.length) ?? 0) + 1) }))}
           value={at ? at[0] : null}
           text={model ? model.name : slotName(block.id, f, nam, ir)}
@@ -848,7 +862,8 @@ function Detail() {
         {model && model.variants.length > 1 && (
           <div className="fw-variant">
             <span className="fw-eq-preset-label">Variant</span>
-            <FwPicker
+            <Picker
+              name="Variant"
               small
               items={model.variants.map((v) => ({ value: v.entry, label: v.variant, number: two((entrySlot(v.entry, slots.length) ?? 0) + 1) }))}
               value={entry}
@@ -876,13 +891,13 @@ function Detail() {
     <section ref={reveal} className={`detail ${on != null && on < 0.5 ? "detail-off" : ""}`} aria-label={name} data-module={block.module}>
       <header className="detail-head">
         <div className="detail-title">
-          <span className="detail-module">{name}</span>
+          <h2 className="detail-module">{name}</h2>
           {title}
         </div>
         <div className="detail-actions">
           {block.kind === "eq" && <EqPresetPicker type={type} params={params} values={params.map(value)} disabled={!editable} />}
           <span {...midi}>
-            <FwSwitch label={on == null ? "—" : on > 0.5 ? "On" : "Off"} on={on == null ? null : on > 0.5} disabled={!editable} onChange={(v) => fwSet(block.on, v ? 1 : 0)} />
+            <FwSwitch name={name} label={on == null ? "—" : on > 0.5 ? "On" : "Off"} on={on == null ? null : on > 0.5} disabled={!editable} onChange={(v) => fwSet(block.on, v ? 1 : 0)} />
           </span>
           {free && (
             <button
@@ -1013,7 +1028,8 @@ export function EqPresetPicker({
   return (
     <div className="fw-eq-preset" title="The pedal's EQ presets for this type">
       <span className="fw-eq-preset-label">Preset</span>
-      <FwPicker
+      <Picker
+        name="EQ preset"
         small
         items={items}
         value={superlux?.on ? -1 : match == null ? null : list.findIndex((p) => p.name === match)}

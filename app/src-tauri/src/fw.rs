@@ -969,8 +969,8 @@ impl Worker {
     }
 
     fn read_slots(&mut self) -> Io<()> {
-        let nam = self.with_link(|l| l.numbered("slots", None))?;
-        let ir = self.with_link(|l| l.numbered("slots ir", None))?;
+        let nam = self.numbered("slots", None)?;
+        let ir = self.numbered("slots ir", None)?;
         match (nam, ir) {
             (Ok(n), Ok(i)) => self.set(|s| {
                 s.nam_slots = n;
@@ -989,8 +989,21 @@ impl Worker {
         }
     }
 
+    /// A list, asked for again when its reply doesn't come whole: read once only, one lost over Bluetooth left the page
+    /// at "Reading the presets…".
+    fn numbered(&mut self, text: &str, count: Option<usize>) -> Io<Result<Vec<Option<String>>, String>> {
+        let mut r = self.with_link(|l| l.numbered(text, count))?;
+        for _ in 1..READ_TRIES {
+            if r.is_ok() {
+                break;
+            }
+            r = self.with_link(|l| l.numbered(text, count))?;
+        }
+        Ok(r)
+    }
+
     fn read_presets(&mut self) -> Io<()> {
-        match self.with_link(|l| l.numbered("presets", None))? {
+        match self.numbered("presets", None)? {
             // (the web and iOS apps once saved spaces as '_': shown, and so saved again, as spaces)
             Ok(p) => self.set(|s| s.presets = p.into_iter().map(|n| n.map(|n| n.replace('_', " "))).collect()),
             Err(e) => self.message(Err(format!("Couldn't read the presets: {e}"))),
@@ -1102,15 +1115,20 @@ impl Worker {
             let version = self.with_link(|l| l.ask("version", Duration::from_secs(2)))?;
             self.set(|s| s.version = version.ok().map(|v| v.trim_start_matches("ok version").trim().to_string()));
         }
-        self.read_slots()?;
+        // (each list is shown as it comes: over Bluetooth all of it takes a while, the modules ~30 s the first time)
         self.read_presets()?;
+        self.emit();
+        self.read_slots()?;
+        self.emit();
         self.read_settings()?;
+        self.emit();
         let themes = self.with_link(|l| l.line("themes", proto::parse_themes))?;
         self.set(|s| s.themes = themes.unwrap_or_default());
         self.read_cc(true)?;
         self.read_fsmap()?;
         self.read_theme_colors()?;
         if everything {
+            self.emit();
             self.read_desc()?;
             self.read_modules()?;
         }
@@ -1352,12 +1370,14 @@ impl Worker {
             // the pedal takes one command per main-loop pass
             let mut n = 0;
             let wait = l.patience(Duration::from_millis(1500 + 40 * ok.len() as u64));
-            l.read(wait, |line| {
+            let lines = l.read(wait, |line| {
                 if proto::is_reply_end(line) {
                     n += 1;
                 }
                 n >= ok.len()
-            })
+            })?;
+            l.behind |= l.slow && n < ok.len();
+            Ok(lines)
         });
         let Ok(lines) = r else {
             self.lost();
@@ -2277,6 +2297,9 @@ mod tests {
         fxput: bool,
         /// Commands that go unanswered, and how many more times (a pedal busy after a restart).
         deaf: BTreeMap<String, usize>,
+        late: Option<String>,
+        lag: bool,
+        held: Vec<u8>,
     }
 
     /// A module on the simulated pedal.
@@ -2379,8 +2402,28 @@ mod tests {
             self.say(ok);
         }
 
-        /// main.c `command()`, in brief.
+        /// A command. From `late` on, a reply only comes once the next command has: one behind, until the Manager gets
+        /// back in step (Link::resync).
         fn command(&mut self, c: &str) {
+            let held = std::mem::take(&mut self.held);
+            self.out.extend(held);
+            let at = self.out.len();
+            self.answer(c);
+            self.lag |= self.late.as_deref() == Some(c);
+            if c.starts_with("sync ") {
+                (self.lag, self.late) = (false, None);
+            }
+            if self.lag {
+                self.held = self.out.split_off(at).into();
+            }
+        }
+
+        /// main.c `command()`, in brief.
+        fn answer(&mut self, c: &str) {
+            // (as the pedal answers any command it doesn't know: what Link::resync goes by)
+            if c.starts_with("sync ") {
+                return self.say(&format!("? {c}"));
+            }
             self.got.push(c.to_string());
             if let Some(n) = self.deaf.get_mut(c).filter(|n| **n > 0) {
                 *n -= 1;
@@ -2908,7 +2951,7 @@ mod tests {
     #[test]
     fn connecting_reads_the_pedal() {
         let r = rig();
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "desc", "fxlist"]);
+        assert_eq!(r.got(), ["help", "version", "presets", "slots", "slots ir", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "desc", "fxlist"]);
         let s = r.state();
         assert!(s.connected);
         assert_eq!(s.port.as_deref(), Some("/dev/ttyACM9"));
@@ -2953,6 +2996,27 @@ mod tests {
         let got = r.got();
         assert_eq!(&got[got.len() - 9..], ["fxlist", "fxlist", "fxinfo 0", "fxinfo 1", "fxinfo 2", "fxinfo 2", "fxinfo 3", "fxinfo 4", "fxinfo 5"]);
         assert_eq!(r.state().modules.map(|m| m.len()), Some(6), "a late pedal isn't older firmware");
+    }
+
+    #[test]
+    fn a_lost_preset_list_is_asked_for_again() {
+        let deaf = BTreeMap::from([("presets".to_string(), 1)]);
+        let r = rig_with(Sim { deaf, ..Sim::new() });
+        assert_eq!(r.got().iter().filter(|c| *c == "presets").count(), 2);
+        assert_eq!(r.state().presets[6].as_deref(), Some("Big Muff Lead"));
+        assert!(r.state().message.is_none());
+    }
+
+    #[test]
+    fn the_presets_show_before_the_rest_is_read() {
+        let r = fx_rig();
+        let ev = r.events.lock().unwrap();
+        let first = ev.iter().find_map(|e| match e {
+            Event::State(s) if !s.presets.is_empty() => Some(s),
+            _ => None,
+        });
+        let s = first.expect("a state with the presets");
+        assert!(s.nam_slots.is_empty() && s.modules.is_none(), "shown before the slots and modules");
     }
 
     #[test]
@@ -4390,7 +4454,11 @@ mod tests {
     }
 
     fn ble_rig_with(module: fw_ble::tests::FakeModule) -> (Rig, Arc<Mutex<fw_ble::tests::FakeModule>>) {
-        let sim = Arc::new(Mutex::new(Sim::new()));
+        ble_rig_sim(module, Sim::new())
+    }
+
+    fn ble_rig_sim(module: fw_ble::tests::FakeModule, sim: Sim) -> (Rig, Arc<Mutex<fw_ble::tests::FakeModule>>) {
+        let sim = Arc::new(Mutex::new(sim));
         let module = Arc::new(Mutex::new(module));
         let events = Arc::new(Mutex::new(Vec::new()));
         let (ev, s, m) = (events.clone(), sim.clone(), module.clone());
@@ -4414,7 +4482,7 @@ mod tests {
         m.drop_with = vec![b"\r\n50 "];
         m.corrupt_with = vec![b"Ampeg 8x10"];
         let (r, module) = ble_rig_with(m);
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "desc", "fxlist"]);
+        assert_eq!(r.got(), ["help", "version", "presets", "slots", "slots ir", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "desc", "fxlist"]);
         let s = r.state();
         assert!(s.message.is_none(), "{:?}", s.message.map(|m| m.text));
         assert_eq!(s.nam_slots.len(), 100);
@@ -4425,6 +4493,22 @@ mod tests {
         let m = module.lock().unwrap();
         assert_eq!(m.asked.len(), 2, "{:?}", m.asked);
         assert!(m.drop_with.is_empty() && m.corrupt_with.is_empty());
+    }
+
+    #[test]
+    fn a_late_reply_over_bluetooth_isnt_taken_for_the_next_one() {
+        // the models come after their wait; an earlier connection's list is still on its way too
+        let mut sim = Sim { late: Some("slots".into()), ..Sim::new() };
+        sim.say("1 Old");
+        sim.say("ok presets");
+        let (r, _) = ble_rig_sim(fw_ble::tests::FakeModule::new(5000, 64).v50(), sim);
+        let s = r.state();
+        assert_eq!(s.presets[0].as_deref(), Some("Clean"));
+        assert_eq!(s.presets[6].as_deref(), Some("Big Muff Lead"));
+        assert_eq!((s.nam_slots.len(), s.themes.len()), (100, 9));
+        assert_eq!(s.ir_slots[2].as_deref(), Some("Ampeg 8x10"), "the IRs, not the models again");
+        assert!(!s.settings.is_empty());
+        assert_eq!(r.got().iter().filter(|c| *c == "presets").count(), 1, "right the first time");
     }
 
     #[test]
@@ -4472,7 +4556,7 @@ mod tests {
     fn over_bluetooth() {
         let (mut r, module) = ble_rig();
         // the empty frame that starts the tunnel puts nothing into the pedal's line reader
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "desc", "fxlist"]);
+        assert_eq!(r.got(), ["help", "version", "presets", "slots", "slots ir", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "desc", "fxlist"]);
         let s = r.state();
         assert_eq!((s.port.as_deref(), s.transport), (Some("Open Stomp (Bluetooth)"), Some(Transport::Bluetooth)));
         assert_eq!(s.nam_slots.len(), 100);

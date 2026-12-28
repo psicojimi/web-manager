@@ -609,6 +609,7 @@ export const SETTING_HINTS: Record<string, string> = {
   ovl_grace_t: "How long after a preset change the first overload only mutes briefly",
   ovl_delay: "How long overloads go on before Overload protection acts; until then the pedal only drops out briefly",
   ovl_warn_t: "How long the load stays above 92% before the DSP limit warning",
+  bright: "Darkens the pedal's picture, for dark stages",
   wah_fixed: "Fixed chains hold the Wah block too",
   tails: "What delay repeats and reverb tails do when another preset loads",
 };
@@ -973,6 +974,7 @@ const TC_DEFAULT = [0x0c0e12, 0x1a1e25, 0x2c323e, 0xffb030, 0xececec, 0x969ca8, 
 export const SETTING_DEFAULTS: Record<string, number> = {
   charge_usb: 1, // firmware build 114: On by default
   theme: 0,
+  bright: 1,
   name_size: 0,
   tiles: 0,
   fs_bar: 1,
@@ -1054,7 +1056,6 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   fs_to_scenes: 0,
   list_hold: 0,
   show_scenes: 0,
-  bright: 1,
   home_view: 0,
   tile_names: 0,
   turn_load: 0,

@@ -3,6 +3,7 @@
 // the custom firmware's pages while open (install.ts keeps its state). Every check that matters runs again on the Rust
 // side before anything is written (install.rs).
 
+import { useAnnounce } from "../announce";
 import { ArrowBendDownRightIcon, ArrowSquareOutIcon, ArrowsClockwiseIcon, FloppyDiskIcon, FolderOpenIcon, WarningIcon } from "@phosphor-icons/react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
@@ -14,7 +15,7 @@ import BackLink from "./BackLink";
 import { BackUpDataButton, DataActivity, RestartBanner, RestorePanel, useDataBlocked } from "./FwData";
 import { counts, refreshData, useData } from "../fwData";
 import { checkRelease, downloadBeta, downloadRelease, openReleasePage, releaseName, useRelease, type Release } from "../fwRelease";
-import { useStore } from "../store";
+import { openLink, useStore } from "../store";
 import { openSettings } from "../ui";
 import {
   agree,
@@ -50,6 +51,7 @@ import {
 } from "../install";
 import "./Settings.css";
 import UsbAccess from "./UsbAccess";
+import Progress from "./Progress";
 import "./Install.css";
 import { dateTime } from "../text";
 
@@ -132,22 +134,6 @@ function when(iso: string) {
   return Number.isNaN(d.getTime()) ? iso : dateTime(d);
 }
 
-function Progress({ done, total }: { done: number; total: number }) {
-  return (
-    <div className="progress">
-      <span style={{ width: `${total > 0 ? Math.min(100, (done / total) * 100) : 0}%` }} />
-    </div>
-  );
-}
-
-function Busy() {
-  return (
-    <div className="progress progress-busy">
-      <span />
-    </div>
-  );
-}
-
 /** "About 3 min left", from the time the read has taken so far. */
 function remaining(startedMs: number, done: number, total: number) {
   if (done < 50 || total <= 0) return "";
@@ -225,6 +211,10 @@ function Intro() {
             the Open Stomp project.
           </li>
           <li>Installing it changes the pedal itself, not just this app. Your presets and settings on the pedal work differently afterwards.</li>
+          <li>
+            <strong>Your SORAN presets can't be moved to Open Stomp.</strong> The two firmwares store presets differently and there is no converter, so
+            you'll make your sounds again. Exporting your presets first only helps if you go back to SORAN's firmware.
+          </li>
           <li>First, the Manager backs up the pedal's memory. That backup is what the install is checked against, and what puts the original firmware back.</li>
         </ul>
       )}
@@ -392,7 +382,7 @@ function BackupStep() {
       <p className={pedal.canBackUp ? "" : "faint"}>{pedal.text}</p>
       {running ? (
         <div className="install-job">
-          <Progress done={job.done} total={job.total} />
+          <Progress label="Backing up the pedal" done={job.done} total={job.total} />
           <div className="install-job-line">
             <span>
               {job.text}
@@ -471,7 +461,7 @@ function NoBackupBanner() {
   const busy = useInstall((s) => s.starting || s.flash?.stage === "flashing");
   if (choice?.type !== "none") return null;
   return (
-    <div className="install-nobackup" role="alert">
+    <div className="install-nobackup">
       <div>
         <strong>NO BACKUP — installing without a backup of this pedal</strong>
         <p>Checked against the model you chose: {modelName(choice.boot)}.</p>
@@ -589,6 +579,27 @@ function PutDataBack() {
       </div>
     </div>
   );
+}
+
+/** What a screen reader is told on this page: the backup, the file's check, the pedal, the install and how they ended
+ * (never their counters). */
+function useInstallNews(bluetooth: boolean) {
+  const step = useInstall((s) => s.step);
+  const job = useInstall((s) => s.backupJob);
+  const check = useInstall((s) => (s.checking ? null : s.check));
+  const flash = useInstall((s) => s.flash);
+  const error = useInstall((s) => s.error);
+  const device = useInstall((s) => s.device);
+  const running = job != null && (job.stage === "probing" || job.stage === "reading" || job.stage === "saving");
+  useAnnounce(job && (running ? "Backing up the pedal" : job.text), job?.stage === "failed");
+  useAnnounce(check && (check.ok ? `Passed every check: ${kindTitle(check)}` : `This file can't be installed on this pedal. ${check.failures.join(" ")}`), check?.ok === false);
+  useAnnounce(step >= 3 && !flash ? deviceText(device).text : null);
+  useAnnounce(
+    flash && (flash.stage === "flashing" ? "Installing. Don't unplug the cable or turn the pedal off" : flash.stage === "done" ? `Installed. ${flash.text}` : `The update did not finish. ${flash.text} ${flash.recovery ?? ""}`),
+    flash?.stage === "failed",
+  );
+  useAnnounce(error, true);
+  useAnnounce(bluetooth ? "Connect the pedal with a USB cable. Installing firmware isn't possible over Bluetooth" : null, true);
 }
 
 function CheckResult({ c }: { c: CheckSummary }) {
@@ -849,7 +860,7 @@ function FileStep({ seen }: { seen: boolean }) {
       )}
       {checking && (
         <div className="install-job">
-          <Busy />
+          <Progress label="Checking the file" />
           <p className="faint">{none ? "Checking the file…" : "Checking the file against the backup…"}</p>
         </div>
       )}
@@ -998,7 +1009,7 @@ function FlashStep({ seen }: { seen: boolean }) {
         </div>
       ) : flashing ? (
         <div className="install-job">
-          <Progress done={flash?.done ?? 0} total={flash?.total ?? 0} />
+          <Progress label="Installing" done={flash?.done ?? 0} total={flash?.total ?? 0} />
           <p>{flash?.text ?? "Checking and opening the pedal…"}</p>
           <p className="faint">
             Don't unplug the cable or turn the pedal off until this says it is done. An Open Stomp update takes a few
@@ -1035,6 +1046,24 @@ function FlashStep({ seen }: { seen: boolean }) {
   );
 }
 
+/** The browser build (web/) only: installing from a page hasn't been tried on real pedals. On every step. */
+function WebWarning() {
+  return (
+    <div className="install-risk" role="note">
+      <WarningIcon size={20} weight="fill" aria-hidden />
+      <div>
+        <strong>Installing from the browser is untested and not recommended</strong>
+        <p>Use the desktop app to install firmware. If an install from here stops part way, the pedal won't start normally until firmware is installed again from update mode.</p>
+        <div className="settings-buttons">
+          <button className="button button-small" onClick={() => openLink("https://open-stomp.dev/download")}>
+            <ArrowSquareOutIcon size={15} /> Get the Desktop App
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Install() {
   const introDone = useInstall((s) => s.introDone);
   const agreed = useInstall((s) => s.agreed);
@@ -1068,6 +1097,7 @@ export default function Install() {
     return st?.kind === "connected" && st.bluetooth;
   });
   const bluetooth = (fwBle || stockBle) && !busy && flash == null && step < 3;
+  useInstallNews(bluetooth);
   const reachable = (n: Step) =>
     !busy && (n === 1 || (n === 2 && !!choice) || (n === 3 && !!check?.ok) || (n === 4 && !!check?.ok && (device.state === "one" || flash != null)));
   return (
@@ -1087,8 +1117,9 @@ export default function Install() {
           <p className="fw-sub">Put the Open Stomp firmware on the pedal, or put the original SORAN firmware back.</p>
         </div>
       </header>
+      {import.meta.env.VITE_WEB && <WebWarning />}
       {bluetooth ? (
-        <section className="install-bluetooth" role="alert">
+        <section className="install-bluetooth">
           <h3>Connect the Pedal With a USB Cable</h3>
           <p>
             The pedal is connected over <strong>Bluetooth</strong>. Installing firmware needs a <strong>USB cable</strong>: the backup, the pedal data and the

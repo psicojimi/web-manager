@@ -44,6 +44,39 @@ For Open Stomp firmware 1.2.2-beta.1.
   level, saved to the model rather than the preset, and a **Learn Normalize** button that sets it from your playing.
   Pedal Settings › Amp and Cab › **Normalize level** sets how loud learning makes models
   ([firmware #98](https://github.com/JackMechem/open-stomp-firmware/issues/98)).
+- **Why a block went off**: when the pedal keeps a block off to protect the sound, switches one off, or an effect stops,
+  the Manager now shows the pedal's message (it was only on the pedal's screen). For Open Stomp firmware 1.2.2-beta.3 on
+  ([firmware #94](https://github.com/JackMechem/open-stomp-firmware/issues/94)).
+- **The Manager in the browser** (new, still being tested): the same app as a web page, at
+  [open-stomp.dev/app](https://open-stomp.dev/app/), for Chrome, Edge and recent Firefox, with a layout for Android phones. Installing firmware
+  from it is untested; use the desktop app for that.
+- **A clear notice that SORAN presets can't be moved to Open Stomp**: in the stock firmware's Export Presets window and
+  before installing Open Stomp. Importing a preset file made on the other firmware now says so too.
+- **Screen brightness** in Pedal Settings › Display, for the same firmware
+  ([firmware #104](https://github.com/JackMechem/open-stomp-firmware/issues/104)).
+- **For screen readers and the keyboard** ([#91](https://github.com/JackMechem/open-stomp-manager/issues/91), from BlindRyan's review), with a pedal on either firmware:
+  - Connecting, imports, installs, results and errors are announced, and progress bars say how far they are
+    ([#93](https://github.com/JackMechem/open-stomp-manager/issues/93)).
+  - The lists of models, types, slots and EQ presets work from the keyboard: arrows, Home, End, typing a name, Enter,
+    Escape ([#94](https://github.com/JackMechem/open-stomp-manager/issues/94)).
+  - The buttons on each model and IR slot say which slot they are for ([#95](https://github.com/JackMechem/open-stomp-manager/issues/95)).
+  - A block's on/off switch has the block's name, and that name is a heading ([#96](https://github.com/JackMechem/open-stomp-manager/issues/96), [#100](https://github.com/JackMechem/open-stomp-manager/issues/100)).
+  - The chain's blocks and their lights are separate buttons, and moving a block says its new place
+    ([#97](https://github.com/JackMechem/open-stomp-manager/issues/97), [#98](https://github.com/JackMechem/open-stomp-manager/issues/98)).
+  - The focus stays in a dialog when an import starts, and goes back to the button a menu or dialog was opened from
+    ([#99](https://github.com/JackMechem/open-stomp-manager/issues/99)).
+
+### Fixed
+
+- The Manager in the browser: Bluetooth on Android stayed at "Connecting…" when the phone gave the pedal no name, or its
+  old one. A Bluetooth connection that fails now says why.
+- Over Bluetooth the preset names show as soon as they are read, before the models, settings and effects (which can take
+  over half a minute the first time). A list whose reply gets lost is asked for again: the preset list stayed at "Reading
+  the presets…".
+- Over Bluetooth, a reply that came late was taken for the next command's, and every one after it too: the presets, models
+  or settings stayed empty or wrong. The Manager now gets back in step with the pedal.
+- The Manager in the browser: Bluetooth was several times slower than it had to be.
+- The Status page opened scrolled down to its Console instead of at the top.
 
 ## [0.13.1] - 2026-12-17
 

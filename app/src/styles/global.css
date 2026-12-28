@@ -592,3 +592,13 @@ button:disabled {
 .midi-dialog {
   width: min(540px, 100%);
 }
+
+/* read by screen readers, not drawn */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
