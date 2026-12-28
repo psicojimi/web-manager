@@ -12,6 +12,8 @@ import { LevelMeter } from "../components/LevelMeter";
 import SignalChain from "../components/SignalChain";
 import Stepper from "../components/Stepper";
 import EffectSearch from "../components/EffectSearch";
+import { inEngine } from "../engine/engineLink";
+import { Pedal } from "../components/Pedal";
 import { findInstalledModule, isInstalledNum, knobKey, knobParam, typeChoicesForBlock, kindNumber } from "../fw/fwFx";
 import { meterText, parseLvb } from "../fw/fwLevels";
 import { EQ_PRESETS, instBlock, isSlotBlock, rowOk, SCENE_NAMES, sceneNameKey, SCENES, SLOT_PICKERS, type InstId, type FwParam, type SlotBlock } from "../fw/fwParams";
@@ -324,6 +326,19 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
 
   const [searching, setSearching] = useState(false);
   const openSearch = useCallback(() => setSearching(true), []);
+  const [listing, setListing] = useState(false);
+  const openList = useCallback(() => setListing(true), []);
+  const typeOptions = () =>
+    choices
+      .filter((c) => !c.missing)
+      .map((c) => ({
+        label: c.label,
+        about: c.module?.about,
+        words: [c.module?.tags, c.module?.about, c.module?.author, block.name],
+        current: c.value === typeIdx,
+        pedal: inEngine ? <Pedal kind={block.kind} module={c.module} fallback={<BlockIcon module={block.module} />} /> : undefined,
+        pick: () => fwSet(type!.key, c.value),
+      }));
 
   const pickers = (isSlotBlock(id) || choices.length > 0) && (
     <div className={`pickers ${eqPresets ? "pickers-eq" : ""}`}>
@@ -336,6 +351,7 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
           blank="Missing"
           onPick={(i) => fwSet(type.key, choices[i].value)}
           onSearch={choices.length > 1 ? openSearch : undefined}
+          onList={inEngine ? openList : undefined}
         />
       )}
       {eqPresets && <EqPresetPicker params={params} get={get} presets={eqPresets} onSet={fwSet} />}
@@ -390,14 +406,8 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
 
         <BlockLevels id={id} />
       </div>
-      {searching && type && (
-        <EffectSearch
-          options={choices
-            .filter((c) => !c.missing)
-            .map((c) => ({ label: c.label, about: c.module?.about, words: [c.module?.tags, c.module?.about, c.module?.author, block.name], current: c.value === typeIdx, pick: () => fwSet(type.key, c.value) }))}
-          onClose={() => setSearching(false)}
-        />
-      )}
+      {searching && type && <EffectSearch options={typeOptions()} onClose={() => setSearching(false)} />}
+      {listing && type && <EffectSearch options={typeOptions()} list={type.label} onClose={() => setListing(false)} />}
     </section>
   );
 }

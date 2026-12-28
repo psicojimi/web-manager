@@ -3728,3 +3728,14 @@ svg {
 .effect-grid .pedal {
   --ps: 1.4;
 }
+
+/* the single app's own list of types (components/Stepper.tsx) */
+.stepper .stepper-list {
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.effect-results button:disabled {
+  opacity: 0.45;
+}

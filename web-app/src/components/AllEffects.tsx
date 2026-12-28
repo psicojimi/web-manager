@@ -5,6 +5,7 @@ import { ADD_KINDS, CHAIN_MAX, instBlock, kindMax, kindOf, type InstId } from ".
 import { fwSet, setSelectedBlock, useFwStore } from "../store/fwStore";
 import type { useChain } from "../ui/chain";
 import EffectSearch, { type EffectOption } from "./EffectSearch";
+import { inEngine } from "../engine/engineLink";
 
 /** Every effect of every block: into the open block when it takes it, as a new block, or into the chain's block of that
  * kind when no more can be added. */
@@ -22,6 +23,23 @@ export default function AllEffects({ chain, onClose }: { chain: ReturnType<typeo
     return choices.flatMap((c) => {
       const base = { label: c.label, about: c.module?.about, words: [c.module?.tags, c.module?.about, c.module?.author, b.name], pedal: <Pedal kind={b.kind} module={c.module} fallback={<BlockIcon module={b.module} />} /> };
       const out: EffectOption[] = [];
+      // the single app: each effect once, a new block; only a fixed chain, which takes none, changes the one it has
+      if (inEngine) {
+        const replace = (id: InstId) => () => {
+          const { type, on } = instBlock(id);
+          fwSet(type!.key, c.value);
+          if (on) fwSet(on, 1);
+          setSelectedBlock(id);
+        };
+        if (!free) {
+          const has = order.find((x) => kindOf(x) === b.kind);
+          return has ? [{ ...base, pick: replace(has) }] : [];
+        }
+        const slot = addable.find((o) => o.kind === b.kind);
+        if (!slot) return [];
+        const why = order.length >= CHAIN_MAX ? "Chain full" : slot.disabled ? "No more of this kind" : undefined;
+        return [{ ...base, note: why, disabled: why != null, pick: () => chain.add(b.kind, 0, c.value) }];
+      }
       if (other)
         out.push({
           ...base,
