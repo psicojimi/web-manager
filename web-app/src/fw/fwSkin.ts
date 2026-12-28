@@ -10,6 +10,16 @@ export interface KeptSkin {
 
 const KEY = "os-web-skins";
 
+/** Whether the bytes are the ones the sum says (FNV-1a, commands.h fx_skin): a reply that lost or gained some on the
+ * way isn't drawn or kept. */
+export function goodSkin(k: KeptSkin): boolean {
+  if (![0, 152].includes(k.skin.length) || ![0, 4480].includes(k.art.length)) return false;
+  let h = 2166136261;
+  const hex = k.skin + k.art;
+  for (let i = 0; i < hex.length; i += 2) h = Math.imul(h ^ parseInt(hex.slice(i, i + 2), 16), 16777619);
+  return String(h >>> 0) === k.sum;
+}
+
 /** `fxskin <arg> sum=<n> same` or `… skin=<hex|-> art=<hex|->`. */
 export function parseSkinReply(line: string, arg: string, kept?: KeptSkin): KeptSkin | null {
   const [cmd, a, ...rest] = line.trim().split(/\s+/);
@@ -19,14 +29,17 @@ export function parseSkinReply(line: string, arg: string, kept?: KeptSkin): Kept
   if (rest.includes("same")) return kept && kept.sum === kv.sum ? kept : null;
   if (kv.skin == null || kv.art == null) return null;
   const hex = (v: string) => (v === "-" ? "" : v);
-  return { sum: kv.sum, skin: hex(kv.skin), art: hex(kv.art) };
+  const got = { sum: kv.sum, skin: hex(kv.skin), art: hex(kv.art) };
+  return goodSkin(got) ? got : null;
 }
 
 let kept: Record<string, KeptSkin> | null = null;
 function all(): Record<string, KeptSkin> {
   if (!kept) {
     try {
-      kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, KeptSkin>;
+      const stored = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, KeptSkin>;
+      // (kept before they were checked: the bad ones are fetched again)
+      kept = Object.fromEntries(Object.entries(stored).filter(([, k]) => goodSkin(k)));
     } catch {
       kept = {};
     }
@@ -40,6 +53,7 @@ export const keptSkin = (key: string): KeptSkin | undefined => all()[key];
 
 type Ask = (line: string, matchEnd: (line: string) => boolean) => Promise<string[]>;
 const asked = new Set<string>();
+const tries = new Map<string, number>();
 const queue: [string, string][] = [];
 let busy = false;
 let unsupported = false;
@@ -50,6 +64,7 @@ export const recheckSkins = () => asked.clear();
 /** A new connection (maybe another pedal, or new firmware): everything shown is checked again. */
 export function resetSkinChecks() {
   asked.clear();
+  tries.clear();
   queue.length = 0;
   unsupported = false;
   listeners.forEach((l) => l());
@@ -85,7 +100,8 @@ async function pump(ask: Ask) {
         }
         listeners.forEach((l) => l());
       }
-      if (!got) asked.delete(key);
+      // a damaged one is asked for again, a few times a connection
+      if (!got && (tries.set(key, (tries.get(key) ?? 0) + 1), tries.get(key)! < 3)) asked.delete(key);
     } catch {
       asked.delete(key); // (not connected, or no answer: the next time it is shown)
     }
