@@ -651,6 +651,9 @@ impl Fw {
 type Outcome = Option<Result<String, String>>;
 
 struct Worker {
+    /// In the iPhone and iPad app the page is the web Manager, which reads effects, `desc`, MIDI maps and theme colours
+    /// itself and keeps its own settings: reading them here too only delays what the person does.
+    page_reads: bool,
     /// The kept skins (read from disk at the first ask), those to ask the pedal for, and the keys already asked for on
     /// this connection.
     skins: Option<BTreeMap<String, fw_skin::Skin>>,
@@ -708,6 +711,7 @@ impl Worker {
         Worker {
             inbox: None,
             skins: None,
+            page_reads: cfg!(target_os = "ios"),
             skins_wanted: Default::default(),
             skins_asked: Default::default(),
             pending: Default::default(),
@@ -975,7 +979,13 @@ impl Worker {
     /// Lists and settings that may have changed on the pedal.
     fn due(&mut self) -> Io<()> {
         let mut changed = false;
-        self.loop_wave_due()?;
+        if self.page_reads {
+            // (a list the pedal says changed is still read: the page takes it from here)
+            (self.cc_due, self.fsm_due, self.settings_due) = (false, false, None);
+            self.settings_at = Instant::now();
+        } else {
+            self.loop_wave_due()?;
+        }
         if self.cc_due {
             self.cc_due = false;
             self.read_cc(false)?;
@@ -1231,6 +1241,9 @@ impl Worker {
         self.serve();
         let themes = self.with_link(|l| l.line("themes", proto::parse_themes))?;
         self.set(|s| s.themes = themes.unwrap_or_default());
+        if self.page_reads {
+            return Ok(());
+        }
         self.read_cc(true)?;
         self.read_fsmap()?;
         self.read_theme_colors()?;
@@ -3454,6 +3467,19 @@ mod tests {
         r.w.batch(vec![set("drive\npreset_delete 1", "0"), set("drive", "1e9"), Job::Console { line: "upload 10 0".into() }]);
         assert!(r.got().is_empty());
         assert!(r.state().message.unwrap().error);
+    }
+
+    #[test]
+    fn with_the_page_reading_a_changed_setting_reads_nothing_back() {
+        let mut r = rig();
+        r.w.page_reads = true;
+        r.status("preset=7 edited=0 sgen=2");
+        r.w.poll(Duration::from_millis(5));
+        r.got();
+        r.status("preset=7 edited=0 sgen=3");
+        r.w.poll(Duration::from_millis(5));
+        r.w.poll(Duration::from_millis(5));
+        assert!(r.got().is_empty());
     }
 
     #[test]

@@ -12,7 +12,7 @@ import {
   parseThemes,
   PRESETS,
 } from "../ble/fwProto";
-import { findSlot, hasFolders, parseFolders, type Folder } from "../fw/folders";
+import { findSlot, hasFolders, parseFolders, type Folder, freeSlot } from "../fw/folders";
 import { OpenStompLink, type LinkStatus } from "../ble/link";
 import { hasWebSerial, WebSerialTransport } from "../ble/webSerial";
 import { hasWebMidi, WebMidiTransport, type LinkTransport, type MidiPortInfo } from "../ble/webMidi";
@@ -900,10 +900,36 @@ export function deletePreset(preset: number) {
   void sendCommand(`preset_delete ${preset}`);
 }
 
-export function newPreset(preset: number, free: boolean, at?: { folder: number; place: number }) {
-  void sendCommand(`preset_new ${preset} ${free ? "free" : "fixed"}`)
-    .then(refreshPresets)
-    .then(() => at && placePreset(preset, at.folder, at.place));
+let making = false;
+
+export async function newPreset(preset: number, free: boolean, at?: { folder: number; place: number }) {
+  if (making || link.getStatus() === "disconnected") return; // (pressed again while the first one is made)
+  making = true;
+  let slot = preset;
+  const make = () => {
+    const line = `preset_new ${slot} ${free ? "free" : "fixed"}`;
+    pushConsole(true, line);
+    return askPedal(line);
+  };
+  try {
+    try {
+      await make();
+    } catch (err) {
+      // (the list on screen was behind the pedal's: read it, and take a place that is empty there)
+      if (!String(err).includes("not empty")) throw err;
+      await refreshPresets();
+      const other = freeSlot(state.presets);
+      if (!other) throw err;
+      slot = other;
+      await make();
+    }
+    await refreshPresets();
+    if (at) await placePreset(slot, at.folder, at.place);
+  } catch (err) {
+    updateState({ error: err instanceof Error ? err.message : String(err) });
+  } finally {
+    making = false;
+  }
 }
 
 export function setScene(scene: number) {

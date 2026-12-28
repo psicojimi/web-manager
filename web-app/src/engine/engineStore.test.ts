@@ -1,0 +1,64 @@
+import { describe, expect, it, vi } from "vitest";
+
+/** A fake engine in the place of the app's: it answers `fw_ask` with what `pedal` says. */
+const sent: string[] = [];
+let pedal: (line: string) => string[] = (line) => [`ok ${line}`];
+let held: (() => void)[] | null = null;
+const b64 = (v: unknown) => btoa(JSON.stringify(v));
+type Page = { reply(id: number, ok: boolean, body: string): void };
+const win: Record<string, unknown> = {
+  webkit: {
+    messageHandlers: {
+      engine: {
+        postMessage(text: string) {
+          if (text[0] !== "{") return;
+          const { id, cmd, args } = JSON.parse(text);
+          const answer = () => {
+            const state = { connected: true, port: "P", version: "0.9.0 build 210", presets: ["A", null, null], folders: [], namSlots: [], irSlots: [], settings: { bright: 1 }, unsaved: [], themes: [] };
+            if (cmd === "fw_ask") sent.push(args.line);
+            (win.engine as Page).reply(id, true, b64(cmd === "fw_snapshot" ? { state } : pedal(args.line)));
+          };
+          if (held && cmd === "fw_ask") held.push(answer);
+          else queueMicrotask(answer);
+        },
+      },
+    },
+  },
+};
+const store = new Map<string, string>();
+vi.stubGlobal("window", win);
+vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) });
+vi.stubGlobal("document", { addEventListener: () => {}, visibilityState: "visible" });
+
+const settle = () => new Promise((r) => setTimeout(r, 30));
+
+describe("the store on the engine", () => {
+  it("makes a new preset in another place when the chosen one is taken on the pedal", async () => {
+    const { newPreset, getFwState } = await import("../store/fwStore");
+    await settle();
+    pedal = (line) =>
+      line === "preset_new 2 free" ? ["err preset_new: not empty"]
+      : line === "presets" ? ["1 A", "2 B", "3 (empty)", "ok presets"]
+      : [`ok ${line}`];
+    sent.length = 0;
+    await Promise.all([newPreset(2, true), newPreset(2, true)]);
+    expect(sent.filter((l) => l.startsWith("preset_new"))).toEqual(["preset_new 2 free", "preset_new 3 free"]);
+    expect(getFwState().error).toBeNull();
+  });
+
+  it("moves a slider at once and sends only the last value waiting", async () => {
+    const { fwSet, getFwState } = await import("../store/fwStore");
+    await settle();
+    pedal = (line) => [`ok ${line}`];
+    sent.length = 0;
+    held = [];
+    for (const v of [2, 3, 4, 5]) void fwSet("bright", v);
+    expect(getFwState().settings.bright).toBe(5);
+    while (held.length) {
+      held.shift()!();
+      await settle();
+    }
+    held = null;
+    expect(sent.filter((l) => l.startsWith("bright")).map((l) => parseFloat(l.split(" ")[1]))).toEqual([2, 5]);
+  });
+});

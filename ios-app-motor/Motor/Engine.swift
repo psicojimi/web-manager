@@ -57,6 +57,7 @@ final class Engine: NSObject, ObservableObject, WKScriptMessageHandler {
     private let lock = NSLock()
     private var streams: [Int32: Frames] = [0: Frames()] // (0: the page's commands)
     private var nextStream: Int32 = 0
+    private var downloads: [ObjectIdentifier: URL] = [:]
     private var notify: Int32?
     private var attached = false
     /// The person disconnected: the engine doesn't see the pedal until asked for again.
@@ -263,8 +264,10 @@ extension Engine: WKURLSchemeHandler {
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
 
-extension Engine: WKNavigationDelegate {
+extension Engine: WKNavigationDelegate, WKDownloadDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+        // (a file the page saves, as the log: the share sheet)
+        if action.shouldPerformDownload { return decisionHandler(.download) }
         guard let url = action.request.url, ["http", "https", "mailto"].contains(url.scheme) else { return decisionHandler(.allow) }
         UIApplication.shared.open(url)
         decisionHandler(.cancel)
@@ -272,6 +275,31 @@ extension Engine: WKNavigationDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         load()
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping @MainActor @Sendable (URL?) -> Void) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent(suggestedFilename)
+        downloads[ObjectIdentifier(download)] = file
+        completionHandler(file)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let file = downloads.removeValue(forKey: ObjectIdentifier(download)), var top = web.window?.rootViewController else { return }
+        while let next = top.presentedViewController { top = next }
+        let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = web
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: web.bounds.midX, y: web.bounds.midY, width: 1, height: 1)
+        top.present(sheet, animated: true)
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        downloads.removeValue(forKey: ObjectIdentifier(download))
     }
 }
 
