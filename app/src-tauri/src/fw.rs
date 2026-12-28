@@ -66,6 +66,11 @@ const SETTINGS_EVERY_BLE: Duration = Duration::from_secs(30);
 const SETTINGS_EVERY_SGEN: Duration = Duration::from_secs(600);
 /// The effect list kept between runs (first line: its `fxlist` `sum=`, then the `fxinfo` lines).
 const FX_CACHE: &str = "fx-modules.txt";
+/// The preset names and folders last read, with the pedal's sum of them (`presetsum`).
+const PRESET_CACHE: &str = "presets.json";
+/// Firmware build 211: `presetsum`.
+const PRESET_SUM_BUILD: u32 = 211;
+type KeptPresets = (String, Vec<Option<String>>, Vec<proto::Folder>);
 /// How many times a read that got no answer is asked again before giving up (the module list).
 const READ_TRIES: usize = 3;
 /// Lines kept in the console.
@@ -1177,12 +1182,46 @@ impl Worker {
     }
 
     fn read_presets(&mut self) -> Io<()> {
+        // (the same sum: the names and folders kept here are the pedal's, and needn't be sent again)
+        let sum = if self.page_reads && self.build() >= PRESET_SUM_BUILD {
+            self.with_link(|l| l.line("presetsum", |x| x.strip_prefix("ok presetsum ").map(|n| n.trim().to_string())))?
+        } else {
+            None
+        };
+        let dir = self.shared.cache_dir.lock().unwrap().clone();
+        let file = dir.map(|d| d.join(PRESET_CACHE));
+        if let (Some(sum), Some(file)) = (&sum, &file)
+            && let Some((kept, presets, folders)) = std::fs::read(file).ok().and_then(|b| serde_json::from_slice::<KeptPresets>(&b).ok())
+            && kept == *sum
+        {
+            self.set(|s| {
+                s.presets = presets;
+                s.folders = folders;
+            });
+            return Ok(());
+        }
+        let mut whole = false;
         match self.numbered("presets", None)? {
             // (the web and iOS apps once saved spaces as '_': shown, and so saved again, as spaces)
-            Ok(p) => self.set(|s| s.presets = p.into_iter().map(|n| n.map(|n| n.replace('_', " "))).collect()),
+            Ok(p) => {
+                whole = true;
+                self.set(|s| s.presets = p.into_iter().map(|n| n.map(|n| n.replace('_', " "))).collect())
+            }
             Err(e) => self.message(Err(format!("Couldn't read the presets: {e}"))),
         }
-        self.read_folders()
+        self.read_folders()?;
+        // (only what came whole is kept: a pedal with the sum has folders)
+        if whole && let (Some(sum), Some(file)) = (sum, file) {
+            let kept: KeptPresets = {
+                let s = self.state();
+                (sum, s.presets.clone(), s.folders.clone())
+            };
+            if !kept.2.is_empty() {
+                let _ = file.parent().map(std::fs::create_dir_all);
+                let _ = std::fs::write(&file, serde_json::to_vec(&kept).unwrap_or_default());
+            }
+        }
+        Ok(())
     }
 
     fn read_folders(&mut self) -> Io<()> {
@@ -2866,6 +2905,11 @@ mod tests {
                 },
                 "perf" if rest.starts_with("bench") => self.say("ok bench n=20 draw_ms avg 4.1 max 6.0 send_ms avg 2.0 max 3.1 total_ms avg 6.1 dsp_max=55.0 ovl=0 fb_mem=3 dly_mem=3 lcd_dma=on(works) lcd_diff=on"),
                 "perf" => self.say("ok perf fb_mem=3 dly_mem=3 lcd_dma=on(works) lcd_diff=on"),
+                "folders" if self.version.as_deref().is_some_and(|v| v.contains("build 211")) => {
+                    self.say("folder 0 - General");
+                    self.say("ok folders")
+                }
+                "presetsum" if self.version.as_deref().is_some_and(|v| v.contains("build 211")) => self.say("ok presetsum 77"),
                 "version" if self.version.is_some() => {
                     let v = self.version.clone().unwrap();
                     self.say(&format!("ok version {v}"))
@@ -3597,6 +3641,26 @@ mod tests {
         tx.send(Job::Shutdown(done)).unwrap();
         d.recv().unwrap();
         h.join().unwrap();
+    }
+
+    #[test]
+    fn an_unchanged_preset_sum_reads_no_names() {
+        let mut sim = Sim::new();
+        sim.version = Some("0.9.0 build 211 model=1".into());
+        let mut r = rig_with(sim);
+        let dir = std::env::temp_dir().join(format!("stomp-presetsum-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        r.w.shared.cache_dir.lock().unwrap().replace(dir.clone());
+        r.w.page_reads = true;
+        r.w.batch(vec![Job::Refresh]);
+        let first = r.got();
+        let names = r.state().presets.clone();
+        assert!(first.iter().any(|c| c == "presets"), "{first:?}");
+        r.w.batch(vec![Job::Refresh]);
+        let again = r.got();
+        assert!(again.iter().any(|c| c == "presetsum") && !again.iter().any(|c| c == "presets" || c == "folders"), "{again:?}");
+        assert_eq!(r.state().presets, names);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

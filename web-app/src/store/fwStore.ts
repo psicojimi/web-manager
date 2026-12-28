@@ -1,5 +1,5 @@
 import { applyDesc, BASELINE_ITEMS, readDesc } from "../fw/desc";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { logDebug } from "../ble/debugLog";
 import { hasWebBluetooth, WebBluetoothTransport } from "../ble/webBluetooth";
 import {
@@ -439,6 +439,9 @@ export function useFwStore<T>(selector: (s: WebFwState) => T): T {
   return useSyncExternalStore(subscribe, () => selector(state));
 }
 
+/** The status line's level meters, which the pedal can leave out while none is shown. */
+const METER_FIELDS = new Set(["lv", "lvb", "in", "in4"]);
+
 /** The status line's fields. The meters and counters in it may be old: read those with `useFwField`. */
 export function useFwStatus(): Record<string, string> {
   return useSyncExternalStore(subscribe, () => steadyFields);
@@ -446,6 +449,7 @@ export function useFwStatus(): Record<string, string> {
 
 /** One field of the status line, always as it is now. */
 export function useFwField(key: string): string | undefined {
+  useEffect(() => (engine && METER_FIELDS.has(key) ? engine.watchMeters() : undefined), [key]);
   return useSyncExternalStore(subscribe, () => statusFields[key]);
 }
 

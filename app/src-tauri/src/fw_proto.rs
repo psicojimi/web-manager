@@ -417,7 +417,7 @@ pub fn clean_hex(c: &str) -> Option<String> {
 pub const FOLDERS_BUILD: u32 = 193;
 
 /// A preset folder: its places hold slot numbers (1-based). Folder 0, General, has places that may be empty.
-#[derive(serde::Serialize, Clone, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct Folder {
     pub name: String,
     pub places: Vec<Option<u16>>,

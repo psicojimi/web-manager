@@ -50,6 +50,8 @@ const decode = (body: string) => new TextDecoder().decode(Uint8Array.from(atob(b
 
 /** The same setting goes to the pedal at most this often. */
 const KEY_GAP_MS = 60;
+const METERS_BUILD = 211;
+const METERS_OFF_MS = 1000;
 
 interface Command {
   line: string;
@@ -71,6 +73,11 @@ export class EngineLink {
   /** When each setting was last sent. */
   private sentAt = new Map<string, number>();
   private later: ReturnType<typeof setTimeout> | null = null;
+  /** Meters on screen, and what the pedal was last told (build 211: `stmeters`). */
+  private meters = 0;
+  private metersOn = true;
+  private metersLater: ReturnType<typeof setTimeout> | null = null;
+  private build = 0;
   /** Each list as the engine last gave it. */
   private seen = new Map<string, string>();
 
@@ -118,15 +125,18 @@ export class EngineLink {
 
   private take(s: EngineState) {
     if (s.connected && this.off) return;
+    if (s.version != null) this.build = Number(/build (\d+)/.exec(s.version)?.[1] ?? 0);
     if (s.connected) {
       this.wanted = true;
       // (also after a lost connection: the page starts again from what the pedal reports now)
       if (this.status !== "connected") this.setStatus("connecting");
       this.setStatus("connected", s.port?.replace(/ \(Bluetooth\)$/, "") ?? undefined);
       this.pump();
+      this.tellMeters();
     } else if (this.status === "connected") {
       this.seen.clear();
       this.drop();
+      this.metersOn = true; // (the pedal turns them on again for a new link)
       this.setStatus(this.wanted ? "reconnecting" : "disconnected");
     }
     const lists: Record<string, unknown> = {};
@@ -163,7 +173,32 @@ export class EngineLink {
     host!.postMessage("disconnect");
     this.drop();
     this.seen.clear();
+    this.metersOn = true;
     this.setStatus("disconnected");
+  }
+
+  /** A level meter is on screen until the returned function is called. */
+  watchMeters(): () => void {
+    this.meters += 1;
+    this.tellMeters();
+    return () => {
+      this.meters -= 1;
+      this.tellMeters();
+    };
+  }
+
+  /** `stmeters on` at once, `off` after a moment: going from one page to another says nothing. */
+  private tellMeters() {
+    if (this.metersLater) clearTimeout(this.metersLater);
+    this.metersLater = null;
+    const want = this.meters > 0;
+    if (this.status !== "connected" || this.build < METERS_BUILD || want === this.metersOn) return;
+    const tell = () => {
+      this.metersOn = want;
+      this.sendCommand(`stmeters ${want ? "on" : "off"}`, "stmeters").catch(() => {});
+    };
+    if (want) tell();
+    else this.metersLater = setTimeout(tell, METERS_OFF_MS);
   }
 
   private drop() {

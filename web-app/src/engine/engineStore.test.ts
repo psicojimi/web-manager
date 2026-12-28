@@ -76,3 +76,22 @@ describe("the engine link", () => {
     expect(seen.slice(2)).toEqual(["reconnecting", "connecting", "connected"]);
   });
 });
+
+describe("the pedal's meters", () => {
+  it("are turned off while none is shown, from build 211", async () => {
+    const { EngineLink } = await import("./engineLink");
+    const link = new EngineLink({ onStatus: () => {}, onLists: () => {} });
+    await settle();
+    sent.length = 0;
+    const hide = link.watchMeters();
+    await settle();
+    hide();
+    await new Promise((r) => setTimeout(r, 1100));
+    expect(sent.filter((l) => l.startsWith("stmeters"))).toEqual([]);
+    (win.engine as { event(n: string, b: string): void }).event("fw", b64({ connected: true, port: "P", version: "0.9.0 build 211", presets: [] }));
+    await new Promise((r) => setTimeout(r, 1100));
+    link.watchMeters();
+    await settle();
+    expect(sent.filter((l) => l.startsWith("stmeters"))).toEqual(["stmeters off", "stmeters on"]);
+  });
+});
