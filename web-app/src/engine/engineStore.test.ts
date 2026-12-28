@@ -56,7 +56,7 @@ describe("the store on the engine", () => {
     expect(getFwState().settings.bright).toBe(5);
     while (held.length) {
       held.shift()!();
-      await settle();
+      await new Promise((r) => setTimeout(r, 100));
     }
     held = null;
     expect(sent.filter((l) => l.startsWith("bright")).map((l) => parseFloat(l.split(" ")[1]))).toEqual([2, 5]);

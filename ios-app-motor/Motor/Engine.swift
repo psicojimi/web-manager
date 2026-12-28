@@ -48,8 +48,6 @@ final class Engine: NSObject, ObservableObject, WKScriptMessageHandler {
     }
 
     static let shared = Engine()
-    /// Diagnosis (Xcode's console): what goes between the engine and the pedal.
-    private var written = 0, received = 0, taken = 0
 
     @Published var panel: Panel?
     private(set) var web: WKWebView!
@@ -83,16 +81,14 @@ final class Engine: NSObject, ObservableObject, WKScriptMessageHandler {
         #endif
         load()
         Hub.shared.onPacket = { [weak self] data in
-            guard let self else { return }
-            let to = self.stream(self.notify)
-            to?.push(data)
-            self.count(\.received, data, "from the pedal\(to == nil ? " (NOBODY LISTENING)" : "")")
+            // (behind another app the engine rests, as the page does: the bridge goes on in Hub)
+            guard let self, UIApplication.shared.applicationState != .background else { return }
+            self.stream(self.notify)?.push(data)
         }
-        Hub.shared.onGone = { [weak self] in self?.note("the Bluetooth link went"); self?.gone() }
-        Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            self.note("written \(self.written), from the pedal \(self.received), taken by the engine \(self.taken), stream \(self.notify ?? -1)")
-        }
+        Hub.shared.onGone = { [weak self] in self?.gone() }
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in self?.rest(true) }
+        center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in self?.rest(false) }
     }
 
     func start() {
@@ -119,17 +115,9 @@ final class Engine: NSObject, ObservableObject, WKScriptMessageHandler {
         lock.lock(); held = value; lock.unlock()
     }
 
-    private func note(_ text: String) {
-        print("[diag] \(String(format: "%.2f", ProcessInfo.processInfo.systemUptime)) \(text)")
-    }
-
-    /// Counts a packet, and shows the first ones.
-    private func count(_ counter: ReferenceWritableKeyPath<Engine, Int>, _ data: Data, _ what: String) {
-        lock.lock()
-        self[keyPath: counter] += 1
-        let n = self[keyPath: counter]
-        lock.unlock()
-        if n <= 8 { note("\(what) #\(n), \(data.count) bytes: \(data.prefix(16).map { String(format: "%02x", $0) }.joined(separator: " "))") }
+    /// A job for the engine: rest, or go on.
+    private func rest(_ on: Bool) {
+        stream(0)?.push(Data(#"{"id":0,"cmd":"fw_job","args":{"job":{"type":"rest","on":\#(on)}}}"#.utf8))
     }
 
     private func stream(_ id: Int32?) -> Frames? {
@@ -138,7 +126,6 @@ final class Engine: NSObject, ObservableObject, WKScriptMessageHandler {
     }
 
     private func gone() {
-        note("stream closed")
         lock.lock()
         attached = false
         let old = notify.flatMap { streams.removeValue(forKey: $0) }
@@ -151,7 +138,6 @@ final class Engine: NSObject, ObservableObject, WKScriptMessageHandler {
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let text = message.body as? String else { return }
-        if text.first != "{" { note("page: \(text)") }
         switch text {
         case "connect":
             setHeld(false)
@@ -192,8 +178,6 @@ final class Engine: NSObject, ObservableObject, WKScriptMessageHandler {
     }
 
     func call(_ op: String, _ args: Any, _ data: Data) throws -> Data {
-        if op == "ble_write" { count(\.written, data, "to the pedal") }
-        else if op.hasPrefix("ble_") && op != "ble_list" && op != "ble_available" { note("engine: \(op)") }
         switch op {
         case "ble_available": return try json(true)
         case "ble_list": return try json(pedal())
@@ -210,8 +194,7 @@ final class Engine: NSObject, ObservableObject, WKScriptMessageHandler {
             streams[nextStream] = Frames()
             notify = nextStream
             return try json(nextStream)
-        case "ble_write":
-            do { try onHub { Hub.shared.write(data, done: $0) } } catch { note("write failed: \(error.localizedDescription)"); throw error }
+        case "ble_write": try onHub { Hub.shared.write(data, done: $0) }
         case "midi_list", "serial_list", "hid_list": return try json([Any]())
         default: throw AppError("Not available on iPhone and iPad: \(op)")
         }
@@ -235,9 +218,7 @@ final class Engine: NSObject, ObservableObject, WKScriptMessageHandler {
     }
 
     func read(_ stream: Int32, _ timeoutMs: Int32, _ into: UnsafeMutablePointer<UInt8>, _ cap: Int) -> Int32 {
-        let n = self.stream(stream)?.read(timeoutMs, into: into, cap: cap) ?? -2
-        if stream != 0 && n > 0 { lock.lock(); taken += 1; lock.unlock() }
-        return n
+        self.stream(stream)?.read(timeoutMs, into: into, cap: cap) ?? -2
     }
 }
 

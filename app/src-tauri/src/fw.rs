@@ -59,8 +59,8 @@ use screen::SCREEN_EVERY;
 const IDS: [(u16, u16); 2] = [(0x3962, 0x2000), (0x1209, 0x0001)];
 /// How often the settings are read again (they can change on the pedal's own Settings page). Over Bluetooth less
 /// often: the reply is ~2 KB, over a second of what the module delivers (~1.5 KB/s), with the worker waiting.
-/// How long after the page's change to the presets the pedal's count of it may come.
-const PAGE_CHANGE: Duration = Duration::from_secs(3);
+/// With nothing to do and a link that wakes for jobs: how long a wait for the pedal may be.
+const IDLE_WAIT: Duration = Duration::from_millis(500);
 const SETTINGS_EVERY: Duration = Duration::from_secs(5);
 const SETTINGS_EVERY_BLE: Duration = Duration::from_secs(30);
 const SETTINGS_EVERY_SGEN: Duration = Duration::from_secs(600);
@@ -407,6 +407,8 @@ pub enum Job {
     #[serde(skip)]
     Ask { line: String, reply: mpsc::Sender<Result<Vec<String>, String>> },
     ClearMessage,
+    /// The app went behind another (`on`) or is back: the iPhone and iPad app (Engine.swift).
+    Rest { on: bool },
     /// The app is quitting: let go of the pedal (over Bluetooth: disconnect, so BlueZ isn't left holding it), then
     /// say so. Not from the frontend.
     #[serde(skip)]
@@ -561,6 +563,7 @@ impl Fw {
 
     pub fn send(&self, job: Job) {
         let _ = self.tx.lock().unwrap().send(job);
+        fw_ble::wake();
     }
 
     /// How to reach the pedal: a link over the other way is let go of, and the next try uses this.
@@ -656,9 +659,10 @@ struct Worker {
     /// In the iPhone and iPad app the page is the web Manager, which reads effects, `desc`, MIDI maps and theme colours
     /// itself and keeps its own settings: reading them here too only delays what the person does.
     page_reads: bool,
-    /// When the page last sent a change to the preset list: it shows that itself, so the pedal counting it
-    /// (`pgen=`) a moment later doesn't have all the presets read again.
-    page_changed: Option<Instant>,
+    /// The app is behind another: nothing is read or sent until it is back.
+    resting: bool,
+    /// The status fields the page has, so that only what changed goes to it.
+    sent_fields: BTreeMap<String, String>,
     /// The kept skins (read from disk at the first ask), those to ask the pedal for, and the keys already asked for on
     /// this connection.
     skins: Option<BTreeMap<String, fw_skin::Skin>>,
@@ -717,7 +721,8 @@ impl Worker {
             inbox: None,
             skins: None,
             page_reads: cfg!(target_os = "ios"),
-            page_changed: None,
+            resting: false,
+            sent_fields: BTreeMap::new(),
             skins_wanted: Default::default(),
             skins_asked: Default::default(),
             pending: Default::default(),
@@ -754,13 +759,29 @@ impl Worker {
     fn run(mut self, rx: Receiver<Job>) {
         self.inbox = Some(rx);
         loop {
+            if self.resting {
+                // (asleep until a job: the pedal isn't asked for anything)
+                let Some(rx) = &self.inbox else { return };
+                match rx.recv() {
+                    Ok(Job::Rest { on }) => self.resting = on,
+                    Ok(job) => self.pending.push_back(job),
+                    Err(_) => return,
+                }
+                continue;
+            }
             if self.link.is_none() {
                 self.connect();
             }
+            // (in the iPhone and iPad app one wait, on the pedal, which a job ends: nothing to poll for)
+            let one_wait = self.page_reads && self.link.is_some();
             let wait = if self.link.is_some() { 40 } else { 1000 };
             let Some(rx) = &self.inbox else { return };
             let next = match self.pending.pop_front() {
                 Some(job) => Ok(job),
+                None if one_wait => rx.try_recv().map_err(|e| match e {
+                    mpsc::TryRecvError::Empty => RecvTimeoutError::Timeout,
+                    mpsc::TryRecvError::Disconnected => RecvTimeoutError::Disconnected,
+                }),
                 None => rx.recv_timeout(Duration::from_millis(wait)),
             };
             match next {
@@ -775,6 +796,10 @@ impl Worker {
                         let _ = done.send(());
                         return;
                     }
+                    if let Some(on) = batch.iter().rev().find_map(|j| if let Job::Rest { on } = j { Some(*on) } else { None }) {
+                        batch.retain(|j| !matches!(j, Job::Rest { .. }));
+                        self.resting = on;
+                    }
                     if batch.iter().any(|j| matches!(j, Job::ViaChanged)) {
                         batch.retain(|j| !matches!(j, Job::ViaChanged));
                         let via = Via::of(self.shared.via.load(Ordering::SeqCst));
@@ -784,10 +809,30 @@ impl Worker {
                     }
                     self.batch(batch);
                 }
-                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Timeout) => {
+                    if one_wait {
+                        self.idle();
+                    }
+                }
                 Err(RecvTimeoutError::Disconnected) => return,
             }
-            self.poll(Duration::from_millis(15));
+            // (a command's replies were read as they came: the next one doesn't wait behind another read)
+            if !one_wait && !self.resting {
+                self.poll(Duration::from_millis(15));
+            }
+        }
+    }
+
+    /// [`Worker::poll`] for the one wait: sleeps until the pedal or a job has something.
+    fn idle(&mut self) {
+        if self.link.is_none() {
+            return;
+        }
+        fw_ble::set_idle_wait(IDLE_WAIT);
+        let r = self.with_link(|l| l.idle());
+        fw_ble::set_idle_wait(Duration::ZERO);
+        if r.is_err() || self.due().is_err() || self.fetch_skin().is_err() {
+            self.lost();
         }
     }
 
@@ -848,6 +893,7 @@ impl Worker {
                 self.skins_wanted.clear();
                 self.skins_asked.clear();
                 self.last_pgen = None;
+                self.sent_fields.clear();
                 self.last_sgen = None;
                 self.last_theme = None;
                 self.screen_sums.clear();
@@ -939,8 +985,8 @@ impl Worker {
         let pgen = fields.get("pgen").cloned();
         if pgen.is_some() {
             // build 131: the pedal counts its preset-list changes
-            let pages_own = self.page_changed.is_some_and(|t| t.elapsed() < PAGE_CHANGE);
-            if self.last_pgen.is_some() && pgen != self.last_pgen && !pages_own {
+            // (the web Manager doesn't follow this count: the 300 names again are work for the pedal)
+            if !self.page_reads && self.last_pgen.is_some() && pgen != self.last_pgen {
                 self.presets_due = true;
             }
         } else if let Some((p, e)) = &self.last_preset {
@@ -980,7 +1026,14 @@ impl Worker {
         self.last_btn = btn;
         let st = FwStatus { seq: self.seq, fields };
         *self.shared.status.lock().unwrap() = st.clone();
-        (self.sink)(Event::Status(st));
+        if !self.page_reads {
+            return (self.sink)(Event::Status(st));
+        }
+        let changed: BTreeMap<_, _> = st.fields.iter().filter(|&(k, v)| self.sent_fields.get(k) != Some(v)).map(|(k, v)| (k.clone(), v.clone())).collect();
+        self.sent_fields = st.fields;
+        if !changed.is_empty() {
+            (self.sink)(Event::Status(FwStatus { seq: st.seq, fields: changed }));
+        }
     }
 
     /// Lists and settings that may have changed on the pedal.
@@ -1594,9 +1647,6 @@ impl Worker {
                     let end = |l: &str| {
                         proto::is_reply_end(l) || l.starts_with(&head) || l.starts_with("params:") || l.starts_with("loopwave ") || proto::parse_themes(l).is_some()
                     };
-                    if self.page_reads && ["preset_", "folder_", "save "].iter().any(|p| cmd.starts_with(p)) {
-                        self.page_changed = Some(Instant::now());
-                    }
                     // (a reply cut short is no reply: half a list must not take the place of a whole one)
                     self.with_link(|l| l.command(&cmd, Duration::from_secs(4), end)).map(|lines| Ok(if lines.last().is_some_and(|l| end(l)) { lines } else { Vec::new() }))
                 }
@@ -1705,7 +1755,7 @@ impl Worker {
                 let _ = reply.send(r.map(|(_, plan)| plan));
                 None
             }),
-            Job::Midi { .. } | Job::Ask { .. } => Ok(None), // (above)
+            Job::Midi { .. } | Job::Ask { .. } | Job::Rest { .. } => Ok(None), // (above, and in `run`)
             Job::FlashCrc { regions, reply } => self.flash_crcs(&regions).map(|r| {
                 let _ = reply.send(r);
                 None
@@ -3508,19 +3558,45 @@ mod tests {
     }
 
     #[test]
-    fn the_pages_own_change_to_the_presets_reads_them_once() {
+    fn with_the_page_reading_only_changed_status_fields_go_to_it() {
         let mut r = rig();
         r.w.page_reads = true;
         r.status("preset=7 edited=0 pgen=1");
         r.w.poll(Duration::from_millis(5));
+        r.events.lock().unwrap().clear();
         r.got();
-        let (reply, rx) = mpsc::channel();
-        r.w.batch(vec![Job::Ask { line: "preset_name 7 New".into(), reply }]);
-        rx.recv().unwrap().unwrap();
-        r.status("preset=7 edited=0 pgen=2");
+        r.status("preset=7 edited=1 pgen=2");
         r.w.poll(Duration::from_millis(5));
         r.w.poll(Duration::from_millis(5));
-        assert_eq!(r.got(), ["preset_name 7 New"]);
+        let sent: Vec<_> = r.events.lock().unwrap().iter().filter_map(|e| match e { Event::Status(s) => Some(s.fields.clone()), _ => None }).collect();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].keys().collect::<Vec<_>>(), ["edited", "pgen"]);
+        assert!(r.got().is_empty(), "no presets read for the pedal's count");
+        assert_eq!(r.w.shared.status.lock().unwrap().fields["preset"], "7");
+    }
+
+    #[test]
+    fn resting_sends_and_reads_nothing_until_back() {
+        let mut r = rig();
+        r.w.page_reads = true;
+        r.got();
+        let (tx, rx) = mpsc::channel::<Job>();
+        let sim = r.sim.clone();
+        let w = r.w;
+        let h = std::thread::spawn(move || w.run(rx));
+        tx.send(Job::Rest { on: true }).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        sim.lock().unwrap().got.clear();
+        let (reply, answer) = mpsc::channel();
+        tx.send(Job::Ask { line: "version".into(), reply }).unwrap();
+        assert!(answer.recv_timeout(Duration::from_millis(200)).is_err());
+        assert!(sim.lock().unwrap().got.is_empty());
+        tx.send(Job::Rest { on: false }).unwrap();
+        answer.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+        let (done, d) = mpsc::channel();
+        tx.send(Job::Shutdown(done)).unwrap();
+        d.recv().unwrap();
+        h.join().unwrap();
     }
 
     #[test]

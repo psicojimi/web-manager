@@ -676,8 +676,9 @@ fn main() {
             }
             // the app's copy of each user slot's model, for backups
             opts.library = app.path().app_data_dir().ok().map(|d| d.join("user-slots"));
-            let hub = Hub::spawn(app.handle().clone(), opts);
-            app.manage(hub);
+            // (the stock firmware's engine: the iPhone and iPad app has no screen for it, and it wakes 20 times a second)
+            #[cfg(not(target_os = "ios"))]
+            app.manage(Hub::spawn(app.handle().clone(), opts));
             let fw = fw::Fw::spawn(app.handle().clone());
             fw.set_data_dir(data_dir(app.handle()));
             if let Ok(dir) = app.path().app_cache_dir() {

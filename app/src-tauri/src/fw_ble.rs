@@ -101,6 +101,8 @@ pub const WINDOW: u64 = 1024;
 const WRAP: u32 = 1 << 21;
 /// How long a write waits for room before giving the caller a `TimedOut` (it tries again).
 const WRITE_WAIT: Duration = Duration::from_millis(50);
+/// The port left unread this long wasn't being listened to.
+const NOT_LISTENING: Duration = Duration::from_secs(5);
 /// How long a read waits for bytes (as the serial port's timeout).
 const READ_WAIT: Duration = Duration::from_millis(20);
 /// No credit for this long while the window is full: one was lost (the pedal drops a message when its send ring stays
@@ -596,6 +598,30 @@ pub trait Midi: Send {
     fn recv(&mut self, wait: Duration) -> Io<Option<Vec<u8>>>;
 }
 
+type Waker = Box<dyn Fn() + Send>;
+static WAKER: std::sync::Mutex<Option<Waker>> = std::sync::Mutex::new(None);
+
+pub fn set_waker(waker: Option<Waker>) {
+    *WAKER.lock().unwrap() = waker;
+}
+
+/// A job was sent: a wait for the pedal ([`set_idle_wait`]) ends now.
+pub fn wake() {
+    if let Some(w) = WAKER.lock().unwrap().as_ref() {
+        w();
+    }
+}
+
+thread_local! {
+    static IDLE_WAIT: std::cell::Cell<Duration> = const { std::cell::Cell::new(Duration::ZERO) };
+}
+
+/// While the worker on this thread has nothing to do, a read may wait this long (zero: as usual). Only a link with a
+/// waker is safe to wait on for long.
+pub fn set_idle_wait(wait: Duration) {
+    IDLE_WAIT.set(wait);
+}
+
 /// Where numbered text stands.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Sync {
@@ -643,6 +669,8 @@ pub struct TunnelPort<M: Midi> {
     sync_wait: Duration,
     /// When anything last came from the pedal; `quiet_lost`: how long nothing may come ([`QUIET_LOST`]).
     heard: Instant,
+    /// The last read of the link.
+    pumped: Instant,
     quiet_lost: Duration,
     pacer: Pacer,
     /// Waiting for room since then, with no credit coming.
@@ -675,6 +703,7 @@ impl<M: Midi> TunnelPort<M> {
             sync: Sync::Unsynced,
             sync_wait: SYNC_WAIT,
             heard: Instant::now(),
+            pumped: Instant::now(),
             quiet_lost: QUIET_LOST,
             pacer: Pacer::default(),
             stalled: None,
@@ -832,11 +861,27 @@ impl<M: Midi> TunnelPort<M> {
         }
     }
 
+    /// Nothing to be sent or asked again on a timer: only the pedal or a job can bring work.
+    fn settled(&self) -> bool {
+        !matches!(self.sync, Sync::Waiting { .. })
+            && self.unanswered.is_empty()
+            && self.confirm_due.is_none()
+            && (!self.confirms || self.confirm_sent.is_none() || self.confirm_repeats >= CONFIRM_REPEATS)
+            && self.picker.as_ref().is_none_or(|p| p.gap_since.is_none())
+            && self.seq.asked.is_none_or(|(e, _)| e != self.seq.expected)
+            && self.seq.copies_since.is_none()
+    }
+
     /// Take what the link has, waiting up to `wait` for the first of it. Err: the link is gone.
     fn pump(&mut self, wait: Duration) -> Io<()> {
         if let Some(why) = &self.lost {
             return Err(Error::new(ErrorKind::BrokenPipe, why.clone()));
         }
+        // (not read for long, the app behind another: that says nothing about the pedal)
+        if self.pumped.elapsed() >= NOT_LISTENING {
+            self.heard = Instant::now();
+        }
+        self.pumped = Instant::now();
         let mut wait = wait;
         loop {
             match self.midi.recv(wait) {
@@ -966,7 +1011,9 @@ impl<M: Midi> TunnelPort<M> {
 
 impl<M: Midi> Read for TunnelPort<M> {
     fn read(&mut self, buf: &mut [u8]) -> Io<usize> {
-        if self.text.is_empty() && self.pump(READ_WAIT).is_err() {
+        // (longer only with nothing of the port's own waiting on a clock)
+        let wait = if self.settled() { IDLE_WAIT.get().max(READ_WAIT) } else { READ_WAIT };
+        if self.text.is_empty() && self.pump(wait).is_err() {
             return Ok(0); // gone: the worker takes 0 as unplugged
         }
         if self.text.is_empty() {
@@ -1032,6 +1079,8 @@ impl<M: Midi> Write for TunnelPort<M> {
 
 /// Bytes from the BLE link thread to the connected port.
 enum Inbox {
+    /// Nothing from the pedal: a job waits for the worker ([`wake`]).
+    Wake,
     Bytes(Vec<u8>),
     Lost(String),
 }
@@ -1136,6 +1185,7 @@ impl Central {
 
     fn try_open(&mut self, port: &str) -> Io<Box<dyn Port>> {
         let (tx, rx) = mpsc::channel();
+        let waker = tx.clone();
         self.seen.lock().unwrap().sink = Some(tx);
         if let Err(e) = self.ble.connect(port) {
             self.seen.lock().unwrap().sink = None;
@@ -1143,6 +1193,9 @@ impl Central {
         }
         let mut p = TunnelPort::new(BleMidi { ble: self.ble.clone(), rx });
         p.start()?;
+        set_waker(Some(Box::new(move || {
+            let _ = waker.send(Inbox::Wake);
+        })));
         Ok(Box::new(p))
     }
 }
@@ -1169,6 +1222,7 @@ impl Midi for BleMidi {
         };
         match r {
             Ok(Inbox::Bytes(b)) => Ok(Some(b)),
+            Ok(Inbox::Wake) => Ok(None),
             Ok(Inbox::Lost(why)) => Err(Error::new(ErrorKind::BrokenPipe, why)),
             Err(RecvTimeoutError::Timeout) => Ok(None),
             Err(RecvTimeoutError::Disconnected) => Err(Error::new(ErrorKind::BrokenPipe, "the Bluetooth connection dropped")),
@@ -1179,6 +1233,7 @@ impl Midi for BleMidi {
 impl Drop for BleMidi {
     fn drop(&mut self) {
         note("disconnecting");
+        set_waker(None);
         self.ble.disconnect();
     }
 }

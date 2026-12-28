@@ -48,6 +48,9 @@ function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<unknow
 
 const decode = (body: string) => new TextDecoder().decode(Uint8Array.from(atob(body), (c) => c.charCodeAt(0)));
 
+/** The same setting goes to the pedal at most this often. */
+const KEY_GAP_MS = 60;
+
 interface Command {
   line: string;
   key?: string;
@@ -63,6 +66,11 @@ export class EngineLink {
   private wanted = false;
   private queue: Command[] = [];
   private busy = false;
+  /** Disconnected by the person: a state sent before the engine let go doesn't count. */
+  private off = false;
+  /** When each setting was last sent. */
+  private sentAt = new Map<string, number>();
+  private later: ReturnType<typeof setTimeout> | null = null;
   /** Each list as the engine last gave it. */
   private seen = new Map<string, string>();
 
@@ -109,6 +117,7 @@ export class EngineLink {
   }
 
   private take(s: EngineState) {
+    if (s.connected && this.off) return;
     if (s.connected) {
       this.wanted = true;
       // (also after a lost connection: the page starts again from what the pedal reports now)
@@ -141,6 +150,7 @@ export class EngineLink {
   retryNow(): void {}
 
   async connect(): Promise<void> {
+    this.off = false;
     this.wanted = true;
     if (this.status === "connected") return;
     this.setStatus("connecting");
@@ -148,6 +158,7 @@ export class EngineLink {
   }
 
   disconnect(): void {
+    this.off = true;
     this.wanted = false;
     host!.postMessage("disconnect");
     this.drop();
@@ -180,7 +191,19 @@ export class EngineLink {
   private pump() {
     if (this.busy || this.status !== "connected" || !this.queue.length) return;
     const first = this.queue.findIndex((c) => !c.background);
-    const [c] = this.queue.splice(Math.max(first, 0), 1);
+    const at = Math.max(first, 0);
+    const key = this.queue[at].key;
+    // (a knob being turned: no more often than the pedal needs, its sound comes first)
+    const wait = key ? (this.sentAt.get(key) ?? -KEY_GAP_MS) + KEY_GAP_MS - Date.now() : 0;
+    if (wait > 0) {
+      this.later ??= setTimeout(() => {
+        this.later = null;
+        this.pump();
+      }, wait);
+      return;
+    }
+    const [c] = this.queue.splice(at, 1);
+    if (key) this.sentAt.set(key, Date.now());
     this.busy = true;
     const sent = Date.now();
     invoke("fw_ask", { line: c.line })

@@ -352,8 +352,11 @@ function takeStatus(parsed: Record<string, string>) {
 
 /** The lists as the engine read them. */
 function takeLists({ folders, version, ...lists }: Partial<EngineState>) {
+  const { settings } = lists;
   updateState({
     ...lists,
+    // (a setting on its way to the pedal keeps what the person set)
+    ...(settings && { settings: Object.fromEntries(Object.entries(settings).map(([k, v]) => [k, holds.has(k) ? (state.settings[k] ?? v) : v])) }),
     ...(folders && { folders: folders.length ? folders : null }),
     ...(version != null && { version: version.replace(/ model=.*/, "").trim() }),
   });

@@ -119,6 +119,18 @@ impl Link {
         if self.slow { usb * 2 + Duration::from_secs(4) } else { usb }
     }
 
+    /// One wait for whatever the port brings next, however long it lets itself wait.
+    pub(super) fn idle(&mut self) -> Io<()> {
+        let mut tmp = [0u8; 4096];
+        match self.port.read(&mut tmp) {
+            Ok(0) => return Err(std::io::Error::new(ErrorKind::BrokenPipe, "pedal disconnected")),
+            Ok(n) => self.buf.extend_from_slice(&tmp[..n]),
+            Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::Interrupted | ErrorKind::WouldBlock) => {}
+            Err(e) => return Err(e),
+        }
+        self.read(Duration::ZERO, |_| false).map(|_| ())
+    }
+
     /// Lines other than status lines, for up to `wait`, stopping after one that `done` accepts.
     pub(super) fn read(&mut self, wait: Duration, mut done: impl FnMut(&str) -> bool) -> Io<Vec<String>> {
         let mut end = Instant::now() + wait;
