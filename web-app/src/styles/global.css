@@ -4261,3 +4261,57 @@ svg {
 .engine .chain .node-active .tile:not(:has(.pedal)) {
   box-shadow: 0 0 14px 2px var(--mod);
 }
+
+/* each block's light, over it: the chain's one switch (filled and lit: on; hollow: off). Its own room, 44px, so a finger
+   on it is not on the pedal, which opens the block and is dragged */
+.engine .chain-row {
+  padding-top: 50px;
+}
+.engine .lane {
+  padding-top: 44px;
+}
+.engine .lanes {
+  margin-bottom: 38px;
+}
+.engine .lanes::before,
+.engine .lanes::after {
+  top: calc(var(--tile) / 2 + 43px);
+}
+.engine .chain .node .tile-led {
+  top: -44px;
+  right: auto;
+  bottom: auto;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  opacity: 1;
+}
+.engine .chain .node .tile-led::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 26px;
+  height: 10px;
+  margin: -5px 0 0 -13px;
+  border-radius: 5px;
+  box-shadow: 0 0 12px 3px var(--mod);
+  opacity: 0;
+}
+.engine .chain .node-on .tile-led::before {
+  opacity: 0.8;
+}
+.engine .chain .node .tile-led::after {
+  width: 22px;
+  height: 6px;
+  border: 1.5px solid var(--text-3);
+  border-radius: 3px;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+.engine .chain .node-on .tile-led::after {
+  border-color: var(--mod);
+  background: var(--mod);
+}
