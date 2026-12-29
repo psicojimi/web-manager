@@ -3921,3 +3921,9 @@ svg {
 .lib-error {
   color: var(--c-amp);
 }
+.lib-full {
+  width: 100%;
+}
+.lib-value {
+  width: 90px;
+}

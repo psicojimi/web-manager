@@ -8,7 +8,7 @@ import { MidiPage } from "../midi/Midi";
 import { nativeApp } from "../nativeApp";
 import { onMac } from "../desktop/tauri";
 import { MacPanel } from "./Mac";
-import { PedalColours } from "./MacExtras";
+import { ButtonMap, PedalColours, PerPreset, ResetAll } from "./MacExtras";
 import { useMedia, WIDE } from "../ui/hooks";
 import { currentTheme, saveTheme, THEMES } from "../ui/theme";
 import { MemoryPage } from "./Memory";
@@ -331,11 +331,14 @@ export function SettingsView() {
       ) : group ? (
         <>
           {group.group.page === "cc" && <MidiPage />}
+          {onMac && group.group.page === "reset" && <ResetAll />}
           <div className="settings">
             {group.settings.map((s) => (
               <PedalSetting key={settingId(s)} setting={s} />
             ))}
           </div>
+          {onMac && group.group.page === "buttons" && <ButtonMap />}
+          {onMac && group.group.page === "footswitches" && <PerPreset />}
         </>
       ) : open === "look" ? (
         <Look />

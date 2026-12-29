@@ -7,6 +7,12 @@ import { invoke } from "./tauri";
 
 export type Kind = "nam" | "ir";
 
+export interface FsEntry {
+  key: string;
+  first: number;
+  second: number;
+}
+
 export interface Module {
   num: number;
   id: string;
@@ -34,6 +40,9 @@ export interface Pedal {
     notes: string[];
   } | null;
   restartNeeded: boolean;
+  settings: Record<string, number>;
+  keys: string[];
+  fsMap: (FsEntry | null)[] | null;
   themeColors: { name: string; colors: [string, string | null][] } | null;
 }
 
@@ -51,6 +60,9 @@ export const NO_PEDAL: Pedal = {
   message: null,
   packPreview: null,
   restartNeeded: false,
+  settings: {},
+  keys: [],
+  fsMap: null,
   themeColors: null,
 };
 
