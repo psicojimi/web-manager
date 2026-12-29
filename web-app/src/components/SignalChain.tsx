@@ -1,7 +1,7 @@
 import { inEngine } from "../engine/engineLink";
 import { PHONE, useMedia } from "../ui/hooks";
 import { MagnifyingGlassIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
-import AllEffects from "./AllEffects";
+import AllEffects, { AddBlock } from "./AllEffects";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { meterFrac, parseLvb } from "../fw/fwLevels";
 import { CHAIN_MAX, instBlock, ROW_MAX, type InstId } from "../fw/fwParams";
@@ -130,7 +130,8 @@ export default function SignalChain({ chain }: { chain: Chain }) {
   const addButton = (lane: Lane) => (
     <button
       className="add-tile"
-      disabled={!connected || chain.full}
+      // (the single app: with the chain full it opens all the same, and says why)
+      disabled={!connected || (!inEngine && chain.full)}
       title={chain.full ? `A chain holds ${CHAIN_MAX} blocks at most` : "Add a block"}
       aria-label={lane ? `Add a block to row ${lane === 1 ? "A" : "B"}` : "Add a block"}
       onClick={() => setAdding(lane)}
@@ -161,9 +162,15 @@ export default function SignalChain({ chain }: { chain: Chain }) {
               Paste {clip.name}
             </button>
           )}
-          <button className="icon-btn" aria-label="Search all effects" title="Search all effects" disabled={!connected} onClick={() => setSearching(true)}>
-            <MagnifyingGlassIcon size={17} />
-          </button>
+          {inEngine ? (
+            <button className="icon-btn" aria-label="Add an effect or block" title="Add an effect or block" disabled={!connected} onClick={() => setAdding(0)}>
+              <PlusIcon size={17} weight="bold" />
+            </button>
+          ) : (
+            <button className="icon-btn" aria-label="Search all effects" title="Search all effects" disabled={!connected} onClick={() => setSearching(true)}>
+              <MagnifyingGlassIcon size={17} />
+            </button>
+          )}
           {free && order.length > 0 && (
             <button className="icon-btn" aria-label="Clear the chain" title="Clear the chain" disabled={!connected} onClick={() => setClearing(true)}>
               <TrashIcon size={17} />
@@ -210,7 +217,8 @@ export default function SignalChain({ chain }: { chain: Chain }) {
       <DragGhost drag={drag} name={drag ? names[drag.id] : ""} />
 
       {searching && <AllEffects chain={chain} onClose={() => setSearching(false)} />}
-      {adding != null && (
+      {adding != null && inEngine && <AddBlock chain={chain} lane={adding} onClose={() => setAdding(null)} />}
+      {adding != null && !inEngine && (
         <Sheet title={adding ? `Add to row ${adding === 1 ? "A" : "B"}` : "Add a block"} onClose={() => setAdding(null)}>
           <div className="add-grid">
             {chain.addOptions(adding).map((o) => (
