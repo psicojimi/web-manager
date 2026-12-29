@@ -3866,3 +3866,58 @@ svg {
     justify-self: start;
   }
 }
+
+/* ---- the Mac's Library (views/Library.tsx) ---- */
+.library,
+.lib-form,
+.lib-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.library {
+  gap: 12px;
+}
+.lib-tabs {
+  align-self: flex-start;
+}
+.lib-tabs button {
+  padding-inline: 14px;
+}
+.lib-bar,
+.lib-activity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lib-search {
+  flex: 1;
+  min-width: 160px;
+}
+.lib-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+}
+.lib-row > b {
+  color: var(--accent);
+}
+.lib-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lib-row small {
+  color: var(--text-3);
+}
+.lib-activity progress {
+  flex: 1;
+}
+.lib-error {
+  color: var(--c-amp);
+}

@@ -1,0 +1,509 @@
+/** The Mac's Library: models and IRs (with TONE3000), effect modules, and copies of the pedal's data. */
+import { useEffect, useState } from "react";
+import { ConfirmSheet } from "../components/Sheet";
+import Sheet from "../components/Sheet";
+import * as lib from "../desktop/library";
+import type { Kind, Module, Pedal } from "../desktop/library";
+import { invoke, listen } from "../desktop/tauri";
+
+type Ask = { title: string; text: string; yes: string; go: () => void };
+type Importing = { kind: Kind; slot: number; path: string; replaces: string | null };
+type Tab = "models" | "effects" | "backups";
+const TABS: [Tab, string][] = [
+  ["models", "Models & IRs"],
+  ["effects", "Effects"],
+  ["backups", "Backups"],
+];
+const two = (i: number) => String(i + 1).padStart(2, "0");
+
+function Segmented<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: [T, string][]; onPick: (v: T) => void }) {
+  return (
+    <div className="segmented lib-tabs" role="tablist" aria-label={label}>
+      {options.map(([id, text]) => (
+        <button key={id} role="tab" aria-selected={value === id} onClick={() => onPick(id)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A name to type, then one button. */
+function NameSheet({ title, text, yes, from, onYes, onClose }: { title: string; text: string; yes: string; from: Promise<string> | string; onYes: (name: string) => void; onClose: () => void }) {
+  const [name, setName] = useState(typeof from === "string" ? from : null);
+  const [problem, setProblem] = useState("");
+  useEffect(() => {
+    if (typeof from !== "string") from.then(setName, (e) => setProblem(String(e)));
+  }, []);
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <form
+        className="lib-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!name?.trim() || problem) return;
+          onYes(name.trim());
+          onClose();
+        }}
+      >
+        <p className="sheet-text">{problem || text}</p>
+        <input className="input" aria-label="Name" maxLength={31} value={name ?? ""} placeholder={name == null && !problem ? "Reading the file…" : "Name"} disabled={name == null} onChange={(e) => setName(e.target.value)} />
+        <div className="sheet-actions">
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={!name?.trim() || !!problem}>
+            {yes}
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+interface Tone {
+  title: string;
+  creator: string;
+  license: string;
+  models: { id: string; name: string; size: string; url: string }[];
+}
+
+/** TONE3000: picked in the browser, downloaded, then shown in the import preview. */
+function Tone3000({ kind, onClose }: { kind: Kind; onClose: () => void }) {
+  const [tone, setTone] = useState<Tone | null>(null);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [state, setState] = useState("Choose a tone in the browser window that opens…");
+  useEffect(() => {
+    let done = false;
+    invoke<Tone>("t3k_pick", { kind }).then(
+      (t) => {
+        done = true;
+        setTone(t);
+        setChosen(new Set(t.models.map((m) => m.id)));
+        setState("");
+      },
+      (e) => setState(String(e)),
+    );
+    return () => void (done || invoke("t3k_cancel"));
+  }, []);
+  const bring = async () => {
+    setState("Downloading…");
+    try {
+      const folder = await invoke<string>("t3k_download", { kind, title: tone!.title, models: tone!.models.filter((m) => chosen.has(m.id)) });
+      await lib.job({ type: "previewPacks", paths: [folder] });
+      onClose();
+    } catch (e) {
+      setState(String(e));
+    }
+  };
+  return (
+    <Sheet title="TONE3000" onClose={onClose}>
+      {tone && (
+        <>
+          <p className="sheet-text">
+            {tone.title} by {tone.creator} ({tone.license})
+          </p>
+          <div className="lib-list">
+            {tone.models.map((m) => (
+              <label key={m.id} className="lib-row">
+                <input type="checkbox" checked={chosen.has(m.id)} onChange={() => setChosen((c) => new Set(c.has(m.id) ? [...c].filter((x) => x !== m.id) : [...c, m.id]))} />
+                <span className="lib-name">{m.name}</span>
+                <small>{m.size}</small>
+              </label>
+            ))}
+          </div>
+        </>
+      )}
+      <p className="sheet-text" role="status">
+        {state}
+      </p>
+      <div className="sheet-actions">
+        <button className="btn" onClick={onClose}>
+          Cancel
+        </button>
+        {tone && (
+          <button className="btn btn-primary" disabled={!chosen.size || state === "Downloading…"} onClick={() => void bring()}>
+            Download
+          </button>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+/** What importing the picked files would do: the one question before it. */
+function PackPreview({ p }: { p: Pedal }) {
+  const pv = p.packPreview;
+  if (!pv) return null;
+  const saves = pv.items.filter((i) => i.action === "save").length;
+  const close = () => void lib.job({ type: "closePreview" });
+  const does = { save: "into", skip: "already in", dup: "repeated", full: "no free slot" };
+  return (
+    <Sheet title="Import" onClose={close}>
+      <div className="lib-list">
+        {pv.items.map((i, n) => (
+          <div key={n} className="lib-row">
+            <span className="lib-name">{i.display}</span>
+            <small>
+              {i.kind.toUpperCase()} · {does[i.action]}
+              {i.slot != null && ` ${two(i.slot)}`}
+            </small>
+          </div>
+        ))}
+      </div>
+      {pv.notes.map((n) => (
+        <p key={n} className="sheet-text">
+          {n}
+        </p>
+      ))}
+      <div className="sheet-actions">
+        <button className="btn" onClick={close}>
+          Cancel
+        </button>
+        <button className="btn btn-primary" disabled={!saves || p.busy != null} onClick={() => void lib.job({ type: "bulkImport", paths: pv.paths, renames: pv.renames })}>
+          Import {saves}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+function Models({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
+  const [kind, setKind] = useState<Kind>("nam");
+  const [query, setQuery] = useState("");
+  const [importing, setImporting] = useState<Importing | null>(null);
+  const [renaming, setRenaming] = useState<{ slot: number; name: string } | null>(null);
+  const [t3k, setT3k] = useState(false);
+  const busy = p.busy != null || !p.connected;
+  const slots = kind === "nam" ? p.namSlots : p.irSlots;
+  const what = kind === "nam" ? "model" : "IR";
+  const q = query.trim().toLowerCase();
+  const files = kind === "nam" ? ["nam"] : ["wav"];
+  const importInto = async (slot: number) => {
+    const [path] = await lib.pick(files);
+    if (path) setImporting({ kind, slot, path, replaces: slots[slot] });
+  };
+  const usb = p.transport === "usb";
+  return (
+    <>
+      <div className="lib-bar">
+        <Segmented
+          label="Kind"
+          value={kind}
+          options={[
+            ["nam", "NAM"],
+            ["ir", "IR"],
+          ]}
+          onPick={setKind}
+        />
+        <input className="input lib-search" type="search" aria-label="Search" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
+      </div>
+      <div className="lib-bar">
+        <button className="btn btn-primary" disabled={busy} onClick={() => void lib.pick(["zip", "nam", "wav"], true).then((paths) => void (paths.length && lib.job({ type: "previewPacks", paths })))}>
+          Import files…
+        </button>
+        <button className="btn" disabled={busy} onClick={() => void lib.pick([], true, true).then((paths) => void (paths.length && lib.job({ type: "previewPacks", paths })))}>
+          Import folder…
+        </button>
+        <button className="btn" disabled={busy} onClick={() => setT3k(true)}>
+          TONE3000…
+        </button>
+        <button className="btn" disabled={busy} title="Plays it without saving it: gone after a power cycle" onClick={() => void lib.pick(files).then(([path]) => void (path && lib.job({ type: "import", kind, slot: null, path, name: null })))}>
+          Try a file…
+        </button>
+        {kind === "nam" && p.namLight.some((l, i) => l === false && slots[i]) && (
+          <button className="btn" disabled={busy || !usb} onClick={() => void lib.job({ type: "makeLightAll" })}>
+            Make all fitted filters
+          </button>
+        )}
+      </div>
+      <p className="setting-hint">Drop .nam, .wav, .zip or folders on the window to import them.</p>
+      <div className="lib-list">
+        {slots.length === 0 && <p className="empty">The pedal hasn't sent its list yet.</p>}
+        {slots.map((name, i) =>
+          q && !name?.toLowerCase().includes(q) ? null : (
+            <div key={i} className="lib-row">
+              <b>{two(i)}</b>
+              <span className="lib-name">{name ?? "Empty"}</span>
+              {kind === "nam" && name && p.namLight[i] === false && (
+                <button className="btn btn-quiet" disabled={busy || !usb} onClick={() => void lib.job({ type: "makeLight", slot: i })}>
+                  Fitted filter
+                </button>
+              )}
+              {name && (
+                <button className="btn btn-quiet" disabled={busy || lib.buildOf(p.version) < 139} onClick={() => setRenaming({ slot: i, name })}>
+                  Rename
+                </button>
+              )}
+              <button className="btn btn-quiet" disabled={busy} onClick={() => void importInto(i)}>
+                {name ? "Replace…" : "Import…"}
+              </button>
+              {name && (
+                <button
+                  className="btn btn-quiet"
+                  disabled={busy}
+                  onClick={() => ask({ title: `Delete ${name}?`, text: `Presets that use this ${what} load nothing in its place.`, yes: "Delete", go: () => void lib.job({ type: "delete", kind, slot: i }) })}
+                >
+                  Delete
+                </button>
+              )}
+            </div>
+          ),
+        )}
+      </div>
+      {importing && (
+        <NameSheet
+          title={importing.replaces ? `Replace slot ${two(importing.slot)}` : `Import into slot ${two(importing.slot)}`}
+          text={importing.replaces ? `It replaces ${importing.replaces}: presets that use this slot play the new one.` : lib.fileName(importing.path)}
+          yes={importing.replaces ? "Replace" : "Import"}
+          from={invoke<string>("fw_import_name", { kind: importing.kind, path: importing.path })}
+          onYes={(name) => void lib.job({ type: "import", kind: importing.kind, slot: importing.slot, path: importing.path, name })}
+          onClose={() => setImporting(null)}
+        />
+      )}
+      {renaming && (
+        <NameSheet title="Rename" text={`Slot ${two(renaming.slot)}`} yes="Rename" from={renaming.name} onYes={(name) => void lib.job({ type: "renameSlot", kind, slot: renaming.slot, name })} onClose={() => setRenaming(null)} />
+      )}
+      {t3k && <Tone3000 kind={kind} onClose={() => setT3k(false)} />}
+    </>
+  );
+}
+
+interface Offered {
+  id: string;
+  name: string;
+  author?: string;
+  description?: string;
+  offer: "install" | "update" | "installed" | "needsFirmware";
+}
+
+/** Ask before modules are sent: what each file is, or why it can't go. */
+export async function askInstall(paths: string[], ask: (a: Ask) => void) {
+  const read = await Promise.all(
+    paths.map((path) =>
+      invoke<{ name: string; version: number; blocked: string | null }>("fw_fx_inspect", { path }).then(
+        (f) => ({ path, ok: !f.blocked, line: f.blocked ? `${f.name}: ${f.blocked}` : `${f.name}, version ${f.version}` }),
+        (e) => ({ path, ok: false, line: `${lib.fileName(path)}: ${e}` }),
+      ),
+    ),
+  );
+  const good = read.filter((r) => r.ok).map((r) => r.path);
+  ask({
+    title: good.length ? `Install ${good.length === 1 ? "this effect" : `${good.length} effects`}?` : "Nothing to install",
+    text: read.map((r) => r.line).join(". "),
+    yes: good.length ? "Install" : "Close",
+    go: () => {
+      if (good.length === 1) void lib.job({ type: "fxInstall", path: good[0] });
+      else if (good.length) void lib.job({ type: "fxInstallMany", paths: good });
+    },
+  });
+}
+
+function Effects({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
+  const [view, setView] = useState<"pedal" | "online">("pedal");
+  const [query, setQuery] = useState("");
+  const [online, setOnline] = useState<{ effects: Offered[]; error: string | null } | null>(null);
+  const [error, setError] = useState("");
+  const usb = p.transport === "usb";
+  const busy = p.busy != null || !usb;
+  const q = query.trim().toLowerCase();
+  const hit = (...t: (string | undefined)[]) => !q || t.some((s) => s?.toLowerCase().includes(q));
+  const installed = JSON.stringify(p.modules?.map((m) => [m.id, m.ver]));
+  useEffect(() => {
+    if (view === "online") void invoke<{ effects: Offered[]; error: string | null }>("fx_library", { refresh: false, channel: null }).then(setOnline, (e) => setError(String(e)));
+  }, [view, installed]);
+  const fetch = async (e: Offered) => {
+    setError("");
+    try {
+      const got = await invoke<{ path: string }>("fx_library_fetch", { id: e.id });
+      await askInstall([got.path], ask);
+    } catch (x) {
+      setError(`${e.name}: ${x}`);
+    }
+  };
+  const remove = (m: Module) =>
+    ask({ title: `Delete ${m.name}?`, text: "Presets that use it play that block without it until it's installed again.", yes: "Delete", go: () => void lib.job({ type: "fxDelete", num: m.num }) });
+  return (
+    <>
+      <div className="lib-bar">
+        <Segmented
+          label="Effects"
+          value={view}
+          options={[
+            ["pedal", "On the pedal"],
+            ["online", "Online library"],
+          ]}
+          onPick={setView}
+        />
+        <input className="input lib-search" type="search" aria-label="Search effects" placeholder="Search effects" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <button className="btn btn-primary" disabled={busy} onClick={() => void lib.pick(["osfx"], true).then((paths) => void (paths.length && askInstall(paths, ask)))}>
+          Install file…
+        </button>
+      </div>
+      <p className="setting-hint">{usb ? "Drop .osfx files on the window to install them." : "Installing and deleting effects needs the USB cable."}</p>
+      {(error || (view === "online" && online?.error)) && <p className="setting-hint">{error || online?.error}</p>}
+      <div className="lib-list">
+        {view === "pedal"
+          ? (p.modules ?? [])
+              .filter((m) => m.where !== "replaced" && hit(m.name, m.id))
+              .map((m) => (
+                <div key={`${m.num}|${m.where}`} className="lib-row">
+                  <span className="lib-name">{m.name}</span>
+                  <small>{m.where === "installed" ? `installed · v${m.ver}` : m.where === "hidden" ? "removed" : "built in"}</small>
+                  {m.where === "hidden" ? (
+                    <button className="btn btn-quiet" disabled={busy} onClick={() => void lib.job({ type: "fxRestore", num: m.num })}>
+                      Install
+                    </button>
+                  ) : (
+                    <button className="btn btn-quiet" disabled={busy || !m.id} onClick={() => remove(m)}>
+                      Delete
+                    </button>
+                  )}
+                </div>
+              ))
+          : (online?.effects ?? [])
+              .filter((e) => hit(e.name, e.id, e.author, e.description))
+              .map((e) => (
+                <div key={e.id} className="lib-row">
+                  <span className="lib-name">
+                    {e.name}
+                    <small>{e.description}</small>
+                  </span>
+                  {e.offer === "install" || e.offer === "update" ? (
+                    <button className="btn" disabled={busy} onClick={() => void fetch(e)}>
+                      {e.offer === "update" ? "Update" : "Install"}
+                    </button>
+                  ) : (
+                    <small>{e.offer === "installed" ? "installed" : "needs newer firmware"}</small>
+                  )}
+                </div>
+              ))}
+        {view === "pedal" && p.modules == null && <p className="empty">The pedal hasn't sent its effects (they need Open Stomp build 77 or later).</p>}
+      </div>
+    </>
+  );
+}
+
+interface Backup {
+  id: string;
+  file: string;
+  path: string;
+  valid: boolean;
+  problem: string | null;
+  meta: { created: string; model: string | null; summary: { presets: unknown[]; nam: unknown[]; ir: unknown[] } } | null;
+}
+
+const holds = (m: NonNullable<Backup["meta"]>) => `${m.summary.presets.length} presets · ${m.summary.nam.length} NAM · ${m.summary.ir.length} IR`;
+const when = (s: string) => (Number.isNaN(Date.parse(s)) ? s : new Date(s).toLocaleString());
+
+function Backups({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
+  const [list, setList] = useState<Backup[]>([]);
+  const [error, setError] = useState("");
+  const save = lib.dataBlocked(p, 66);
+  const put = lib.dataBlocked(p, 67);
+  const busy = p.busy != null || p.restartNeeded;
+  // (again when a job ends: a new backup)
+  useEffect(() => {
+    if (p.busy == null) void invoke<Backup[]>("fw_data_list").then(setList, (e) => setError(String(e)));
+  }, [p.busy == null]);
+  const restore = async (path: string) => {
+    setError("");
+    try {
+      const c = await invoke<{ file: string; meta: NonNullable<Backup["meta"]>; sameUnit: boolean | null; sameModel: boolean | null; blocked: string | null }>("fw_data_check", { path });
+      if (c.blocked) return setError(c.blocked);
+      const other = c.sameModel === false ? "IT IS FROM A DIFFERENT PEDAL MODEL. " : c.sameUnit === false ? "It was made on another pedal. " : c.sameUnit == null ? "The pedal can't say whether this backup is its own. " : "";
+      ask({
+        title: "Put this backup back?",
+        text: `${other}All of the pedal's NAM and IR slots, presets and settings are replaced with ${when(c.meta.created)} (${holds(c.meta)}). Then switch the pedal off and on.`,
+        yes: "Restore",
+        go: () => void lib.job({ type: "dataRestore", path, allowOther: other !== "" }),
+      });
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+  return (
+    <>
+      <div className="lib-bar">
+        <button className="btn btn-primary" disabled={!!save || busy} onClick={() => void lib.job({ type: "dataBackup" })}>
+          Back up everything
+        </button>
+        <button className="btn" disabled={!!put || busy} onClick={() => void lib.pick(["osdata"]).then(([path]) => void (path && restore(path)))}>
+          Restore from file…
+        </button>
+        <button className="btn btn-quiet" onClick={() => void invoke("fw_data_open_folder")}>
+          Open folder
+        </button>
+      </div>
+      {(save || error) && <p className="setting-hint">{error || save}</p>}
+      <div className="lib-list">
+        {list.length === 0 && <p className="empty">No backups yet.</p>}
+        {list.map((d) => (
+          <div key={d.id} className="lib-row">
+            <span className="lib-name">
+              {d.meta ? when(d.meta.created) : d.file}
+              <small>{d.meta ? holds(d.meta) : d.problem}</small>
+            </span>
+            {d.valid && (
+              <button className="btn" disabled={!!put || busy} onClick={() => void restore(d.path)}>
+                Restore…
+              </button>
+            )}
+            <button className="btn btn-quiet" onClick={() => void invoke("fw_data_reveal", { id: d.id })}>
+              Show in Finder
+            </button>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+export function LibraryView() {
+  const p = lib.usePedal();
+  const [tab, setTab] = useState<Tab>("models");
+  const [asked, setAsked] = useState<Ask | null>(null);
+  // files dropped on the window: the same as choosing them
+  useEffect(() => {
+    const off = listen("tauri://drag-drop", (payload) => {
+      const { effects, models } = lib.sortDrop((payload as { paths: string[] }).paths);
+      if (effects.length) {
+        setTab("effects");
+        void askInstall(effects, setAsked);
+      } else if (models.length) {
+        setTab("models");
+        void lib.job({ type: "previewPacks", paths: models });
+      }
+    });
+    return () => void off.then((stop) => stop());
+  }, []);
+  return (
+    <section className="panel library" aria-label="Library">
+      <Segmented label="Library" value={tab} options={TABS} onPick={setTab} />
+      {p.restartNeeded && (
+        <div className="banner" role="alert">
+          Switch the pedal off and on now: until then it doesn't save its settings.
+        </div>
+      )}
+      {(p.busy || p.message) && (
+        <div className="lib-activity" role="status">
+          <span className={p.message?.error && !p.busy ? "lib-error" : ""}>{p.busy ? `${p.busy}…` : p.message?.text}</span>
+          {p.busy && p.progress && <progress value={p.progress[0]} max={p.progress[1] || 1} />}
+          {p.busy && p.cancellable && (
+            <button className="btn" onClick={() => void lib.cancelJob()}>
+              Stop
+            </button>
+          )}
+          {!p.busy && (
+            <button className="btn btn-quiet" onClick={() => void lib.job({ type: "clearMessage" })}>
+              Dismiss
+            </button>
+          )}
+        </div>
+      )}
+      {tab === "models" ? <Models p={p} ask={setAsked} /> : tab === "effects" ? <Effects p={p} ask={setAsked} /> : <Backups p={p} ask={setAsked} />}
+      <PackPreview p={p} />
+      {asked && <ConfirmSheet title={asked.title} text={asked.text} yes={asked.yes} onYes={asked.go} onClose={() => setAsked(null)} />}
+    </section>
+  );
+}

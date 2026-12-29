@@ -11,6 +11,8 @@ type Page = { engine?: { event(name: string, body: string): void; reply(id: numb
 const tauri: Tauri | undefined = typeof window === "undefined" ? undefined : (window as { __TAURI__?: Tauri }).__TAURI__;
 export const onMac = tauri != null;
 
+export const listen = (name: string, cb: (payload: unknown) => void) => tauri!.event.listen(name, (e) => cb(e.payload)) as Promise<() => void>;
+
 export const invoke = <T>(cmd: string, args?: Record<string, unknown>) => tauri!.core.invoke(cmd, args) as Promise<T>;
 
 const encode = (v: unknown) => btoa(Array.from(new TextEncoder().encode(typeof v === "string" ? v : JSON.stringify(v)), (b) => String.fromCharCode(b)).join(""));

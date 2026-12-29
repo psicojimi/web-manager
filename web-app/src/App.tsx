@@ -3,6 +3,7 @@ import { onMac } from "./desktop/tauri";
 import { MacPanel } from "./views/Mac";
 import {
   BatteryHighIcon,
+  BooksIcon,
   BatteryLowIcon,
   CassetteTapeIcon,
   DownloadSimpleIcon,
@@ -24,6 +25,7 @@ import { MidiLayer } from "./midi/Midi";
 import { PHONE, SIDEBAR, useMedia } from "./ui/hooks";
 import { PedalSheet, STATUS_LABELS, Welcome } from "./views/Connect";
 import { LeaveSheet, PresetList, PresetsView } from "./views/Presets";
+import { LibraryView } from "./views/Library";
 import { LiveView } from "./views/Live";
 import { ScreenView } from "./views/Screen";
 import { SettingsView } from "./views/Settings";
@@ -39,6 +41,7 @@ const VIEWS: Record<FwTab, () => React.ReactNode> = {
   mixer: MixerView,
   screen: ScreenView,
   settings: SettingsView,
+  library: LibraryView,
 };
 
 type Page = { id: FwTab; label: string; Icon: typeof WaveformIcon };
@@ -46,6 +49,7 @@ const SOUND: Page = { id: "sound", label: "Sound", Icon: WaveformIcon };
 const PRESETS: Page = { id: "presets", label: "Presets", Icon: StackIcon };
 const MIXER: Page = { id: "mixer", label: "Mixer", Icon: FadersIcon };
 const SETTINGS: Page = { id: "settings", label: "Settings", Icon: GearSixIcon };
+const LIBRARY: Page = { id: "library", label: "Library", Icon: BooksIcon };
 const SCREEN: Page = { id: "screen", label: "Screen", Icon: MonitorIcon };
 const TOOLS: Page[] = [
   { id: "tuner", label: "Tuner", Icon: GaugeIcon },
@@ -93,7 +97,7 @@ function TopBar({ tab, editing }: { tab: FwTab; editing: boolean }) {
         </div>
       )}
       <nav className="top-nav" aria-label="Pages">
-        {[SOUND, ...(inEngine && !listed ? [PRESETS] : []), ...TOOLS, MIXER, ...(usb || tab === "screen" ? [SCREEN] : []), SETTINGS].map(({ id, label, Icon }) => (
+        {[SOUND, ...(onMac ? [LIBRARY] : []), ...(inEngine && !listed ? [PRESETS] : []), ...TOOLS, MIXER, ...(usb || tab === "screen" ? [SCREEN] : []), SETTINGS].map(({ id, label, Icon }) => (
           <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
             <Icon size={18} weight={tab === id ? "fill" : "regular"} />
             {label}

@@ -38,7 +38,9 @@ export type FwTab =
   | "drums"
   | "mixer"
   | "screen"
-  | "settings";
+  | "settings"
+  // (the Mac's only)
+  | "library";
 
 export type SettingsSection = number | "look" | "remote" | "device" | "memory" | "console" | "firmware";
 
