@@ -4048,3 +4048,24 @@ svg {
   opacity: 0.65;
 }
 
+/* the tuner and the drums use the room of a big window */
+@media (min-width: 820px) and (min-height: 700px) {
+  .panel.page-narrow:is(.tuner, .drums) {
+    width: 100%;
+    max-width: 960px;
+  }
+  .tuner .tuner-note {
+    font-size: 260px;
+  }
+  .tuner .tuner-scale {
+    width: 100%;
+    zoom: 1.4;
+  }
+  .drums .tempo-value b {
+    font-size: 130px;
+  }
+  .drums .btn,
+  .drums button {
+    min-height: 56px;
+  }
+}

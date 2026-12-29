@@ -29,6 +29,7 @@ const EVERY_MS = 70;
 /** The pedal's screen as it is now, and its controls. Over USB only: Bluetooth would take minutes for a picture. */
 export function ScreenView() {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [drawn, setDrawn] = useState(false);
   const usb = useFwStore((s) => s.connected && s.transportKind === "webserial");
   const [note, setNote] = useState<ScreenNote | null>(null);
 
@@ -43,6 +44,7 @@ export function ScreenView() {
         if (r) {
           setNote(r.note ?? null);
           const c = canvas.current?.getContext("2d");
+          if (r.bands.length) setDrawn(true);
           if (c) for (const { band, pixels } of r.bands) c.putImageData(new ImageData(toRgba(pixels), SCREEN_W), 0, band * BAND_ROWS);
           sums = r.sums;
         }
@@ -97,6 +99,7 @@ export function ScreenView() {
       </header>
       <div className="screen-glass">
         <canvas ref={canvas} width={SCREEN_W} height={SCREEN_H} aria-label="The pedal's screen" onWheel={(e) => usb && sendUi(e.deltaY > 0 ? "cw" : "ccw")} />
+        {!why && !drawn && <div className="screen-why" role="status"><p>Waiting for the pedal's screen…</p></div>}
         {why && (
           <div className="screen-why">
             <p>{why}</p>
