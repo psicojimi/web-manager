@@ -2,9 +2,10 @@ import { CaretLeftIcon, CaretRightIcon, CheckIcon, CopyIcon, DownloadSimpleIcon,
 import { Fragment, useEffect, useRef, useState } from "react";
 import { clearDebugLog, copyDebugLog, downloadDebugLog } from "../ble/debugLog";
 import EqEditor, { EqPresetPicker } from "../components/EqEditor";
-import { footswitchJobs, GEQ_PRESETS, groupShown, parametric, SETTING_DEFAULTS, SETTING_HINTS, SETTINGS_GROUPS, type FwSetting, type SettingsGroup } from "../fw/fwParams";
+import { BLOCKS, footswitchJobs, GEQ_PRESETS, groupShown, parametric, SETTING_DEFAULTS, SETTING_HINTS, SETTINGS_GROUPS, type FwSetting, type SettingsGroup } from "../fw/fwParams";
 import { clearConsole, fwSet, num, sendCommand, sendUi, setSettingsSection, useFwField, useFwStatus, useFwStore, type SettingsSection } from "../store/fwStore";
 import { MidiPage } from "../midi/Midi";
+import { kindNumber } from "../fw/fwFx";
 import { nativeApp } from "../nativeApp";
 import { onMac } from "../desktop/tauri";
 import { MacPanel } from "./Mac";
@@ -168,7 +169,7 @@ function Device() {
           {modules.map((m) => (
             <div key={`${m.index}-${m.id ?? m.name}`}>
               <dt>{m.name}</dt>
-              <dd>{[m.kind, m.origin].filter(Boolean).join(" · ")}</dd>
+              <dd>{[BLOCKS.find((b) => kindNumber(b.kind) === m.kindNum)?.name ?? "Effect", m.origin].filter(Boolean).join(" · ")}</dd>
             </div>
           ))}
         </dl>
