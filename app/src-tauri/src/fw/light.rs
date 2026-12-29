@@ -25,7 +25,7 @@ impl Worker {
                 light[i] = None;
                 self.light_seen[i] = None;
             } else if self.light_seen[i] != *name || light[i].is_none() {
-                light[i] = self.light_of(i)?;
+                light[i] = self.step("light", |w| w.light_of(i))?;
                 self.light_seen[i] = light[i].and(name.clone());
             }
         }

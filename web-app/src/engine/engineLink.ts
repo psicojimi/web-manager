@@ -22,6 +22,7 @@ export const AWAY = "Reconnecting to the pedal: that wasn't sent";
 export interface EngineState {
   connected: boolean;
   port: string | null;
+  readTimes?: string | null;
   version: string | null;
   presets: (string | null)[];
   folders: { name: string; places: (number | null)[] }[];
@@ -145,8 +146,12 @@ export class EngineLink {
     this.cb.onStatusChange?.(status, detail);
   }
 
+  private readTimes = "";
+
   private take(s: EngineState) {
     if (s.connected && this.off) return;
+    // (how long the engine's reads on connecting took, for the log)
+    if (s.readTimes && s.readTimes !== this.readTimes) logDebug("ENGINE", `connect reads ${(this.readTimes = s.readTimes)}`);
     if (s.version != null) this.build = Number(/build (\d+)/.exec(s.version)?.[1] ?? 0);
     // (never reached since asked: say why and give the buttons back. The engine goes on trying.)
     // (also with nothing asked: it tries on its own when the app opens, and the person must see why it doesn't)

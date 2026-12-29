@@ -212,6 +212,8 @@ pub struct FwState {
     pub unsaved: Vec<String>,
     /// Theme names by number (`themes`), the last one being Custom.
     pub themes: Vec<String>,
+    /// The single app: how long each read on connecting took, for the page's log.
+    pub read_times: Option<String>,
     /// The pedal's description of its settings and lists (`desc`, firmware build 185 on), item by item.
     pub desc: Option<Vec<String>>,
     /// The `mem` reply, as it came (asked for by the Memory page); empty: the firmware has none.
@@ -664,6 +666,11 @@ struct Worker {
     /// In the iPhone and iPad app the page is the web Manager, which reads effects, `desc`, MIDI maps and theme colours
     /// itself and keeps its own settings: reading them here too only delays what the person does.
     page_reads: bool,
+    /// While reading on connecting: each command's name and how long it took (ms).
+    reading: Option<Vec<(&'static str, u128)>>,
+    /// Commands from the page that changed the preset list or the folders, and how many there were when last read.
+    changes: u32,
+    presets_read_at: u32,
     /// The app is behind another: nothing is read or sent until it is back.
     resting: bool,
     /// The status fields the page has, so that only what changed goes to it.
@@ -726,6 +733,9 @@ impl Worker {
             inbox: None,
             skins: None,
             page_reads: cfg!(target_os = "ios"),
+            reading: None,
+            changes: 0,
+            presets_read_at: 0,
             resting: false,
             sent_fields: BTreeMap::new(),
             skins_wanted: Default::default(),
@@ -857,6 +867,20 @@ impl Worker {
             let jobs = self.pending.drain(..n).collect();
             self.batch(jobs);
         }
+    }
+
+    /// One read of those on connecting. In the iPhone and iPad app what the user has done meanwhile goes first, before
+    /// every command: it waits for one reply at most.
+    fn step<T>(&mut self, name: &'static str, f: impl FnOnce(&mut Self) -> Io<T>) -> Io<T> {
+        if self.page_reads && self.reading.is_some() {
+            self.serve();
+        }
+        let at = Instant::now();
+        let r = f(self);
+        if let Some(times) = &mut self.reading {
+            times.push((name, at.elapsed().as_millis()));
+        }
+        r
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, FwState> {
@@ -1148,8 +1172,8 @@ impl Worker {
     }
 
     fn read_slots(&mut self) -> Io<()> {
-        let nam = self.numbered("slots", None)?;
-        let ir = self.numbered("slots ir", None)?;
+        let nam = self.step("slots", |w| w.numbered("slots", None))?;
+        let ir = self.step("slots ir", |w| w.numbered("slots ir", None))?;
         match (nam, ir) {
             (Ok(n), Ok(i)) => self.set(|s| {
                 s.nam_slots = n;
@@ -1182,12 +1206,24 @@ impl Worker {
     }
 
     fn read_presets(&mut self) -> Io<()> {
+        // (changed by the page halfway, names and folders would not belong together: again)
+        for _ in 0..3 {
+            if self.read_presets_once()? {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// False: the lists changed while they were read.
+    fn read_presets_once(&mut self) -> Io<bool> {
         // (the same sum: the names and folders kept here are the pedal's, and needn't be sent again)
         let sum = if self.page_reads && self.build() >= PRESET_SUM_BUILD {
-            self.with_link(|l| l.line("presetsum", |x| x.strip_prefix("ok presetsum ").map(|n| n.trim().to_string())))?
+            self.step("presetsum", |w| w.with_link(|l| l.line("presetsum", |x| x.strip_prefix("ok presetsum ").map(|n| n.trim().to_string()))))?
         } else {
             None
         };
+        let mut before = self.changes;
         let dir = self.shared.cache_dir.lock().unwrap().clone();
         let file = dir.map(|d| d.join(PRESET_CACHE));
         if let (Some(sum), Some(file)) = (&sum, &file)
@@ -1198,10 +1234,15 @@ impl Worker {
                 s.presets = presets;
                 s.folders = folders;
             });
-            return Ok(());
+            self.presets_read_at = before;
+            return Ok(true);
         }
         let mut whole = false;
-        match self.numbered("presets", None)? {
+        let presets = self.step("presets", |w| {
+            before = w.changes;
+            w.numbered("presets", None)
+        })?;
+        match presets {
             // (the web and iOS apps once saved spaces as '_': shown, and so saved again, as spaces)
             Ok(p) => {
                 whole = true;
@@ -1209,7 +1250,11 @@ impl Worker {
             }
             Err(e) => self.message(Err(format!("Couldn't read the presets: {e}"))),
         }
-        self.read_folders()?;
+        self.step("folders", |w| w.read_folders())?;
+        self.presets_read_at = before;
+        if self.changes != before {
+            return Ok(false);
+        }
         // (only what came whole is kept: a pedal with the sum has folders)
         if whole && let (Some(sum), Some(file)) = (sum, file) {
             let kept: KeptPresets = {
@@ -1221,7 +1266,7 @@ impl Worker {
                 let _ = std::fs::write(&file, serde_json::to_vec(&kept).unwrap_or_default());
             }
         }
-        Ok(())
+        Ok(true)
     }
 
     fn read_folders(&mut self) -> Io<()> {
@@ -1244,7 +1289,7 @@ impl Worker {
     fn read_settings(&mut self) -> Io<()> {
         self.settings_due = None;
         self.settings_at = Instant::now();
-        if let Some(st) = self.with_link(|l| l.line("settings", proto::parse_settings))? {
+        if let Some(st) = self.step("settings", |w| w.with_link(|l| l.line("settings", proto::parse_settings)))? {
             self.set(|s| {
                 s.settings = st.values;
                 s.unsaved = st.unsaved;
@@ -1321,13 +1366,20 @@ impl Worker {
     }
 
     fn refresh(&mut self, everything: bool) -> Io<()> {
+        self.reading = self.page_reads.then(Vec::new);
+        let r = self.refresh_reads(everything);
+        self.reading = None;
+        r
+    }
+
+    fn refresh_reads(&mut self, everything: bool) -> Io<()> {
         if everything {
             self.light_seen.clear();
             if !self.page_reads {
                 let keys = self.with_link(|l| l.line("help", proto::parse_help))?;
                 self.set(|s| s.keys = keys.unwrap_or_default());
             }
-            let version = self.with_link(|l| l.ask("version", Duration::from_secs(2)))?;
+            let version = self.step("version", |w| w.with_link(|l| l.ask("version", Duration::from_secs(2))))?;
             self.set(|s| s.version = version.ok().map(|v| v.trim_start_matches("ok version").trim().to_string()));
         }
         // (each list is shown as it comes: over Bluetooth all of it takes a while, the modules ~30 s the first time)
@@ -1340,9 +1392,19 @@ impl Worker {
         self.read_settings()?;
         self.emit();
         self.serve();
-        let themes = self.with_link(|l| l.line("themes", proto::parse_themes))?;
+        let themes = self.step("themes", |w| w.with_link(|l| l.line("themes", proto::parse_themes)))?;
         self.set(|s| s.themes = themes.unwrap_or_default());
         if self.page_reads {
+            self.serve();
+            // (a preset renamed, moved or made while the rest was read)
+            if self.changes != self.presets_read_at {
+                self.read_presets()?;
+            }
+            let times = self.reading.take().unwrap_or_default();
+            let total: u128 = times.iter().map(|t| t.1).sum();
+            let each: Vec<String> = times.iter().map(|(n, ms)| format!("{n} {ms}")).collect();
+            self.set(|s| s.read_times = Some(format!("{} ms: {}", total, each.join(", "))));
+            self.emit();
             return Ok(());
         }
         self.read_cc(true)?;
@@ -1683,6 +1745,9 @@ impl Worker {
                 Err(e) => Ok(Err(e)),
                 Ok(cmd) => {
                     let head = format!("{} ", cmd.split(' ').next().unwrap_or(&cmd));
+                    if ["preset_", "folder_", "save"].iter().any(|p| cmd.starts_with(p)) {
+                        self.changes += 1;
+                    }
                     let end = |l: &str| {
                         proto::is_reply_end(l) || l.starts_with(&head) || l.starts_with("params:") || l.starts_with("loopwave ") || proto::parse_themes(l).is_some()
                     };
@@ -2504,6 +2569,7 @@ mod tests {
         line: Vec<u8>,
         /// Commands received, in order.
         got: Vec<String>,
+        meanwhile: Option<(String, mpsc::Sender<Job>, Job)>,
         params: BTreeMap<String, f64>,
         settings: BTreeMap<String, f64>,
         unsaved: Vec<String>,
@@ -2664,12 +2730,22 @@ mod tests {
             self.say(ok);
         }
 
+        /// A job the page sends while the pedal is answering the command named.
+        fn meanwhile(&mut self, c: &str) {
+            if self.meanwhile.as_ref().is_some_and(|m| m.0 == c)
+                && let Some((_, tx, job)) = self.meanwhile.take()
+            {
+                let _ = tx.send(job);
+            }
+        }
+
         /// A command. From `late` on, a reply only comes once the next command has: one behind, until the Manager gets
         /// back in step (Link::resync).
         fn command(&mut self, c: &str) {
             let held = std::mem::take(&mut self.held);
             self.out.extend(held);
             let at = self.out.len();
+            self.meanwhile(c);
             self.answer(c);
             self.lag |= self.late.as_deref() == Some(c);
             if c.starts_with("sync ") {
@@ -3587,6 +3663,26 @@ mod tests {
         r.w.poll(Duration::from_millis(5));
         r.w.poll(Duration::from_millis(5));
         assert!(r.got().is_empty());
+    }
+
+    #[test]
+    fn what_the_page_asks_while_connecting_goes_before_the_next_read() {
+        let mut r = rig();
+        r.w.page_reads = true;
+        let (tx, rx) = mpsc::channel();
+        r.w.inbox = Some(rx);
+        let (reply, answer) = mpsc::channel();
+        r.sim.lock().unwrap().meanwhile = Some(("presets".into(), tx, Job::Ask { line: "preset_name 1 New".into(), reply }));
+        r.got();
+        r.w.batch(vec![Job::Refresh]);
+        let asked = r.got();
+        let at = |c: &str| asked.iter().position(|a| a == c).unwrap_or_else(|| panic!("{c}: {asked:?}"));
+        // right after the list on its way, and the list is read again
+        assert_eq!(at("preset_name 1 New"), at("presets") + 1, "{asked:?}");
+        assert!(asked.iter().filter(|a| *a == "presets").count() == 2, "{asked:?}");
+        assert!(answer.try_recv().is_ok());
+        assert_eq!(r.state().presets[0].as_deref(), Some("New"));
+        assert!(r.state().read_times.unwrap().contains("presets "));
     }
 
     #[test]
