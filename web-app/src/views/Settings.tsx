@@ -8,6 +8,7 @@ import { MidiPage } from "../midi/Midi";
 import { nativeApp } from "../nativeApp";
 import { onMac } from "../desktop/tauri";
 import { MacPanel } from "./Mac";
+import { PedalColours } from "./MacExtras";
 import { useMedia, WIDE } from "../ui/hooks";
 import { currentTheme, saveTheme, THEMES } from "../ui/theme";
 import { MemoryPage } from "./Memory";
@@ -19,7 +20,7 @@ const APP_SECTIONS: { id: SettingsSection; title: string }[] = [
   { id: "device", title: "Pedal status" },
   { id: "memory", title: "Memory" },
   { id: "console", title: "Console" },
-  ...(onMac ? [{ id: "firmware" as const, title: "Firmware" }] : []),
+  ...(onMac ? [{ id: "colours" as const, title: "Pedal colours" }, { id: "firmware" as const, title: "Firmware" }] : []),
 ];
 
 const settingId = (s: FwSetting) => `${s.key}.${s.bit ?? ""}`;
@@ -344,6 +345,8 @@ export function SettingsView() {
         <Device />
       ) : open === "memory" ? (
         <MemoryPage />
+      ) : open === "colours" ? (
+        <PedalColours />
       ) : open === "firmware" ? (
         <MacPanel titled={false} />
       ) : (

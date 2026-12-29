@@ -26,6 +26,8 @@ export interface EngineState {
   port: string | null;
   readTimes?: string | null;
   version: string | null;
+  /** How the engine reached the pedal (the Mac has a choice). */
+  transport?: "usb" | "bluetooth" | null;
   presets: (string | null)[];
   folders: { name: string; places: (number | null)[] }[];
   namSlots: (string | null)[];
@@ -45,7 +47,7 @@ export interface EngineCallbacks extends LinkCallbacks {
   onProblem: (text: string | null) => void;
 }
 
-const LISTS = ["version", "presets", "folders", "namSlots", "irSlots", "settings", "unsaved", "themes"] as const;
+const LISTS = ["transport", "version", "presets", "folders", "namSlots", "irSlots", "settings", "unsaved", "themes"] as const;
 
 const calls = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
 let lastCall = 0;

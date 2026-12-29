@@ -1,3 +1,4 @@
+import { savedOnMac } from "../desktop/save";
 import { CameraIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { fwSet, readScreen, sendUi, useFwStore } from "../store/fwStore";
@@ -70,9 +71,11 @@ export function ScreenView() {
   const shoot = () =>
     canvas.current?.toBlob((blob) => {
       if (!blob) return;
+      const name = `open-stomp-screen-${new Date().toISOString().slice(0, 19).replace(/:/g, "-")}.png`;
+      if (savedOnMac(name, blob)) return;
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `open-stomp-screen-${new Date().toISOString().slice(0, 19).replace(/:/g, "-")}.png`;
+      a.download = name;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     });

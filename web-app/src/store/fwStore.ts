@@ -42,7 +42,7 @@ export type FwTab =
   // (the Mac's only)
   | "library";
 
-export type SettingsSection = number | "look" | "remote" | "device" | "memory" | "console" | "firmware";
+export type SettingsSection = number | "look" | "remote" | "device" | "memory" | "console" | "firmware" | "colours";
 
 export interface ConsoleEntry {
   ts: string;
@@ -368,7 +368,7 @@ function takeStatus(parsed: Record<string, string>) {
 }
 
 /** The lists as the engine read them. */
-function takeLists({ folders, version, ...lists }: Partial<EngineState>) {
+function takeLists({ folders, version, transport, ...lists }: Partial<EngineState>) {
   const { settings } = lists;
   updateState({
     ...lists,
@@ -376,6 +376,8 @@ function takeLists({ folders, version, ...lists }: Partial<EngineState>) {
     ...(settings && { settings: Object.fromEntries(Object.entries(settings).map(([k, v]) => [k, holds.has(k) ? (state.settings[k] ?? v) : v])) }),
     ...(folders && { folders: folders.length ? folders : null }),
     ...(version != null && { version: version.replace(/ model=.*/, "").trim() }),
+    // (what needs the cable, the screen above all, shows with it)
+    ...(transport && { transportKind: transport === "usb" ? ("webserial" as const) : ("webbluetooth" as const) }),
   });
   keepState();
 }

@@ -11,6 +11,8 @@ import {
   TrashIcon,
 } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { onMac } from "../desktop/tauri";
+import { LoopFile } from "./MacExtras";
 import { LevelMeter } from "../components/LevelMeter";
 import { ConfirmSheet } from "../components/Sheet";
 import Slider from "../components/Slider";
@@ -165,6 +167,8 @@ export function LooperView() {
           <TrashIcon size={16} /> Clear
         </button>
       </div>
+
+      {onMac && <LoopFile empty={empty} />}
 
       <details className="more">
         <summary>Looper settings</summary>

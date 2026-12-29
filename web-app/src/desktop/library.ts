@@ -34,6 +34,7 @@ export interface Pedal {
     notes: string[];
   } | null;
   restartNeeded: boolean;
+  themeColors: { name: string; colors: [string, string | null][] } | null;
 }
 
 export const NO_PEDAL: Pedal = {
@@ -50,6 +51,7 @@ export const NO_PEDAL: Pedal = {
   message: null,
   packPreview: null,
   restartNeeded: false,
+  themeColors: null,
 };
 
 let state: Pedal = NO_PEDAL;
