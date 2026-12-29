@@ -4039,3 +4039,12 @@ svg {
   border-radius: var(--radius);
   background: var(--raised);
 }
+/* light themes: a block that is off, and buttons that wait, stay readable */
+:is([data-theme="daylight"], [data-theme="tweed"], [data-theme="latte"]) .block-off .block-body {
+  opacity: 0.9;
+  filter: grayscale(0.7);
+}
+:is([data-theme="daylight"], [data-theme="tweed"], [data-theme="latte"]) :is(.btn, .icon-btn, .segmented button):disabled {
+  opacity: 0.65;
+}
+
