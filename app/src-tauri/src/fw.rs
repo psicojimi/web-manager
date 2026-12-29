@@ -425,6 +425,9 @@ pub enum Job {
     /// in the iPhone and iPad app, web-app/src/engine/).
     #[serde(skip)]
     Ask { line: String, reply: mpsc::Sender<Result<Vec<String>, String>> },
+    /// The same with the bytes that go with it (`upload`, `datawrite`): that page's preset import.
+    #[serde(skip)]
+    Send { line: String, data: Vec<u8>, reply: mpsc::Sender<Result<Vec<String>, String>> },
     ClearMessage,
     /// The app went behind another (`on`) or is back: the iPhone and iPad app (Engine.swift).
     Rest { on: bool },
@@ -679,6 +682,11 @@ impl Fw {
     /// A line to the pedal and the lines of its answer.
     pub fn ask_lines(&self, line: String) -> Result<Vec<String>, String> {
         self.ask(|reply| Job::Ask { line, reply }, Duration::from_secs(60))
+    }
+
+    /// `upload <len> <crc> [keep]` or `datawrite <offset> <len> <crc>` with its bytes: the pedal's `ok` line.
+    pub fn send_data(&self, line: String, data: Vec<u8>) -> Result<Vec<String>, String> {
+        self.ask(|reply| Job::Send { line, data, reply }, Duration::from_secs(120))
     }
 
     /// The effect modules on the pedal and the store's room (`fxlist`), as last read.
@@ -1850,6 +1858,34 @@ impl Worker {
             }
             return;
         }
+        if let Job::Send { line, data, reply } = job {
+            if self.link.is_none() || self.state().restart_needed {
+                return;
+            }
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let (cmd, offset, tail) = match words.as_slice() {
+                ["upload", _, _] => ("upload", None, ""),
+                ["upload", _, _, "keep"] => ("upload", None, " keep"),
+                ["datawrite", at, _, _] if at.parse::<u32>().is_ok() => ("datawrite", at.parse().ok(), ""),
+                _ => {
+                    let _ = reply.send(Err(format!("Not a command with bytes: {line}")));
+                    return;
+                }
+            };
+            self.changes += 1;
+            match self.with_link(|l| l.send_file(cmd, offset, &data, tail)) {
+                Ok(r) => {
+                    // (the pedal's complaint as its line, which is what the page reads)
+                    let _ = reply.send(r.map(|rest| vec![format!("ok {cmd} {rest}")]));
+                }
+                Err(_) => {
+                    self.lost();
+                    self.message(Err("The pedal disconnected.".into()));
+                    self.emit();
+                }
+            }
+            return;
+        }
         if let Job::Ask { line, reply } = job {
             if self.link.is_none() || self.state().restart_needed {
                 return; // (no answer: Fw::ask_lines says so)
@@ -1988,7 +2024,7 @@ impl Worker {
                 let _ = reply.send(r.map(|(_, plan)| plan));
                 None
             }),
-            Job::Midi { .. } | Job::Ask { .. } | Job::Rest { .. } => Ok(None), // (above, and in `run`)
+            Job::Midi { .. } | Job::Ask { .. } | Job::Send { .. } | Job::Rest { .. } => Ok(None), // (above, and in `run`)
             Job::Hold { .. } => Ok(None), // (above)
             Job::FlashCrc { regions, reply } => self.flash_crcs(&regions).map(|r| {
                 let _ = reply.send(r);
@@ -5160,6 +5196,21 @@ mod tests {
         assert!(empty.state().message.unwrap().text.contains("build 67"));
         assert!(empty.got().is_empty());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_page_sends_bytes_with_its_command() {
+        let mut r = rig();
+        r.got();
+        let (reply, rx) = mpsc::channel();
+        r.w.batch(vec![Job::Send { line: "frob 1".into(), data: vec![1], reply }]);
+        assert!(rx.recv().unwrap().is_err());
+        let data = vec![7u8; 100];
+        let (reply, rx) = mpsc::channel();
+        let line = format!("upload 100 {} keep", fw_convert::crc32(&data));
+        r.w.batch(vec![Job::Send { line: line.clone(), data, reply }]);
+        let _ = rx.recv().unwrap();
+        assert!(r.got().contains(&line));
     }
 
     #[test]

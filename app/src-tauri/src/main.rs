@@ -470,6 +470,14 @@ async fn fw_ask(app: tauri::AppHandle, line: String) -> Result<Vec<String>, Stri
     tauri::async_runtime::spawn_blocking(move || app.state::<fw::Fw>().ask_lines(line)).await.map_err(|e| e.to_string())?
 }
 
+/// The same with the bytes (base64) that go with the line.
+#[tauri::command]
+async fn fw_send(app: tauri::AppHandle, line: String, data: String) -> Result<Vec<String>, String> {
+    use base64::Engine;
+    let data = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || app.state::<fw::Fw>().send_data(line, data)).await.map_err(|e| e.to_string())?
+}
+
 /// What an effect module file (.osfx) is, read here before it is sent (build 77 on).
 /// The presets using these installed effects, to say so before deleting.
 #[tauri::command]
@@ -904,6 +912,7 @@ fn main() {
             fw_fx_uses,
             fw_midi,
             fw_ask,
+            fw_send,
             fw_import_name,
             t3k_pick,
             t3k_cancel,

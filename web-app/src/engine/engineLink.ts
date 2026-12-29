@@ -72,6 +72,8 @@ const METERS_OFF_MS = 1000;
 
 interface Command {
   line: string;
+  /** base64, for a command with bytes */
+  data?: string;
   key?: string;
   background: boolean;
   matchEnd?: (line: string) => boolean;
@@ -278,8 +280,15 @@ export class EngineLink {
     });
   }
 
-  sendData(_line: string, _data: Uint8Array): Promise<string[]> {
-    return Promise.reject(new Error("Not connected over USB"));
+  /** A command and the bytes that belong to it (the engine writes them), in its turn. */
+  sendData(line: string, data: Uint8Array): Promise<string[]> {
+    if (this.status !== "connected") return Promise.reject(new Error("Not connected"));
+    let text = "";
+    for (let i = 0; i < data.length; i += 0x8000) text += String.fromCharCode(...data.subarray(i, i + 0x8000));
+    return new Promise((resolve, reject) => {
+      this.queue.push({ line, data: btoa(text), background: false, resolve, reject });
+      this.pump();
+    });
   }
 
   /** One at a time, so that what the person does goes ahead of the reading. */
@@ -301,7 +310,7 @@ export class EngineLink {
     if (key) this.sentAt.set(key, Date.now());
     this.busy = true;
     const sent = Date.now();
-    invoke("fw_ask", { line: c.line })
+    invoke(c.data == null ? "fw_ask" : "fw_send", { line: c.line, data: c.data })
       .then((v) => {
         const lines = v as string[];
         const last = lines.at(-1)?.trim();
