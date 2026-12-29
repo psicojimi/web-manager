@@ -4089,3 +4089,33 @@ svg {
     min-height: 56px;
   }
 }
+
+/* Settings: a group's title folds it */
+.nav-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nav-group > span:nth-of-type(1) {
+  flex: 1;
+}
+.nav-group > svg {
+  transition: transform 0.15s;
+}
+.nav-group[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+.nav-count {
+  opacity: 0.7;
+}

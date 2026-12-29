@@ -31,6 +31,26 @@ const CATEGORIES: [string, string[]][] = [
   ["Pedal", ["Menu", "Display", "Knob and lists", "Power", "Info", "Reset all settings"]],
 ];
 const categoryOf = (title: string) => CATEGORIES.find(([, t]) => t.includes(title))?.[0] ?? "Pedal";
+const APP_CATEGORY = "App and tools";
+
+/** The groups left open in the list, kept from one visit to the next. */
+const OPEN_KEY = "os-web-settings-open";
+function savedOpen(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "null");
+    if (Array.isArray(v)) return v.map(String);
+  } catch {
+    /* no storage */
+  }
+  return ["Playing"];
+}
+function saveOpen(names: string[]) {
+  try {
+    localStorage.setItem(OPEN_KEY, JSON.stringify(names));
+  } catch {
+    /* no storage */
+  }
+}
 
 const settingId = (s: FwSetting) => `${s.key}.${s.bit ?? ""}`;
 
@@ -248,7 +268,7 @@ function useGroups(): { id: number; group: SettingsGroup; settings: FwSetting[] 
   const model = Math.round(num(f, "model") ?? 0);
   const exp = useFwField("exp")?.split(",")[0] ?? null;
   return SETTINGS_GROUPS.map((group, id) => ({ id, group, settings: shownSettings(group.settings, settings) })).filter(
-    (g) => g.settings.length > 0 && groupShown(g.group, model, exp) && (!known || !g.group.needs || g.group.needs in settings)
+    (g) => g.settings.length > 0 && groupShown(g.group, model, exp) && (model !== 0 || !g.group.models?.includes(3)) && (!known || !g.group.needs || g.group.needs in settings)
   );
 }
 
@@ -257,6 +277,18 @@ export function SettingsView() {
   const section = useFwStore((s) => s.settingsSection);
   const [filter, setFilter] = useState("");
   const groups = useGroups();
+  const [unfolded, setUnfolded] = useState(savedOpen);
+  const unfold = (names: string[]) => {
+    setUnfolded(names);
+    saveOpen(names);
+  };
+  // a page opened, from here or from elsewhere in the app: its group shows
+  const pageTitle = groups.find((g) => g.id === section)?.group.title;
+  const home = pageTitle ? categoryOf(pageTitle) : APP_SECTIONS.some((s) => s.id === section) ? APP_CATEGORY : null;
+  useEffect(() => {
+    if (home && !unfolded.includes(home)) unfold([...unfolded, home]);
+    // (only as the page changes: its group can be closed again)
+  }, [section, home]); // eslint-disable-line react-hooks/exhaustive-deps
   const q = filter.trim().toLowerCase();
   const open = section ?? (wide ? groups[0]?.id : null) ?? null;
   const group = groups.find((g) => g.id === open);
@@ -286,6 +318,22 @@ export function SettingsView() {
     </button>
   );
 
+  const category = (name: string, rows: React.ReactNode[]) => {
+    const shown = unfolded.includes(name);
+    return (
+      <Fragment key={name}>
+        <h3>
+          <button className="nav-group" aria-expanded={shown} onClick={() => unfold(shown ? unfolded.filter((n) => n !== name) : [...unfolded, name])}>
+            <CaretRightIcon size={13} weight="bold" aria-hidden="true" />
+            <span>{name}</span>
+            <span className="nav-count">{rows.length}</span>
+          </button>
+        </h3>
+        {shown && rows}
+      </Fragment>
+    );
+  };
+
   const nav = (
     <nav className="settings-nav" aria-label="Settings">
       <label className="search">
@@ -297,21 +345,19 @@ export function SettingsView() {
           {CATEGORIES.map(([name, titles]) => {
             // (what is in no list goes with the pedal's own: nothing is left out)
             const mine = groups.filter((g) => categoryOf(g.group.title) === name).sort((x, y) => titles.indexOf(x.group.title) - titles.indexOf(y.group.title));
-            return mine.length ? (
-              <Fragment key={name}>
-                <h3>{name}</h3>
-                {mine.map((g) => link(g.id, g.group.title))}
-              </Fragment>
-            ) : null;
+            return mine.length ? category(name, mine.map((g) => link(g.id, g.group.title))) : null;
           })}
-          <h3>App and tools</h3>
-          {nativeApp && (
-            <button className="nav-row" onClick={nativeApp.showDevices}>
-              MIDI bridge
-              <CaretRightIcon size={15} aria-hidden="true" />
-            </button>
-          )}
-          {APP_SECTIONS.map((s) => link(s.id, s.title))}
+          {category(APP_CATEGORY, [
+            ...(nativeApp
+              ? [
+                  <button key="bridge-native" className="nav-row" onClick={nativeApp.showDevices}>
+                    MIDI bridge
+                    <CaretRightIcon size={15} aria-hidden="true" />
+                  </button>,
+                ]
+              : []),
+            ...APP_SECTIONS.map((s) => link(s.id, s.title)),
+          ])}
         </>
       )}
     </nav>
