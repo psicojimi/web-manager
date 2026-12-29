@@ -4119,3 +4119,21 @@ svg {
 .nav-count {
   opacity: 0.7;
 }
+
+/* phones: a setting's long value takes a line of its own instead of being cut */
+@media (max-width: 600px) {
+  .setting:has(> .select) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .setting:has(> .select) .setting-text {
+    flex: 1 1 45%;
+  }
+  .setting > .select {
+    flex: 0 0 auto;
+    min-width: min-content;
+    max-width: 100%;
+    margin-left: auto;
+    field-sizing: content;
+  }
+}
