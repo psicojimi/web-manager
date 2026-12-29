@@ -2564,6 +2564,22 @@ svg {
   font-size: 15px;
   font-weight: 500;
 }
+.live-up {
+  max-width: 100%;
+  margin: 4px 0 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: clamp(16px, 2.6vh, 28px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.live-up span {
+  color: var(--text-3);
+}
+.live-preset .live-up b {
+  font-size: inherit;
+  letter-spacing: 0;
+}
 .live-name {
   display: grid;
   flex: 1;

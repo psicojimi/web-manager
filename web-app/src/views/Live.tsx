@@ -1,10 +1,11 @@
 import { CaretLeftIcon, CaretRightIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SCENE_NAMES, sceneNameKey, SCENES } from "../fw/fwParams";
-import { num, sendCommand, setLive, setScene, setTuner, stepPreset, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
+import { num, presetBeside, presetTitle, sendCommand, setLive, setScene, setTuner, stepPreset, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
 import { ACT, useMidiTarget } from "../midi/Midi";
 import { slotText, useActivePreset, useEdited } from "./Presets";
 import { useTuner } from "./Tools";
+import { findSlot } from "../fw/folders";
 
 /** How long the Tap button stays lit. */
 const FLASH_MS = 120;
@@ -93,6 +94,20 @@ function LiveScene({ scene, name, on, disabled }: { scene: number; name: string;
   );
 }
 
+/** The preset the next step loads (the pedal's order: its folder's, the empty places skipped). */
+function UpNext({ slot }: { slot: number }) {
+  const folders = useFwStore((s) => s.folders);
+  const presets = useFwStore((s) => s.presets);
+  const to = presetBeside(1, slot, folders, presets);
+  const where = to == null ? null : findSlot(folders, to);
+  if (to == null || to === slot) return null;
+  return (
+    <p className="live-up">
+      <span>Next</span> <b>{slotText(where ? where.place + 1 : to)}</b> {presetTitle(presets[to - 1] as string)}
+    </p>
+  );
+}
+
 /** For playing: only what is needed on stage, big enough to hit without looking. */
 export function LiveView() {
   const f = useFwStatus();
@@ -117,6 +132,7 @@ export function LiveView() {
         <small>{!connected ? "Not connected" : edited ? "Not saved" : ""}</small>
         <b>{slotText(active.no)}</b>
         <BigName name={active.name} />
+        <UpNext slot={active.id} />
       </h1>
       <button {...prev} className="live-step live-prev" aria-label="Previous preset" disabled={!connected} onClick={() => stepPreset(-1)}>
         <CaretLeftIcon weight="bold" />

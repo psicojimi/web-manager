@@ -904,18 +904,24 @@ export function loadPreset(preset: number) {
   updateState({ dirty: false });
 }
 
-/** The next preset that holds something, round the end. */
-export function stepPreset(by: 1 | -1) {
-  const slot = Math.round(num(statusFields, "preset") ?? 1);
+/** The slot that stepping would load: the next that holds something, round the end. null: none. */
+export function presetBeside(by: 1 | -1, current = Math.round(num(statusFields, "preset") ?? 1), folders = state.folders, presets = state.presets): number | null {
   // (with folders: the places of the folder of the preset in use, as the pedal's footswitches)
-  const where = findSlot(state.folders, slot);
-  const list = where ? state.folders![where.folder].places : state.presets.map((_, i) => i + 1);
+  const where = findSlot(folders, current);
+  const list = where ? folders![where.folder].places : presets.map((_, i) => i + 1);
   const n = list.length;
-  const at = where ? where.place : slot - 1;
+  const at = where ? where.place : current - 1;
   for (let i = 1; i <= n; i++) {
     const to = list[(((at + by * i) % n) + n) % n];
-    if (to && state.presets[to - 1]) return leavePreset(() => loadPreset(to));
+    if (to && presets[to - 1]) return to;
   }
+  return null;
+}
+
+/** The next preset that holds something, round the end. */
+export function stepPreset(by: 1 | -1) {
+  const to = presetBeside(by);
+  if (to != null) return leavePreset(() => loadPreset(to));
 }
 
 /** Loaded or saved: no unsaved changes, though the pedal hasn't said so yet. */
