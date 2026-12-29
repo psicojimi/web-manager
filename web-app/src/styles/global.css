@@ -4153,3 +4153,47 @@ svg {
     field-sizing: content;
   }
 }
+
+/* the list of effects: cards all alike (the pedal, or the block's icon, in a box of one size) */
+.effect-grid button {
+  justify-content: flex-start;
+  gap: 4px;
+  height: 100%;
+}
+.effect-grid {
+  grid-auto-rows: 1fr;
+  gap: 6px;
+}
+.engine .effect-grid button {
+  padding: 8px 4px;
+  border-radius: var(--radius-sm);
+  background: var(--fill);
+}
+.engine .effect-grid button[aria-current] {
+  box-shadow: inset 0 0 0 2px var(--mod, var(--accent));
+}
+.fx-art {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 100%;
+  height: 82px;
+}
+.fx-art > svg {
+  width: 40px;
+  height: 40px;
+  color: var(--mod);
+}
+.fx-notice {
+  margin: 0;
+}
+.strip-add {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1.5px dashed var(--text-3);
+  border-radius: 12px;
+  color: var(--text-2);
+}
