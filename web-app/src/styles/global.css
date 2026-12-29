@@ -4308,3 +4308,41 @@ svg {
     transition: none;
   }
 }
+
+/* NAM and IR: the model as wide as its name needs, the variant narrower; on two lines when both don't fit */
+.engine .block-body .pickers.pickers-slot,
+.engine .block-page .pickers.pickers-slot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.engine .pickers-slot .stepper {
+  flex: 2 1 420px;
+  min-width: 0;
+}
+.engine .pickers-slot .stepper + .stepper {
+  flex: 1 1 240px;
+}
+.engine .pickers-slot .stepper .select {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .engine .pickers-slot .stepper {
+    flex-basis: 100%;
+    gap: 4px;
+  }
+  .engine .pickers-slot .stepper + .stepper {
+    flex-basis: 100%;
+  }
+  .engine .pickers-slot .icon-btn {
+    width: 32px;
+    min-width: 32px;
+  }
+  .engine .pickers-slot .select {
+    padding-left: 10px;
+    padding-right: 22px;
+    font-size: 14px;
+  }
+}

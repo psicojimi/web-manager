@@ -369,7 +369,8 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
   const fxLoaded = useFwStore((s) => s.fxLoaded);
   const phone = useMedia(PHONE);
   const sideways = useMedia(SIDEWAYS);
-  const pickersBelow = phone && !sideways;
+  // (the app: NAM's and IR's two lists take a line of their own, or their names are cut)
+  const pickersBelow = (phone && !sideways) || (inEngine && isSlotBlock(id));
   const block = instBlock(id);
   const midi = useMidiTarget(block.on ? blockTarget(id, chain.names[id]) : null);
   const on = block.on ? (num(fields, block.on) ?? 1) > 0.5 : true;
@@ -408,7 +409,7 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
       }));
 
   const pickers = (isSlotBlock(id) || choices.length > 0) && (
-    <div className={`pickers ${eqPresets ? "pickers-eq" : ""}`}>
+    <div className={`pickers ${eqPresets ? "pickers-eq" : ""} ${isSlotBlock(id) ? "pickers-slot" : ""}`}>
       {isSlotBlock(id) && <SlotPicker id={id} />}
       {type && choices.length > 0 && (
         <Stepper
