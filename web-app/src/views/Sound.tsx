@@ -1,6 +1,6 @@
 import { Normalize } from "./MacExtras";
 import { blockParams, copyBlock, pasteBlock, useClip } from "../fw/blockClip";
-import { SlotSheet, slotLabel } from "./SlotSheet";
+import { importForBlock } from "../desktop/library";
 import { onMac } from "../desktop/tauri";
 import { parseNote } from "../ble/fwProto";
 import Picker from "../components/Picker";
@@ -204,28 +204,7 @@ function SlotPicker({ id }: { id: SlotBlock }) {
     if (linked) openSlots();
   }, [linked]);
 
-  const [open, setOpen] = useState(false);
-  const show = useCallback(() => setOpen(true), []);
-
   if (list.length === 0 && !onMac) return <p className="empty">The pedal hasn't sent its list of {isAmp ? "NAM models" : "IRs"} yet.</p>;
-
-  // (the app: one button with the whole name; the arrows go through every variant; the web page: the two lists)
-  if (inEngine) {
-    const flat = list.flatMap((m) => m.variants.map((v) => ({ entry: v.entry, label: slotLabel(m, v) })));
-    return (
-      <>
-        <Stepper
-          what={what}
-          value={flat.findIndex((x) => x.entry === entry)}
-          options={flat.map((x) => x.label)}
-          blank={entry === usbEntry(slots.length) ? "Last USB upload" : "Empty slot"}
-          onPick={(i) => flat[i] && fwSet(key, flat[i].entry)}
-          onList={show}
-        />
-        {open && <SlotSheet kind={isAmp ? "nam" : "ir"} list={list} entry={entry} onPick={(e) => fwSet(key, e)} onImported={(slot) => fwSet(key, slotEntry(slot))} onClose={() => setOpen(false)} />}
-      </>
-    );
-  }
 
   return (
     <>
@@ -244,6 +223,29 @@ function SlotPicker({ id }: { id: SlotBlock }) {
           onPick={(i) => fwSet(key, group.variants[i].entry)}
         />
       )}
+    </>
+  );
+}
+
+/** The Mac: a file straight into this block. */
+function ImportHere({ kind, onDone }: { kind: "nam" | "ir"; onDone: (slot: number) => void }) {
+  const [state, setState] = useState<{ busy: boolean; why?: string }>({ busy: false });
+  const go = async () => {
+    setState({ busy: true });
+    try {
+      const slot = await importForBlock(kind);
+      if (slot != null) onDone(slot);
+      setState({ busy: false });
+    } catch (e) {
+      setState({ busy: false, why: String(e) });
+    }
+  };
+  return (
+    <>
+      <button className="btn" disabled={state.busy} onClick={() => void go()}>
+        {state.busy ? "Importing…" : "Import…"}
+      </button>
+      {state.why && <p className="setting-hint">{state.why}</p>}
     </>
   );
 }
@@ -443,9 +445,10 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
       <div className="block-body">
         {pickersBelow && pickers}
         {/* (the Mac's own: a line of their own, so the header stays one) */}
-        {onMac && (id === "amp" || id === "amp2") && (
+        {onMac && isSlotBlock(id) && (
           <div className="slot-tools">
-            <Normalize amp={id === "amp2" ? 2 : 1} />
+            <ImportHere key={id} kind={id === "amp" || id === "amp2" ? "nam" : "ir"} onDone={(slot) => fwSet(SLOT_PICKERS[id], slotEntry(slot))} />
+            {(id === "amp" || id === "amp2") && <Normalize amp={id === "amp2" ? 2 : 1} />}
           </div>
         )}
         {about && <p className="block-about">{about}</p>}
