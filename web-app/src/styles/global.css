@@ -4197,3 +4197,34 @@ svg {
   border-radius: 12px;
   color: var(--text-2);
 }
+
+/* the NAM / IR list: whole names, variants indented under their model */
+.slot-results button {
+  text-align: left;
+  white-space: normal;
+}
+.slot-results button[aria-current] {
+  font-weight: 700;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.slot-group {
+  display: grid;
+}
+.slot-group > button:not(.slot-model) {
+  padding-left: 34px;
+}
+.slot-model {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.slot-model span {
+  flex: 1;
+}
+.slot-model[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+.engine .block-panel .stepper .stepper-list {
+  white-space: normal;
+  line-height: 1.25;
+}
