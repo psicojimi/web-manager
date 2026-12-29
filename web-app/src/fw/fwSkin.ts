@@ -10,7 +10,8 @@ export interface KeptSkin {
   of?: string;
 }
 
-const KEY = "os-web-skins";
+// (a new name: the skins kept before may be another effect's, asked for by a place in an old list)
+const KEY = "os-web-skins-2";
 
 /** Whether the bytes are the ones the sum says (FNV-1a, commands.h fx_skin): a reply that lost or gained some on the
  * way isn't drawn or kept. */
@@ -65,7 +66,14 @@ let busy = false;
 let unsupported = false;
 
 /** The list was read again: what is shown next is checked again. */
-export const recheckSkins = () => asked.clear();
+export function recheckSkins() {
+  asked.clear();
+  // (installed ones are asked for by their place in the list, which an install or a delete moves: what is waiting or
+  // on its way was asked with the old one)
+  queue.length = 0;
+  list += 1;
+}
+let list = 0;
 
 /** A new connection (maybe another pedal, or new firmware): everything shown is checked again. */
 export function resetSkinChecks() {
@@ -92,12 +100,14 @@ async function pump(ask: Ask) {
     const [key, arg] = next;
     const old = all()[key];
     if (now && old?.of === now) continue;
+    const asking = list;
     try {
       const mine = (l: string) => l.startsWith(`fxskin ${arg} `) || l.startsWith("err") || l.startsWith("?");
       const lines = await ask(`fxskin ${arg}${old ? ` ${old.sum}` : ""}`, mine);
       const line = lines.find(mine)?.trim();
       // a firmware without the command answers with its help
       if (line?.startsWith("?") || line?.startsWith("help")) unsupported = true;
+      if (asking !== list) continue;
       const got = line ? parseSkinReply(line, arg, old) : null;
       if (got && (got !== old || (now && old.of !== now))) {
         all()[key] = now ? { ...got, of: now } : got;

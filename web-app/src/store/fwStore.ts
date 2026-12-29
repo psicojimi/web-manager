@@ -747,6 +747,8 @@ export async function refreshAll(listsRead = false): Promise<void> {
 function rereadModules() {
   const from = link;
   const run = ++moduleRuns;
+  recheckSkins();
+  updateState({ fxLoaded: false }); // (places in the old list are no longer good)
   return readModules(() => run === moduleRuns && from === link && link.getStatus() === "connected");
 }
 let moduleRuns = 0;

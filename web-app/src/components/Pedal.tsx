@@ -51,6 +51,8 @@ interface Props {
 export const Pedal = memo(function Pedal({ kind, name = "", module, on = true, compact = true, knob1 = 50, knob2 = 50, fallback }: Props) {
   const icon = ICONS[kind];
   const connected = useFwStore((s) => s.connected);
+  // (an installed effect's skin is asked for by its place in the list: only once the list is the pedal's)
+  const listed = useFwStore((s) => s.fxLoaded);
   // (an older firmware has no art for the DI: not asked, one command less for the pedal)
   const noArt = useFwStore((s) => icon === ICON.DI && Number(/build (\d+)/.exec(s.version ?? "")?.[1] ?? 0) < DI_ART_BUILD);
   const own = module && isInstalledNum(module.val) ? module : null;
@@ -63,9 +65,9 @@ export const Pedal = memo(function Pedal({ kind, name = "", module, on = true, c
   useEffect(() => {
     if (!connected) return;
     const ask = (line: string, end: (l: string) => boolean) => askPedal(line, end, true);
-    if (own && ownKey) wantSkin(ownKey, `${own.index}`, ask);
+    if (own && ownKey && listed) wantSkin(ownKey, `${own.index}`, ask);
     if (needFactory && artKey && !noArt) wantSkin(artKey, artKey, ask);
-  }, [connected, own, ownKey, needFactory, artKey, noArt]);
+  }, [connected, listed, own, ownKey, needFactory, artKey, noArt]);
 
   const skin = mine?.skin ? mine.skin : "";
   const art = skin ? mine!.art : needFactory ? (factory?.art ?? "") : "";
