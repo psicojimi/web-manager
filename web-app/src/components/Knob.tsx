@@ -45,6 +45,7 @@ function Knob({ param, value, onChange }: KnobProps) {
 
   return (
     <div
+      ref={c.wheelRef}
       className={`knob ${c.active ? "knob-active" : ""}`}
       tabIndex={0}
       {...c.aria}

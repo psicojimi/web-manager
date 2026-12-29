@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 import { formatValue, toPosition, type FwParam } from "../fw/fwParams";
 import { isCentred, useDoubleTap, usePosition } from "../ui/hooks";
 
@@ -14,6 +14,14 @@ export default function VerticalFader({ param, value, home = param.def ?? 0, onC
   const el = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; pos: number; touch: boolean; moved: boolean } | null>(null);
   const tap = useDoubleTap(c.reset);
+  const { wheelRef } = c;
+  const both = useCallback(
+    (n: HTMLDivElement | null) => {
+      el.current = n;
+      wheelRef(n);
+    },
+    [wheelRef],
+  );
   const homeAt = toPosition(param, home) / c.max;
   const from = isCentred(param) ? homeAt : 0;
 
@@ -26,7 +34,7 @@ export default function VerticalFader({ param, value, home = param.def ?? 0, onC
     <div className="vfader">
       <span className="vfader-val">{c.text}</span>
       <div
-        ref={el}
+        ref={both}
         className="vfader-track"
         tabIndex={0}
         {...c.aria}

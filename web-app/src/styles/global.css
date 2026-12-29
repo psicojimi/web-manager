@@ -4695,3 +4695,13 @@ svg {
     height: 20px;
   }
 }
+.pedal-on {
+  display: contents;
+}
+/* no filter over a pedal's canvas under the mouse: WebKit repainted it blank */
+.tile:has(.pedal):hover {
+  filter: none;
+}
+.tile:hover .pedal {
+  transform: translateY(-1px);
+}

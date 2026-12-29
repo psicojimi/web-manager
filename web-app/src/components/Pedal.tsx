@@ -73,7 +73,7 @@ export const Pedal = memo(function Pedal({ kind, name = "", module, on = true, c
 
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const ctx = canvas.current?.getContext("2d");
+    const ctx = canvas.current?.getContext("2d", { willReadFrequently: true }); // (drawn by the CPU: WebKit can lose an accelerated one)
     if (!ctx || !ready) return;
     const look: PedalLook = {
       icon: icon!,
@@ -91,7 +91,8 @@ export const Pedal = memo(function Pedal({ kind, name = "", module, on = true, c
   if (!ready) return <>{fallback}</>;
   const drawn = <canvas ref={canvas} className="pedal" width={TILE_W} height={compact ? PEDAL_H.compact + 10 : TILE_H} aria-hidden="true" />;
   // (the single app: one that is off is seen through, with a label: a dark skin doesn't look off)
-  return inEngine && !on ? <span className="pedal-off">{drawn}</span> : drawn;
+  // (always in the span, so switching it doesn't make a new, empty canvas)
+  return inEngine ? <span className={on ? "pedal-on" : "pedal-off"}>{drawn}</span> : drawn;
 });
 
 /** The full view where there's room for it (a tablet), else the compact one. */

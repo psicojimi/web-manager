@@ -52,24 +52,62 @@ export function usePosition(param: FwParam, value: number | null, onChange: (v: 
     }
   };
 
+  // the mouse wheel or two fingers on a trackpad move it too (up or right: more). Not passive: the page stays put
+  const [node, wheelRef] = useState<HTMLElement | null>(null);
+  const turned = useRef<{ at: number; end: number } | null>(null);
+  const wheel = useRef<(e: WheelEvent) => void>(() => {});
+  useEffect(() => {
+    wheel.current = (e) => {
+      if (e.ctrlKey) return; // (a pinch)
+      e.preventDefault();
+      const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? -e.deltaY : e.deltaX;
+      // (a wheel's notch can be 100 px at once: no more than 15 count, 1/20 of the range)
+      const px = Math.max(-15, Math.min(15, e.deltaMode ? d * 15 : d));
+      const t = turned.current;
+      if (t) clearTimeout(t.end);
+      const at = Math.max(0, Math.min(max, (t?.at ?? pos) + (px * max * (e.shiftKey ? 0.2 : 1)) / 300));
+      turned.current = {
+        at,
+        end: window.setTimeout(() => {
+          turned.current = null;
+          done.current();
+        }, 300),
+      };
+      move(at);
+    };
+  });
+  useEffect(() => {
+    if (!node) return;
+    const on = (e: WheelEvent) => wheel.current(e);
+    node.addEventListener("wheel", on, { passive: false });
+    return () => node.removeEventListener("wheel", on);
+  }, [node]);
+  const move = (p: number) => {
+    const next = clamp(p);
+    if (next === pos && local != null) return;
+    setLocal(next);
+    pending.current = next;
+    timer.current ??= window.setTimeout(flush, Math.max(0, sentAt.current + SEND_MS - performance.now()));
+  };
+  const release = () => {
+    flush();
+    setLocal(null);
+  };
+  const done = useRef(release);
+  useEffect(() => {
+    done.current = release;
+  });
+
   return {
+    wheelRef,
     max,
     pos,
     frac: pos / max,
     active: local != null,
     text: value == null && local == null ? "—" : formatValue(param, shown),
     hold: () => setLocal(pos),
-    move: (p: number) => {
-      const next = clamp(p);
-      if (next === pos && local != null) return;
-      setLocal(next);
-      pending.current = next;
-      timer.current ??= window.setTimeout(flush, Math.max(0, sentAt.current + SEND_MS - performance.now()));
-    },
-    release: () => {
-      flush();
-      setLocal(null);
-    },
+    move,
+    release,
     reset: () => {
       if (home != null) send.current(home);
     },

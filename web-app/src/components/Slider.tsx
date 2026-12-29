@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 import { resetValue, toPosition, type FwParam } from "../fw/fwParams";
 import { isCentred, useDoubleTap, usePosition } from "../ui/hooks";
 
@@ -18,6 +18,14 @@ export default function Slider({ param, value, home = resetValue(param), onChang
   const el = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; pos: number; touch: boolean; moved: boolean } | null>(null);
   const tap = useDoubleTap(c.reset);
+  const { wheelRef } = c;
+  const both = useCallback(
+    (n: HTMLDivElement | null) => {
+      el.current = n;
+      wheelRef(n);
+    },
+    [wheelRef],
+  );
   const zero = isCentred(param) ? toPosition(param, 0) / c.max : 0;
 
   const at = (x: number) => {
@@ -27,7 +35,7 @@ export default function Slider({ param, value, home = resetValue(param), onChang
 
   return (
     <div
-      ref={el}
+      ref={both}
       className={`slider ${c.active ? "slider-active" : ""}`}
       tabIndex={0}
       {...c.aria}
