@@ -4026,3 +4026,16 @@ svg {
 .lib-variant {
   padding-left: 28px;
 }
+.transfer-bar {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 16px;
+  z-index: 20;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+}

@@ -27,6 +27,7 @@ import { PedalSheet, STATUS_LABELS, Welcome } from "./views/Connect";
 import { LeaveSheet, PresetList, PresetsView } from "./views/Presets";
 import { LibraryView } from "./views/Library";
 import { LiveView } from "./views/Live";
+import { TransferBar } from "./views/TransferBar";
 import { ScreenView } from "./views/Screen";
 import { SettingsView } from "./views/Settings";
 import { BlockBar, SoundView } from "./views/Sound";
@@ -283,6 +284,7 @@ export default function App() {
         </>
       )}
       <MidiLayer />
+      {onMac && tab !== "library" && <TransferBar />}
       {leaving && <LeaveSheet go={leaving} />}
       {error && (
         <div className="toast" role="alert">
