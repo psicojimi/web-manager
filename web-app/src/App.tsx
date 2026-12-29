@@ -19,7 +19,7 @@ import { downloadDebugLog } from "./ble/debugLog";
 import { applyPwaUpdate, usePwaState } from "./pwa";
 import { clearError, setBrowsing, setSettingsSection, setTab, useFwField, useFwStore, type FwTab } from "./store/fwStore";
 import { MidiLayer } from "./midi/Midi";
-import { PHONE, useMedia } from "./ui/hooks";
+import { PHONE, SIDEBAR, useMedia } from "./ui/hooks";
 import { PedalSheet, STATUS_LABELS, Welcome } from "./views/Connect";
 import { LeaveSheet, PresetList, PresetsView } from "./views/Presets";
 import { LiveView } from "./views/Live";
@@ -77,6 +77,8 @@ function TopBar({ tab, editing }: { tab: FwTab; editing: boolean }) {
   const usb = useFwStore((s) => s.transportKind === "webserial" && s.linkStatus !== "disconnected");
   const low = battery != null && battery <= 10;
   const Battery = low ? BatteryLowIcon : BatteryHighIcon;
+  // (the single app: with no list beside the page, a button for it; a phone has it in the bottom bar)
+  const listed = useMedia(SIDEBAR);
 
   return (
     <header className="topbar">
@@ -89,7 +91,7 @@ function TopBar({ tab, editing }: { tab: FwTab; editing: boolean }) {
         </div>
       )}
       <nav className="top-nav" aria-label="Pages">
-        {[SOUND, ...TOOLS, MIXER, ...(usb || tab === "screen" ? [SCREEN] : []), SETTINGS].map(({ id, label, Icon }) => (
+        {[SOUND, ...(inEngine && !listed ? [PRESETS] : []), ...TOOLS, MIXER, ...(usb || tab === "screen" ? [SCREEN] : []), SETTINGS].map(({ id, label, Icon }) => (
           <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
             <Icon size={18} weight={tab === id ? "fill" : "regular"} />
             {label}
@@ -175,8 +177,13 @@ export default function App() {
   const error = useFwStore((s) => s.error);
   const leaving = useFwStore((s) => s.leaving);
   const { isOffline, updateReady } = usePwaState();
-  const sidebar = useMedia("(min-width: 1000px) and (min-height: 501px)");
+  const sidebar = useMedia(SIDEBAR);
   const main = useRef<HTMLElement>(null);
+
+  // (the single app: the list appeared beside the page, as on turning an iPad: not a second one in the middle)
+  useEffect(() => {
+    if (inEngine && sidebar && tab === "presets") setTab("sound");
+  }, [sidebar, tab]);
 
   useEffect(() => {
     main.current?.scrollTo(0, 0);

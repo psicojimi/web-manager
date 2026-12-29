@@ -3813,3 +3813,7 @@ svg {
     --tile: 92px;
   }
 }
+/* (the single app: with the list beside it the name is not a button; it doesn't look greyed out) */
+.engine .preset-title:disabled {
+  opacity: 1;
+}

@@ -23,7 +23,7 @@ import { fwSet, num, savePreset, sendCommand, setBlockOn, setBlockOpen, setLive,
 import { laneList, laneOf, useChain, type Chain } from "../ui/chain";
 import { blockTarget } from "../fw/midi";
 import { ACT, MidiButton, useMidiTarget } from "../midi/Midi";
-import { PHONE, SIDEWAYS, useMedia } from "../ui/hooks";
+import { PHONE, SIDEWAYS, useMedia, SIDEBAR } from "../ui/hooks";
 import { Switch } from "./Controls";
 import { PresetOptionsSheet } from "./PresetOptions";
 import { SaveAsSheet, slotText, useActivePreset, useEdited } from "./Presets";
@@ -133,16 +133,19 @@ function PresetBar() {
     return () => document.removeEventListener("keydown", onKey);
   }, [connected, active.id, active.name]);
 
+  const sidebar = useMedia(SIDEBAR);
+  const listed = inEngine && sidebar;
   return (
     <section className="preset-bar" aria-label="Current preset">
       <div className="preset-now">
         <button {...prev} className="icon-btn" aria-label="Previous preset" disabled={!connected} onClick={() => stepPreset(-1)}>
           <CaretLeftIcon size={20} weight="bold" />
         </button>
-        <button className="preset-title" title="All presets" onClick={() => setTab("presets")}>
+        {/* (the single app: the list beside the page is enough) */}
+        <button className="preset-title" title={listed ? undefined : "All presets"} disabled={listed} onClick={() => setTab("presets")}>
           <span className="preset-title-num">{slotText(active.no)}</span>
           <span className="preset-title-name">{active.name}</span>
-          <CaretDownIcon className="for-touch" size={14} weight="bold" aria-hidden="true" />
+          {!listed && <CaretDownIcon className="for-touch" size={14} weight="bold" aria-hidden="true" />}
         </button>
         <button {...next} className="icon-btn" aria-label="Next preset" disabled={!connected} onClick={() => stepPreset(1)}>
           <CaretRightIcon size={20} weight="bold" />

@@ -104,3 +104,5 @@ export function useDoubleTap(action: () => void) {
     } else last.current = now;
   };
 }
+/** Wide enough for the preset list beside the page. */
+export const SIDEBAR = "(min-width: 1000px) and (min-height: 501px)";
