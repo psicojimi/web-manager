@@ -600,17 +600,24 @@ fn start_bridge(app: &tauri::AppHandle) {
     let config = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let core = std::sync::Arc::new(std::sync::Mutex::new(bridge::Core::new(config)));
     let (handle, mut usb) = (app.clone(), bridge::radio::usb_sender());
+    bridge::radio::keep_midi_alive();
+    {
+        let mut c = core.lock().unwrap();
+        let chosen = c.config.controller.as_ref().map(|d| format!("{} ({})", d.name, d.id));
+        let on = c.config.on;
+        c.note(format!("bridge started: on {on}, controller {chosen:?}"));
+    }
     bridge::radio::start(
         core.clone(),
         Box::new(move |m| {
             // (nothing while firmware is written)
             if handle.try_state::<install::Install>().is_some_and(|i| i.flashing()) {
-                return false;
+                return Err("firmware is being written".into());
             }
             match handle.try_state::<fw::Fw>().and_then(|fw| fw.transport()) {
                 Some(fw::Transport::Bluetooth) => {
                     fw_ble::bridge_send(m.to_vec());
-                    true
+                    Ok("the pedal's Bluetooth link".into())
                 }
                 // (also with the engine not connected over USB, as a stock pedal is not: its MIDI port is enough)
                 _ => usb(m),
@@ -623,6 +630,11 @@ fn start_bridge(app: &tauri::AppHandle) {
 #[tauri::command]
 fn bridge_state(bridge: State<'_, Bridge>) -> bridge::State {
     bridge.core.lock().unwrap().snapshot()
+}
+
+#[tauri::command]
+fn bridge_log(bridge: State<'_, Bridge>) -> String {
+    bridge.core.lock().unwrap().log_text()
 }
 
 #[tauri::command]
@@ -896,7 +908,7 @@ fn main() {
             fw_data_reveal,
             install_check,
             install_watch,
-            install_verify, fw_hold, save_download, bridge_state, bridge_set, bridge_scan, bridge_choose, install_flash,
+            install_verify, fw_hold, save_download, bridge_state, bridge_log, bridge_set, bridge_scan, bridge_choose, install_flash,
             install_dismiss,
             audio_devices,
             passthrough_state,

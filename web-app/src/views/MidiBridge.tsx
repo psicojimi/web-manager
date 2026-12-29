@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import Sheet from "../components/Sheet";
 import { invoke } from "../desktop/tauri";
+import { savedOnMac } from "../desktop/save";
 import { useFwStore } from "../store/fwStore";
 import { Switch } from "./Controls";
 
@@ -19,6 +20,7 @@ interface Bridge {
   found: Device[];
   lastMessage: string | null;
   passed: number;
+  sendError: string | null;
 }
 
 const LINK = { ready: "Connected", connecting: "Looking for it…", off: "Not connected" };
@@ -104,6 +106,10 @@ export function MidiBridge() {
           </div>
         </>
       )}
+      {b.sendError && <p className="setting-hint lib-error">The last message didn't reach the pedal: {b.sendError}</p>}
+      <button className="btn btn-quiet" onClick={() => void invoke<string>("bridge_log").then((t) => savedOnMac("open-stomp-bridge-log.txt", new Blob([t])))}>
+        Download bridge log
+      </button>
       <p className="setting-hint">It goes on with the window minimised or behind other apps. It stops while the Mac sleeps, and when the app is closed.</p>
       {choosing && (
         <Choose
