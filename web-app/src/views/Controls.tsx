@@ -50,6 +50,8 @@ export function ParamControl({
           ))}
         </select>
       )}
+      {/* phones: a value too long for any list box is also said under it, whole */}
+      {param.fmt !== "onoff" && (param.labels?.[Math.round(cur) - param.lo]?.length ?? 0) > 30 && <p className="setting-full">{param.labels![Math.round(cur) - param.lo]}</p>}
     </div>
   );
 }

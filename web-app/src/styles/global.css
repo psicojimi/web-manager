@@ -4364,3 +4364,20 @@ svg {
 .engine .block-body .pickers.pickers-slot {
   order: -1;
 }
+
+.setting-full {
+  display: none;
+}
+@media (max-width: 600px) {
+  .setting:has(> .setting-full) {
+    flex-wrap: wrap;
+  }
+  .setting-full {
+    display: block;
+    width: 100%;
+    margin: 0;
+    color: var(--text-2);
+    font-size: 13px;
+    text-align: right;
+  }
+}
