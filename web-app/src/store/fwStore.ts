@@ -40,7 +40,7 @@ export type FwTab =
   | "screen"
   | "settings";
 
-export type SettingsSection = number | "look" | "remote" | "device" | "memory" | "console";
+export type SettingsSection = number | "look" | "remote" | "device" | "memory" | "console" | "firmware";
 
 export interface ConsoleEntry {
   ts: string;

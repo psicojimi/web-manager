@@ -1,4 +1,4 @@
-/** What only the Mac's app has: installing firmware, the connection, and the desktop Manager's own screens. */
+/** What only the Mac's app has: installing firmware (its own page in Settings), the connection, and the desktop Manager's own screens. */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ConfirmSheet } from "../components/Sheet";
 import { MODELS, Updater, type Api } from "../desktop/firmware";
@@ -22,7 +22,7 @@ const updater = new Updater(api);
 
 type What = { file: string | null } | "restore";
 
-export function MacPanel() {
+export function MacPanel({ titled = true }: { titled?: boolean }) {
   const step = useSyncExternalStore(updater.subscribe, updater.snapshot);
   const bat = useFwField("bat");
   const version = useFwStore((s) => s.version);
@@ -46,7 +46,7 @@ export function MacPanel() {
 
   return (
     <section className="panel mac-panel" aria-label="Firmware">
-      <h2>Firmware</h2>
+      {titled && <h2>Firmware</h2>}
       <p className="setting-hint">{version ? `The pedal runs ${version.split(" model=")[0]}.` : "No pedal with Open Stomp is connected."}</p>
       {pending && (
         <div className="banner" role="alert">

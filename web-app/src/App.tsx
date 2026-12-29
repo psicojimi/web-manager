@@ -238,7 +238,8 @@ export default function App() {
           You're offline. The app keeps working with the pedal.
         </div>
       )}
-      {!linked && !browsing ? (
+      {/* (the Mac's firmware page stays while the pedal is off: an update asks for that) */}
+      {!linked && !browsing && !(onMac && tab === "settings" && section === "firmware") ? (
         <main className="main main-welcome">
           <Welcome />
           {/* (also with no pedal: one in update mode, or with its original firmware, shows as none) */}
@@ -264,7 +265,6 @@ export default function App() {
                   ))}
                 </div>
               )}
-              {onMac && tab === "settings" && <MacPanel />}
               <View key={descRev} />
             </main>
           </div>
