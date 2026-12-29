@@ -55,6 +55,9 @@ const POLL = 500;
 export const ENTER =
   "With the USB cable plugged into this Mac, switch the pedal off. Hold BOTH footswitches down, then switch it on, and keep holding them for two seconds more.";
 
+/** Whether this puts original firmware back, over what Open Stomp keeps on the pedal. */
+const goesBack = (source: Source, summary: Summary) => source.type === "restore" || summary.kind === "official" || summary.kind === "restore";
+
 export const RECOVER =
   "Don't switch the pedal on normally. Keep the cable in, switch it off, hold BOTH footswitches and switch it on: the update then carries on by itself.";
 
@@ -141,9 +144,15 @@ export class Updater {
       const warnings: string[] = [];
       const battery = this.api.battery();
       if (battery != null && battery < 30) warnings.push(`The pedal's battery is at ${battery}%. Charge it first, or keep it plugged in.`);
-      if (source.type === "restore" && !(await this.pedal()).connected)
+      // (SORAN's own file overwrites the same places as a restore does)
+      const original = goesBack(source, summary);
+      const pedal = await this.pedal();
+      if (summary.kind === "unknown") warnings.push("This file is neither Open Stomp nor SORAN's official firmware.");
+      if (backup.type === "none" && !/model=/.test(pedal.version ?? ""))
+        warnings.push("There is no backup of this pedal: its own firmware and data can't be put back.");
+      if (original && !pedal.connected)
         warnings.push("The pedal isn't connected, so your presets and models can't be saved first: they will be lost.");
-      if (source.type === "restore")
+      if (original)
         warnings.push(
           "Putting the original firmware back has a moment where a power cut or a pulled cable, followed by a normal power-on, can leave the pedal unusable. If anything stops it, power on with BOTH footswitches only.",
         );
@@ -216,7 +225,7 @@ export class Updater {
     try {
       await this.api.invoke("fw_hold", { on: false });
       if (plan.written) return await this.after(plan);
-      if (plan.source.type === "restore" && !this.pending()) await this.saveData();
+      if (goesBack(plan.source, plan.summary) && !this.pending()) await this.saveData();
     } catch (e) {
       return this.go({ at: "failed", again: false, text: `${e} Nothing was changed.` });
     }

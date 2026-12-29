@@ -171,4 +171,24 @@ describe("installing firmware in one go", () => {
     expect(texts.some((t) => t.startsWith("Couldn't open it."))).toBe(true);
     expect(u.step.at).toBe("done");
   });
+
+  it("treats SORAN's official file as a restore: warns and saves the data first", async () => {
+    const f = fake({});
+    const invoke = f.api.invoke;
+    let saved = false;
+    f.api.invoke = async <T>(cmd: string): Promise<T> => {
+      if (cmd === "install_match") return ["b"] as T;
+      if (cmd === "install_check") return { ok: true, kind: "official", failures: [], token: "t", fileName: "o.bin", version: null } as T;
+      if (cmd === "fw_job") saved = true;
+      if (cmd === "fw_snapshot" && saved) return { state: { connected: true, version: "x", message: { text: "Saved", error: false } } } as T;
+      return invoke<T>(cmd);
+    };
+    const u = new Updater(f.api);
+    await u.prepare({ file: "o.bin" });
+    const step = u.step as unknown as { plan: never; warnings: string[] };
+    expect(step.warnings.join(" ")).toContain("unusable");
+    await u.install(step.plan);
+    expect(saved).toBe(true);
+    expect(u.step.at).toBe("done");
+  });
 });
