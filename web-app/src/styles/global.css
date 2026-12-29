@@ -4381,3 +4381,28 @@ svg {
     text-align: right;
   }
 }
+
+/* (the app) the strip of a block's page, as the chain: no frame; the block open is raised and glows. The padding is the
+   glow's room: the strip scrolls, so what goes past it would be cut */
+.engine .block-strip nav {
+  padding-block: 10px;
+}
+.engine .block-strip nav button {
+  transition: transform 0.16s ease-out;
+}
+.engine .block-strip nav [aria-current] {
+  outline: none;
+  box-shadow: 0 0 10px 1px var(--mod);
+  transform: translateY(-4px);
+}
+.engine .block-strip nav [aria-current]:has(.pedal) {
+  box-shadow: none;
+}
+.engine .block-strip nav [aria-current] .pedal {
+  filter: drop-shadow(0 0 6px var(--mod)) drop-shadow(0 6px 5px rgb(0 0 0 / 0.4));
+}
+@media (prefers-reduced-motion: reduce) {
+  .engine .block-strip nav button {
+    transition: none;
+  }
+}
