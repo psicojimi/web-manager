@@ -234,6 +234,29 @@ impl Worker {
         Ok(Ok(out))
     }
 
+    /// Which used presets have a block of a type among `nums` (installed modules: their number is the type's value).
+    pub(super) fn fx_uses(&mut self, nums: &[u32]) -> Io<Result<super::FxUses, String>> {
+        if let Err(e) = self.data_ready(fw_presets::EXPORT_BUILD, "Reading the presets") {
+            return Ok(Err(e));
+        }
+        let mut found: super::FxUses = nums.iter().map(|&n| (n, Vec::new())).collect();
+        let used: Vec<usize> = self.state().presets.iter().enumerate().filter(|(_, n)| n.is_some()).map(|(i, _)| i).collect();
+        for (k, &i) in used.iter().enumerate() {
+            self.show_progress(format!("Reading preset {} of {}", k + 1, used.len()), k, used.len(), false);
+            let p = match self.preset_image(i)? {
+                Ok(Some(p)) => p,
+                Ok(None) => continue,
+                Err(e) => return Ok(Err(format!("Reading preset {} failed: {e}", i + 1))),
+            };
+            for (n, names) in &mut found {
+                if p.values.iter().any(|(key, v)| key.ends_with("_type") && *v == *n as f32) {
+                    names.push(format!("{:02} {}", i + 1, p.name));
+                }
+            }
+        }
+        Ok(Ok(found))
+    }
+
     /// Export preset `which` (0-based), or every used one, with the NAM models and IRs they use.
     pub(super) fn preset_export(&mut self, which: Option<usize>, path: &str) -> Io<Outcome> {
         if let Err(e) = self.data_ready(fw_presets::EXPORT_BUILD, "Exporting presets") {

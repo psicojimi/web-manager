@@ -471,6 +471,12 @@ async fn fw_ask(app: tauri::AppHandle, line: String) -> Result<Vec<String>, Stri
 }
 
 /// What an effect module file (.osfx) is, read here before it is sent (build 77 on).
+/// The presets using these installed effects, to say so before deleting.
+#[tauri::command]
+async fn fw_fx_uses(app: tauri::AppHandle, nums: Vec<u32>) -> Result<fw::FxUses, String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<fw::Fw>().fx_uses(nums)).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn fw_fx_inspect(path: String) -> Result<fw_fx::FileInfo, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -895,6 +901,7 @@ fn main() {
             fw_data_this_pedal,
             fw_data_check,
             fw_fx_inspect,
+            fw_fx_uses,
             fw_midi,
             fw_ask,
             fw_import_name,

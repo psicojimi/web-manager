@@ -181,6 +181,7 @@ function Models({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
   const [importing, setImporting] = useState<Importing | null>(null);
   const [renaming, setRenaming] = useState<{ slot: number; name: string } | null>(null);
   const [t3k, setT3k] = useState(false);
+  const [menu, setMenu] = useState<number | null>(null);
   const busy = p.busy != null || !p.connected || !!p.slotsStale;
   useEffect(() => {
     if (p.connected) void lib.job({ type: "slots" });
@@ -205,26 +206,13 @@ function Models({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
         <span className="lib-name" title={name ?? undefined}>
           {label ?? name ?? "Empty"}
         </span>
-        {kind === "nam" && name && p.namLight[i] === false && (
-          <button className="btn btn-quiet" disabled={busy || !usb} onClick={() => void lib.job({ type: "makeLight", slot: i })}>
-            Fitted filter
+        {name ? (
+          <button className="icon-btn" aria-label={`Actions for ${name}`} aria-haspopup="dialog" onClick={() => setMenu(i)}>
+            …
           </button>
-        )}
-        {name && (
-          <button className="btn btn-quiet" disabled={busy || lib.buildOf(p.version) < 139} onClick={() => setRenaming({ slot: i, name })}>
-            Rename
-          </button>
-        )}
-        <button className="btn btn-quiet" disabled={busy} onClick={() => void importInto(i)}>
-          {name ? "Replace…" : "Import…"}
-        </button>
-        {name && (
-          <button
-            className="btn btn-quiet"
-            disabled={busy}
-            onClick={() => ask({ title: `Delete ${name}?`, text: `Presets that use this ${what} load nothing in its place.`, yes: "Delete", go: () => void lib.job({ type: "delete", kind, slot: i }) })}
-          >
-            Delete
+        ) : (
+          <button className="btn btn-quiet" disabled={busy} onClick={() => void importInto(i)}>
+            Import…
           </button>
         )}
       </div>
@@ -292,6 +280,30 @@ function Models({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
         })}
         {!q && empty.length > 0 && group(`${kind} empty`, "Empty slots", String(empty.length), () => empty.map((i) => row(i)))}
       </div>
+      {menu != null && slots[menu] && (
+        <Sheet title={slots[menu]!} center onClose={() => setMenu(null)}>
+          <div className="lib-menu">
+            {kind === "nam" && p.namLight[menu] === false && (
+              <button className="btn" disabled={busy || !usb} onClick={() => (setMenu(null), void lib.job({ type: "makeLight", slot: menu }))}>
+                Make fitted filter
+              </button>
+            )}
+            <button className="btn" disabled={busy || lib.buildOf(p.version) < 139} onClick={() => (setMenu(null), setRenaming({ slot: menu, name: slots[menu]! }))}>
+              Rename
+            </button>
+            <button className="btn" disabled={busy} onClick={() => (setMenu(null), void importInto(menu))}>
+              Replace…
+            </button>
+            <button
+              className="btn btn-danger"
+              disabled={busy}
+              onClick={() => (setMenu(null), ask({ title: `Delete ${slots[menu]}?`, text: `Presets that use this ${what} load nothing in its place.`, yes: "Delete", go: () => void lib.job({ type: "delete", kind, slot: menu }) }))}
+            >
+              Delete
+            </button>
+          </div>
+        </Sheet>
+      )}
       {importing && (
         <NameSheet
           title={importing.replaces ? `Replace slot ${two(importing.slot)}` : `Import into slot ${two(importing.slot)}`}
@@ -400,9 +412,54 @@ function Effects({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
       setError(`${e.name}: ${x}`);
     }
   };
-  const remove = (m: Module) =>
-    ask({ title: `Delete ${m.name}?`, text: "Presets that use it play that block without it until it's installed again.", yes: "Delete", go: () => void lib.job({ type: "fxDelete", num: m.num }) });
-
+  const [selected, setSelected] = useState<Set<string> | null>(null);
+  const [checking, setChecking] = useState(false);
+  useEffect(() => setSelected(null), [view]);
+  /** One question for all of them, saying which and which presets use them. */
+  const remove = async (mods: Module[]) => {
+    setChecking(true);
+    const installed = mods.filter((m) => m.where === "installed");
+    let usage = "";
+    if (installed.length) {
+      try {
+        const uses = await invoke<[number, string[]][]>("fw_fx_uses", { nums: installed.map((m) => m.num) });
+        const used = uses.filter(([, presets]) => presets.length).map(([num, presets]) => `${installed.find((m) => m.num === num)?.name} is used by ${presets.join(", ")}`);
+        usage = used.length ? `${used.join(". ")}.` : "No saved preset uses them.";
+      } catch (e) {
+        usage = `Which presets use them couldn't be checked (${e}).`;
+      }
+    }
+    if (mods.length > installed.length) usage += " Built-in ones aren't checked, and can be installed again.";
+    setChecking(false);
+    ask({
+      title: mods.length === 1 ? `Delete ${mods[0].name}?` : `Delete ${mods.length} effects?`,
+      text: `${mods.length > 1 ? `${mods.map((m) => m.name).join(", ")}. ` : ""}${usage} A preset that uses a deleted effect plays that block without it until it's installed again.`,
+      yes: "Delete",
+      go: () => {
+        setSelected(null);
+        void lib.job(mods.length === 1 ? { type: "fxDelete", num: mods[0].num } : { type: "fxDeleteMany", nums: mods.map((m) => m.num) });
+      },
+    });
+  };
+  const installMany = async (list: Offered[]) => {
+    setError("");
+    setChecking(true);
+    const paths: string[] = [];
+    const failed: string[] = [];
+    for (const e of list) {
+      try {
+        paths.push((await invoke<{ path: string }>("fx_library_fetch", { id: e.id })).path);
+      } catch (x) {
+        failed.push(`${e.name}: ${x}`);
+      }
+    }
+    setChecking(false);
+    if (failed.length) setError(`Not downloaded: ${failed.join(". ")}`);
+    if (paths.length) {
+      setSelected(null);
+      await askInstall(paths, ask);
+    }
+  };
   const all: Effect[] =
     view === "pedal"
       ? (p.modules ?? [])
@@ -424,6 +481,14 @@ function Effects({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
   const chosen = only && types.includes(only) ? only : null;
   const shown = found.filter((x) => !chosen || typeName(x.kind) === chosen);
   const detail = all.find((x) => x.key === open);
+  const canDelete = (x: Effect) => !!x.m && x.m.where !== "hidden" && !!x.m.id;
+  const canInstall = (x: Effect) => x.e?.offer === "install" || x.e?.offer === "update";
+  const selectable = view === "pedal" ? canDelete : canInstall;
+  const marked = all.filter((x) => selected?.has(x.key) && selectable(x));
+  const press = (x: Effect) => {
+    if (!selected) setOpen(x.key);
+    else if (selectable(x)) setSelected(new Set(selected.has(x.key) ? [...selected].filter((k) => k !== x.key) : [...selected, x.key]));
+  };
 
   return (
     <>
@@ -441,6 +506,19 @@ function Effects({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
         <button className="btn btn-primary" disabled={busy} onClick={() => void lib.pick(["osfx"], true).then((paths) => void (paths.length && askInstall(paths, ask)))}>
           Install file…
         </button>
+        <button className="btn" disabled={busy && !selected} onClick={() => setSelected(selected ? null : new Set())}>
+          {selected ? "Cancel selection" : "Select"}
+        </button>
+        {selected && view === "pedal" && (
+          <button className="btn btn-danger" disabled={busy || checking || !marked.length} onClick={() => void remove(marked.map((x) => x.m!))}>
+            {checking ? "Checking presets…" : `Delete ${marked.length}`}
+          </button>
+        )}
+        {selected && view === "online" && (
+          <button className="btn btn-primary" disabled={busy || checking || !marked.length} onClick={() => void installMany(marked.map((x) => x.e!))}>
+            {checking ? "Downloading…" : `Install ${marked.length}`}
+          </button>
+        )}
       </div>
       <div className="fx-filters" role="radiogroup" aria-label="Block type">
         <button role="radio" aria-checked={!chosen} onClick={() => setOnly(null)}>
@@ -460,7 +538,13 @@ function Effects({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
       {(error || (view === "online" && online?.error)) && <p className="setting-hint">{error || online?.error}</p>}
       <div className="fx-grid">
         {shown.map((x) => (
-          <button key={x.key} className={`fx-card ${x.m?.where === "hidden" ? "fx-removed" : ""}`} onClick={() => setOpen(x.key)}>
+          <button
+            key={x.key}
+            className={`fx-card ${x.m?.where === "hidden" ? "fx-removed" : ""}`}
+            aria-pressed={selected ? selected.has(x.key) : undefined}
+            disabled={!!selected && !selectable(x)}
+            onClick={() => press(x)}
+          >
             <EffectPedal x={x} />
             <span className="fx-name">{x.name}</span>
             <TypeTag kind={x.kind} />
@@ -498,7 +582,7 @@ function Effects({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
               </button>
             )}
             {detail.m && detail.m.where !== "hidden" && (
-              <button className="btn" disabled={busy || !detail.m.id} onClick={() => (setOpen(null), remove(detail.m!))}>
+              <button className="btn" disabled={busy || checking || !detail.m.id} onClick={() => (setOpen(null), void remove([detail.m!]))}>
                 Delete
               </button>
             )}

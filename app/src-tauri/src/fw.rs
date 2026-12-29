@@ -327,6 +327,9 @@ pub struct FwSnapshot {
     pub status: FwStatus,
 }
 
+/// Module number, and the presets using it ("07 Lead").
+pub type FxUses = Vec<(u32, Vec<String>)>;
+
 /// What the frontend asks for (`fw_job`). Preset numbers and slots are 0-based here.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -469,6 +472,11 @@ pub enum Job {
     FxInstallMany { paths: Vec<String> },
     /// Delete an installed module, or hide a factory one (`fxdel <num>`).
     FxDelete { num: u32 },
+    /// Several, one after another; what was done is told even if the pedal goes away part way.
+    FxDeleteMany { nums: Vec<u32> },
+    /// The names of the presets whose blocks use each of these installed modules (it reads the presets).
+    #[serde(skip)]
+    FxUses { nums: Vec<u32>, reply: mpsc::Sender<Result<FxUses, String>> },
     /// Show a hidden factory module again (`fxrestore <num>`, firmware build 79 on), or every one (no number).
     FxRestore {
         #[serde(default)]
@@ -647,6 +655,11 @@ impl Fw {
     /// What importing a preset export would do on the pedal connected now (it reads the pedal's slot headers).
     pub fn preset_plan(&self, path: String, mode: ImportMode) -> Result<ImportPlan, String> {
         self.ask(|reply| Job::PresetPlan { path, mode, reply }, Duration::from_secs(60))
+    }
+
+    /// Which presets use each of these installed modules.
+    pub fn fx_uses(&self, nums: Vec<u32>) -> Result<FxUses, String> {
+        self.ask(|reply| Job::FxUses { nums, reply }, Duration::from_secs(60))
     }
 
     /// How the pedal is connected, if it is.
@@ -1601,7 +1614,15 @@ impl Worker {
         }
         let (mut done, mut failed, mut any) = (0, Vec::new(), false);
         for (i, path) in paths.iter().enumerate() {
-            let (r, sent) = self.fx_put(path, &format!(" ({} of {})", i + 1, paths.len()))?;
+            let Ok((r, sent)) = self.fx_put(path, &format!(" ({} of {})", i + 1, paths.len())) else {
+                self.lost();
+                return Ok(Some(Err(format!(
+                    "The pedal disconnected: {done} of {} effect modules were installed, {} may not be. {}",
+                    paths.len(),
+                    paths.len() - i,
+                    failed.join(" ")
+                ))));
+            };
             any |= sent;
             match r {
                 Ok(_) => done += 1,
@@ -1645,6 +1666,36 @@ impl Worker {
             Err(e) => Err(format!("The pedal didn't install {}: {}.", info.name, e.trim_start_matches("fxput").trim().trim_end_matches('.'))),
         };
         Ok((r, true))
+    }
+
+    fn fx_delete_many(&mut self, nums: &[u32]) -> Io<Outcome> {
+        let all: Vec<(u32, String, bool)> = nums
+            .iter()
+            .map(|&n| {
+                let m = self.module(n);
+                (n, m.as_ref().map_or_else(|| format!("module {n}"), |m| m.name.clone()), m.is_some_and(|m| m.place == "factory"))
+            })
+            .collect();
+        let (mut done, mut failed) = (Vec::new(), Vec::new());
+        for (i, (num, name, _)) in all.iter().enumerate() {
+            self.show_progress(format!("Deleting {name}"), i, all.len(), false);
+            match self.with_link(|l| l.ask(&format!("fxdel {num}"), Duration::from_secs(5))) {
+                Ok(Ok(_)) => done.push(name.as_str()),
+                Ok(Err(e)) => failed.push(format!("{name} ({})", e.trim_start_matches("fxdel").trim())),
+                Err(_) => {
+                    self.lost();
+                    let left: Vec<&str> = all[i..].iter().map(|x| x.1.as_str()).collect();
+                    let done = if done.is_empty() { "nothing".to_string() } else { done.join(", ") };
+                    return Ok(Some(Err(format!("The pedal disconnected. Deleted: {done}. Not deleted or not confirmed: {}.", left.join(", ")))));
+                }
+            }
+        }
+        self.read_modules()?;
+        let mut text = if done.is_empty() { "Deleted nothing.".to_string() } else { format!("Deleted {}.", done.join(", ")) };
+        if all.iter().any(|x| x.2) {
+            text.push_str(" Built-in ones can be installed again.");
+        }
+        Ok(Some(if failed.is_empty() { Ok(text) } else { Err(format!("{text} The pedal didn't delete {}.", failed.join(", "))) }))
     }
 
     fn fx_delete(&mut self, num: u32) -> Io<Outcome> {
@@ -1948,6 +1999,11 @@ impl Worker {
             Job::FxInstall { path } => self.fx_install(&path),
             Job::FxInstallMany { paths } => self.fx_install_many(&paths),
             Job::FxDelete { num } => self.fx_delete(num),
+            Job::FxDeleteMany { nums } => self.fx_delete_many(&nums),
+            Job::FxUses { nums, reply } => self.fx_uses(&nums).map(|r| {
+                let _ = reply.send(r);
+                None
+            }),
             Job::FxRestore { num } => self.fx_restore(num),
         };
         match r {
@@ -3880,6 +3936,15 @@ mod tests {
     }
 
     #[test]
+    fn several_effects_deleted_with_the_pedal_gone_says_what_was_not() {
+        let mut r = rig();
+        r.sim.lock().unwrap().unplugged = true;
+        r.w.run_job(Job::FxDeleteMany { nums: vec![8_388_608, 8_388_609] });
+        let st = r.state();
+        assert!(!st.connected || st.message.as_ref().is_some_and(|m| m.error), "{:?}", st.message.as_ref().map(|m| &m.text));
+    }
+
+    #[test]
     fn slots_are_kept_between_runs_and_read_when_looked_at() {
         let mut sim = Sim::new();
         sim.version = Some("0.9.0 build 211 model=1".into());
@@ -4910,6 +4975,24 @@ mod tests {
         r.w.run_job(Job::MakeLightAll);
         assert_eq!(r.state().message.unwrap().text, "Made fitted filters for 0 of 2 models. Stopped.");
         assert!(r.sim.lock().unwrap().written.is_empty());
+    }
+
+    #[test]
+    fn deleting_several_effects_says_which_went_and_which_presets_used_them() {
+        let installed: Vec<(u32, String)> = sim_modules().iter().filter(|m| m.place == "installed").map(|m| (m.num, m.name.clone())).collect();
+        let (num, name) = installed[0].clone();
+        let mut flash = vec![0xFFu8; 0x100_0000];
+        let p = Preset { name: "Lead".into(), values: vec![("od_type".into(), num as f32), ("amp_model".into(), 1.0)] };
+        let o = fw_presets::preset_offset(6) as usize;
+        flash[o..o + 4096].copy_from_slice(&p.sector().unwrap());
+        let sim = Sim { fx: Some(sim_modules()), flash: Some(flash), flash_presets: true, version: Some("0.9.0 build 210 model=3".into()), ..Sim::new() };
+        let mut r = rig_with(sim);
+        let (tx, rx) = mpsc::channel();
+        r.w.run_job(Job::FxUses { nums: vec![num, 1], reply: tx });
+        assert_eq!(rx.recv().unwrap().unwrap(), vec![(num, vec!["07 Lead".to_string()]), (1, vec![])]);
+        r.w.run_job(Job::FxDeleteMany { nums: vec![num, 12345] });
+        let m = r.state().message.unwrap();
+        assert!(m.error && m.text.contains(&format!("Deleted {name}.")) && m.text.contains("didn't delete module 12345"), "{}", m.text);
     }
 
     #[test]
