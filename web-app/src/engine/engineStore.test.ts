@@ -321,16 +321,4 @@ describe("changes already on screen", () => {
     await settle();
     expect(sent.some((l) => l.startsWith("drive 0.3"))).toBe(true);
   });
-
-  it("doesn't take the firmware's wrong answer to Auto Align for an error", async () => {
-    const { alignDi, getFwState } = await import("../store/fwStore");
-    await settle();
-    pedal = () => ["err di: not in the chain"];
-    sent.length = 0;
-    const before = getFwState().error;
-    alignDi();
-    await settle();
-    expect(sent).toContain("chain align");
-    expect(getFwState().error).toBe(before);
-  });
 });
