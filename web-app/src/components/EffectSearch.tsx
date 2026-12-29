@@ -16,7 +16,7 @@ export interface EffectOption {
   pick: () => void;
 }
 
-/** Find an effect by name, cloned pedal or style (at the top of a phone, clear of the keyboard). */
+/** Find an effect by name, cloned pedal or style (in a card in the middle, clear of the keyboard). */
 export default function EffectSearch({ options, onClose, list }: { options: EffectOption[]; onClose: () => void; /** A list to choose from, by this title: no keyboard until the field is touched. */ list?: string }) {
   const [query, setQuery] = useState("");
   const found = searchEffects(options, query);
@@ -32,7 +32,7 @@ export default function EffectSearch({ options, onClose, list }: { options: Effe
     onClose();
   };
   return (
-    <Sheet title={list ?? "Search effects"} onClose={onClose} top>
+    <Sheet title={list ?? "Search effects"} onClose={onClose} center>
       <input
         ref={(el) => {
           if (!list) el?.setAttribute("autofocus", "");

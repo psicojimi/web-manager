@@ -2,17 +2,27 @@ import { XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, type ReactNode } from "react";
 
 /** A modal: a centred card on a computer, a sheet from the bottom edge on a phone. */
-export default function Sheet({ title, onClose, children, top }: { title: string; onClose: () => void; children: ReactNode; top?: boolean }) {
+export default function Sheet({ title, onClose, children, center }: { title: string; onClose: () => void; children: ReactNode; /** In the middle, what is behind blurred, clear of the keyboard. */ center?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current!;
     if (!d.open) d.showModal();
     return () => d.close();
   }, []);
+  // (a keyboard over the page doesn't shrink it: the part still seen is measured, and the card centred in that)
+  useEffect(() => {
+    const d = ref.current!;
+    const seen = window.visualViewport;
+    if (!center || !seen) return;
+    const fit = () => d.style.setProperty("--seen", `${seen.height}px`);
+    fit();
+    seen.addEventListener("resize", fit);
+    return () => seen.removeEventListener("resize", fit);
+  }, [center]);
   return (
     <dialog
       ref={ref}
-      className={top ? "sheet sheet-top" : "sheet"}
+      className={center ? "sheet sheet-center" : "sheet"}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();

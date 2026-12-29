@@ -3639,15 +3639,40 @@ svg {
   font-weight: 400;
 }
 
-.sheet.sheet-top {
-  margin: 0 auto auto;
-  border-radius: 0 0 20px 20px;
+.sheet.sheet-center {
+  width: min(520px, calc(100% - 20px));
+  max-height: calc(var(--seen, 100dvh) - 24px - env(safe-area-inset-top));
+  margin: auto;
+  top: env(safe-area-inset-top);
+  bottom: calc(100% - var(--seen, 100%));
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 24px 70px rgb(0 0 0 / 0.55);
 }
-.sheet-top .sheet-body {
-  padding-top: calc(16px + env(safe-area-inset-top));
+.sheet-center[open] {
+  animation: sheet-in 0.16s ease-out;
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+.sheet-center::backdrop {
+  background: rgb(0 0 0 / 0.4);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.sheet-center .sheet-body {
+  padding-bottom: 18px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-center[open] {
+    animation: none;
+  }
 }
 .effect-results {
-  max-height: 45dvh;
+  max-height: calc(var(--seen, 100dvh) * 0.55);
   overflow-y: auto;
 }
 .effect-results button {
@@ -3768,10 +3793,6 @@ svg {
 }
 .effect-results {
   overscroll-behavior: contain;
-}
-/* (with the keyboard up, the end of the list stays above it) */
-.sheet-top:has(.input:focus) .effect-results {
-  max-height: 36dvh;
 }
 .effect-results button:disabled {
   opacity: 0.45;
