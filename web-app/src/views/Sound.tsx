@@ -1,3 +1,4 @@
+import { Normalize } from "./MacExtras";
 import { importForBlock } from "../desktop/library";
 import { onMac } from "../desktop/tauri";
 import { parseNote } from "../ble/fwProto";
@@ -406,6 +407,7 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
   const pickers = (isSlotBlock(id) || choices.length > 0) && (
     <div className={`pickers ${eqPresets ? "pickers-eq" : ""}`}>
       {isSlotBlock(id) && <SlotPicker id={id} />}
+      {onMac && (id === "amp" || id === "amp2") && <Normalize amp={id === "amp2" ? 2 : 1} />}
       {type && choices.length > 0 && (
         <Stepper
           what={type.label}

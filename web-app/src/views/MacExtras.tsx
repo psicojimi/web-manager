@@ -1,10 +1,11 @@
 /** The Mac's own bits inside the shared pages: the pedal's colours, buttons, per-preset footswitches and reset, and the
  * loop as a file. */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConfirmSheet } from "../components/Sheet";
+import Slider from "../components/Slider";
 import { job, pick, usePedal } from "../desktop/library";
 import { invoke } from "../desktop/tauri";
-import { BUTTON_ACTIONS, buttonsText, FS_PER_PRESET, fsMapTargets, PEDAL_BUTTONS, SETTING_DEFAULTS, THEME_ROLES, type ButtonAction, type FsTarget } from "../fw/fwParams";
+import { BUTTON_ACTIONS, buttonsText, FS_PER_PRESET, fsMapTargets, NORMALIZE, PEDAL_BUTTONS, SETTING_DEFAULTS, THEME_ROLES, type ButtonAction, type FsTarget } from "../fw/fwParams";
 import type { FsEntry } from "../desktop/library";
 import { fwSet, useFwStatus } from "../store/fwStore";
 
@@ -235,6 +236,34 @@ export function ResetAll() {
           onClose={() => setAsking(false)}
         />
       )}
+    </>
+  );
+}
+
+/** Firmware #98 (build 163): an Amp's Normalize, the model's own level, set by hand or learnt while playing. */
+export function Normalize({ amp }: { amp: 1 | 2 }) {
+  const status = useFwStatus();
+  const [sent, setSent] = useState<number | null>(null);
+  const value = Number.parseFloat((status.nz ?? "").split(",")[amp - 1] ?? "");
+  useEffect(() => setSent(null), [status.nz]);
+  if (status.nz == null) return null;
+  const [who, percent] = (status.nz_learn ?? "-").split(":");
+  const learning = Number(who) === amp && percent != null;
+  const send = (action: string) => void job({ type: "normalize", amp, action });
+  return (
+    <>
+      <Slider
+        param={{ ...NORMALIZE, key: `nz${amp}` }}
+        value={sent ?? (Number.isFinite(value) ? value : 0)}
+        home={0}
+        onChange={(v) => {
+          setSent(v);
+          send(String(v));
+        }}
+      />
+      <button className="btn" onClick={() => send(learning ? "stop" : "learn")}>
+        {learning ? `Stop learning (${percent}%)` : "Learn Normalize"}
+      </button>
     </>
   );
 }
