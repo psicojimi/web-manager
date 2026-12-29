@@ -4353,6 +4353,8 @@ svg {
   margin: 0;
 }
 .engine .block-strip .strip-lanes:has(.pedal) .strip-row {
+  /* (as wide as its blocks: each row had one block's width, and the next ones ran over what follows) */
+  width: auto;
   height: 40px;
 }
 .engine .block-strip .strip-lanes:has(.pedal) button {
@@ -4384,25 +4386,8 @@ svg {
   .engine .chain {
     padding-block: 8px;
   }
-  .engine .chain:has(.pedal) {
-    --tile: 76px;
-  }
-  .engine .chain-split:has(.pedal) {
-    --tile: 58px;
-  }
-  .engine .chain .node .pedal {
-    --ps: 1.15;
-  }
-  .engine .chain-split .node .pedal {
-    --ps: 0.82;
-  }
   .engine .lanes .lane {
     padding-block: 2px;
-  }
-  /* the switch on the smaller pedals: its lower part, the rest opens the block */
-  .engine .chain-split .node:has(.pedal) .tile-led {
-    bottom: 18px;
-    height: 20px;
   }
   .engine .block-panel {
     padding-block: 10px;
@@ -4514,4 +4499,79 @@ svg {
 }
 .engine .effect-grid {
   grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+}
+/* the pedals in the chain keep their size; the room a block needs comes from the preset's card (in one row) and from
+   its controls side by side */
+@media (orientation: landscape) and (min-width: 1000px) and (min-height: 501px) and (max-height: 960px) {
+  .engine .preset-bar {
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .engine .preset-now {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .engine .preset-bar .preset-title-num {
+    font-size: 26px;
+  }
+  .engine .preset-bar .preset-title-name {
+    overflow: hidden;
+    font-size: 17px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .engine .preset-bar .segmented-label {
+    display: none;
+  }
+  .engine .preset-bar .scenes button {
+    min-width: 34px;
+    padding-inline: 6px;
+  }
+  .engine .preset-bar .preset-save {
+    gap: 2px;
+  }
+  .engine .preset-bar .preset-save .btn {
+    padding-inline: 8px;
+  }
+  .engine .block-body > .slot-tools {
+    flex: 1 1 380px;
+  }
+  .engine .block-body > .slot-tools ~ .controls {
+    display: flex;
+    flex: 1 1 400px;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 12px;
+  }
+  /* (the IR's: only Import, so its knobs get the row) */
+  .engine .block-body > .slot-tools:not(:has(.slider)) {
+    flex: 0 0 auto;
+  }
+  .engine .block-body > .slot-tools:not(:has(.slider)) ~ .controls {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+@media (orientation: landscape) and (min-width: 820px) and (min-height: 501px) and (max-height: 780px) {
+  .engine .block-body {
+    gap: 4px 16px;
+  }
+}
+/* the cable reaches the pedals: they are narrower than their place, so each piece goes on behind both (the tiles lie
+   over it) */
+.engine .chain:has(.pedal) .node::before {
+  right: calc(100% - 12px);
+  width: 38px;
+}
+.engine .chain:has(.pedal) .jack + .node::before,
+.engine .chain:has(.pedal) .lane-name + .node::before {
+  width: 21px;
+}
+.engine .chain:has(.pedal) .node + .add-tile::before,
+.engine .chain:has(.pedal) .node + .jack:last-child::before {
+  width: 26px;
+}
+.engine .chain:has(.pedal) .node .tile {
+  z-index: 1;
 }
