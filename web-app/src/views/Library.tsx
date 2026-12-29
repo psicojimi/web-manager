@@ -548,6 +548,7 @@ function Effects({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
             <EffectPedal x={x} />
             <span className="fx-name">{x.name}</span>
             <TypeTag kind={x.kind} />
+            {(x.info?.about || x.e?.description) && <small className="fx-about">{x.info?.about || x.e?.description}</small>}
             {x.state !== "built in" && <small>{x.state}</small>}
           </button>
         ))}

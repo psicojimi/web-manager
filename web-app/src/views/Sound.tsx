@@ -593,7 +593,7 @@ export function SoundView() {
       {!panel ? (
         <section className="panel empty">This chain has no blocks yet. Add one with the + button.</section>
       ) : phone ? (
-        <p className="chain-tip">Tap a block to change its sound, or its light to turn it on or off.</p>
+        <p className="chain-tip">Tap a block to change its sound, or its dot to turn it on or off.</p>
       ) : (
         panel
       )}

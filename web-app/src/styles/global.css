@@ -4008,6 +4008,10 @@ svg {
   background: var(--fill);
   text-align: center;
 }
+.fx-card .fx-about {
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
 .fx-card:hover {
   background: var(--fill-hover);
 }
@@ -4162,10 +4166,11 @@ svg {
 .effect-grid {
   gap: 6px;
 }
-/* (all the same height, said outright: WebKit squeezes rows that share the list's) */
+/* (as tall as what they say, the whole description: a row as its tallest) */
 .engine .effect-grid button {
-  height: 168px;
-  overflow: hidden;
+  height: max-content;
+  min-height: 168px;
+  align-self: stretch;
   padding: 8px 4px;
   border-radius: var(--radius-sm);
   background: var(--fill);
@@ -4232,80 +4237,15 @@ svg {
   box-shadow: 0 0 14px 2px var(--mod);
 }
 
-/* each block's light, over it: the chain's one switch (filled and lit: on; hollow: off). Its own room, 44px, so a finger
-   on it is not on the pedal, which opens the block and is dragged */
-.engine .chain .chain-scroll .chain-row {
-  padding-top: 50px;
-}
-.engine .lane {
-  padding-top: 44px;
-}
-.engine .lanes {
-  margin-bottom: 38px;
-}
-.engine .lanes::before,
-.engine .lanes::after {
-  top: calc(var(--tile) / 2 + 43px);
-}
-.engine .chain .node .tile-led {
-  top: -44px;
-  right: auto;
-  bottom: auto;
-  left: 50%;
-  width: 44px;
-  height: 44px;
-  margin-left: -22px;
-  opacity: 1;
-}
-.engine .chain .node .tile-led::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 26px;
-  height: 10px;
-  margin: -5px 0 0 -13px;
-  border-radius: 5px;
-  box-shadow: 0 0 12px 3px var(--mod);
-  opacity: 0;
-}
-.engine .chain .node-on .tile-led::before {
-  opacity: 0.8;
-}
-.engine .chain .node .tile-led::after {
-  width: 22px;
-  height: 6px;
-  border: 1.5px solid var(--text-3);
-  border-radius: 3px;
-  background: transparent;
-  box-shadow: none;
-  transform: none;
-}
-.engine .chain .node-on .tile-led::after {
-  border-color: var(--mod);
-  background: var(--mod);
-}
-
-/* a press on a pedal or its light answers, and the one picked rises (position and opacity only: smooth on an iPhone) */
+/* a press on a pedal answers, and the one picked rises (position and opacity only: smooth on an iPhone) */
 .engine .chain .tile {
   transition: transform 0.16s ease-out;
 }
 .engine .chain .tile:active {
   transform: scale(0.93);
 }
-.engine .chain .tile-led::before {
-  transition: opacity 0.2s ease-out;
-}
-.engine .chain .tile-led::after {
-  transition: transform 0.14s ease-out;
-}
-.engine .chain .tile-led:active::after {
-  transform: scale(1.35);
-}
 @media (prefers-reduced-motion: reduce) {
-  .engine .chain .tile,
-  .engine .chain .tile-led::before,
-  .engine .chain .tile-led::after {
+  .engine .chain .tile {
     transition: none;
   }
 }
@@ -4405,4 +4345,173 @@ svg {
   .engine .block-strip nav button {
     transition: none;
   }
+}
+
+/* the split in a block page's strip: each row as tall as its pedals, so one doesn't lie over the other, and the fork
+   right against what comes before and after it */
+.engine .block-strip .strip-lanes {
+  margin: 0;
+}
+.engine .block-strip .strip-lanes:has(.pedal) .strip-row {
+  height: 40px;
+}
+.engine .block-strip .strip-lanes:has(.pedal) button {
+  width: 32px;
+  height: 40px;
+}
+.engine .block-strip .strip-lanes .pedal {
+  --ps: 0.56;
+}
+.engine .block-strip .strip-lanes:has(.pedal)::before,
+.engine .block-strip .strip-lanes:has(.pedal)::after {
+  top: 19px;
+  bottom: 19px;
+}
+.engine .block-strip nav .strip-row [aria-current] {
+  transform: none;
+}
+
+/* on its side (iPad, Mac): a block and all its controls without scrolling. The preset's card in one row, a shorter
+   chain, and what a block has side by side; the text stays its size */
+@media (orientation: landscape) and (min-width: 820px) and (min-height: 501px) and (max-height: 960px) {
+  .engine .preset-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding-block: 8px;
+  }
+  .engine .chain {
+    padding-block: 8px;
+  }
+  .engine .chain:has(.pedal) {
+    --tile: 76px;
+  }
+  .engine .chain-split:has(.pedal) {
+    --tile: 58px;
+  }
+  .engine .chain .node .pedal {
+    --ps: 1.15;
+  }
+  .engine .chain-split .node .pedal {
+    --ps: 0.82;
+  }
+  .engine .lanes .lane {
+    padding-block: 2px;
+  }
+  /* the switch on the smaller pedals: its lower part, the rest opens the block */
+  .engine .chain-split .node:has(.pedal) .tile-led {
+    bottom: 18px;
+    height: 20px;
+  }
+  .engine .block-panel {
+    padding-block: 10px;
+  }
+  .engine .block-head {
+    margin-bottom: 6px;
+  }
+  .engine .block-head .badge,
+  .engine .block-head .badge .pedal-off {
+    max-height: 44px;
+  }
+  .engine .block-head .badge .pedal {
+    --ps: 0.65;
+  }
+  .engine .block-body {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 8px 16px;
+  }
+  .engine .block-body > * {
+    flex: 1 1 100%;
+    margin-block: 0;
+  }
+  /* (the model's name whole: the variant goes under it when both don't fit) */
+  .engine .block-body .pickers.pickers-slot {
+    max-width: none;
+  }
+  .engine .block-body .pickers.pickers-slot > .stepper {
+    flex: 1 1 260px;
+  }
+  .engine .block-body .pickers.pickers-slot > .stepper:first-child {
+    flex: 3 1 460px;
+  }
+  .engine .block-body > .slot-tools {
+    flex: 1 1 430px;
+    flex-wrap: nowrap;
+  }
+  .engine .block-body > .slot-tools ~ .controls {
+    flex: 1 1 320px;
+  }
+  .engine .block-body > .clip-tools {
+    min-height: 0;
+  }
+  .engine .block-body .clip-tools .btn {
+    min-height: 30px;
+  }
+}
+/* the same on a phone on its side: smaller pedals in the strip */
+@media (max-height: 500px) and (min-width: 560px) {
+  .engine .block-strip nav {
+    padding-block: 6px 4px;
+  }
+  .engine .block-strip nav button:has(.pedal) {
+    height: 40px;
+  }
+  .engine .block-strip .pedal {
+    --ps: 0.56;
+  }
+  .engine .block-strip .strip-lanes:has(.pedal) .strip-row,
+  .engine .block-strip .strip-lanes:has(.pedal) button {
+    height: 30px;
+  }
+  .engine .block-strip .strip-lanes .pedal {
+    --ps: 0.42;
+  }
+  .engine .block-strip .strip-lanes:has(.pedal)::before,
+  .engine .block-strip .strip-lanes:has(.pedal)::after {
+    top: 14px;
+    bottom: 14px;
+  }
+  .engine .block-strip nav [aria-current] {
+    transform: translateY(-2px);
+  }
+  .engine .block-strip nav .strip-row [aria-current] {
+    transform: none;
+  }
+}
+/* (a lower screen still: iPad mini) */
+@media (orientation: landscape) and (min-width: 820px) and (min-height: 501px) and (max-height: 780px) {
+  .engine .block-head {
+    flex-wrap: nowrap;
+  }
+  .engine .block-head .pickers {
+    display: flex;
+    flex: 1;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 6px;
+    min-width: 0;
+  }
+  .engine .block-head .pickers > * {
+    flex: 1;
+    min-width: 0;
+  }
+  .engine .block-head .badge {
+    display: none;
+  }
+  .engine .chain-head {
+    margin-bottom: 0;
+  }
+  .engine .preset-bar {
+    padding-block: 4px;
+  }
+  .engine .chain,
+  .engine .block-panel {
+    padding-block: 6px;
+  }
+}
+.engine .effect-grid {
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
 }
