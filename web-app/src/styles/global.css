@@ -4315,3 +4315,27 @@ svg {
   border-color: var(--mod);
   background: var(--mod);
 }
+
+/* a press on a pedal or its light answers, and the one picked rises (position and opacity only: smooth on an iPhone) */
+.engine .chain .tile {
+  transition: transform 0.16s ease-out;
+}
+.engine .chain .tile:active {
+  transform: scale(0.93);
+}
+.engine .chain .tile-led::before {
+  transition: opacity 0.2s ease-out;
+}
+.engine .chain .tile-led::after {
+  transition: transform 0.14s ease-out;
+}
+.engine .chain .tile-led:active::after {
+  transform: scale(1.35);
+}
+@media (prefers-reduced-motion: reduce) {
+  .engine .chain .tile,
+  .engine .chain .tile-led::before,
+  .engine .chain .tile-led::after {
+    transition: none;
+  }
+}
