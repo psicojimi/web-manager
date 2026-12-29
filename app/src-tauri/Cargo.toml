@@ -45,6 +45,13 @@ cpal = { version = "0.18", features = ["pulseaudio"] }
 # the lock-free ring between the input and output callbacks
 rtrb = "0.3"
 
+# the single app's MIDI bridge (bridge.rs); all in the tree through open-stomp
+[target.'cfg(not(any(target_os = "ios", target_os = "wasi")))'.dependencies]
+btleplug = "0.13"
+midir = "0.11"
+tokio = { version = "1", features = ["rt", "time", "macros"] }
+futures-util = "0.3"
+
 # Install firmware: the pedal in update mode is a USB HID device; Linux uses hidraw directly (open-stomp-flash)
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 hidapi = "2.6"

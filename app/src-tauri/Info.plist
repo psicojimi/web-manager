@@ -4,6 +4,9 @@
      a usage description. -->
 <plist version="1.0">
 <dict>
+	<!-- the MIDI bridge goes on with the window minimised or behind others -->
+	<key>NSAppSleepDisabled</key>
+	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Open Stomp Manager connects to the pedal over Bluetooth when its Wireless setting is on.</string>
 	<key>LSApplicationCategoryType</key>

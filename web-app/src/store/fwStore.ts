@@ -42,7 +42,7 @@ export type FwTab =
   // (the Mac's only)
   | "library";
 
-export type SettingsSection = number | "look" | "remote" | "device" | "memory" | "console" | "firmware" | "colours";
+export type SettingsSection = number | "look" | "remote" | "device" | "memory" | "console" | "firmware" | "colours" | "bridge";
 
 export interface ConsoleEntry {
   ts: string;

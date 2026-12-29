@@ -20,6 +20,8 @@ mod fw_release;
 mod fw_skin;
 mod fx_library;
 mod backup;
+#[cfg_attr(any(target_os = "wasi", target_os = "ios"), allow(dead_code))]
+mod bridge;
 mod hub;
 mod import;
 mod install;
@@ -573,6 +575,79 @@ fn fw_hold(fw: State<'_, fw::Fw>, on: bool) {
     fw.send(fw::Job::Hold { on });
 }
 
+/// The MIDI bridge (bridge.rs) and where its choice is kept.
+struct Bridge {
+    core: std::sync::Arc<std::sync::Mutex<bridge::Core>>,
+    file: PathBuf,
+}
+
+impl Bridge {
+    fn change(&self, f: impl FnOnce(&mut bridge::Core)) -> bridge::State {
+        let mut c = self.core.lock().unwrap();
+        f(&mut c);
+        if let Ok(text) = serde_json::to_string(&c.config) {
+            let _ = std::fs::write(&self.file, text);
+        }
+        c.snapshot()
+    }
+}
+
+#[cfg(not(any(target_os = "wasi", target_os = "ios")))]
+fn start_bridge(app: &tauri::AppHandle) {
+    let dir = app.path().app_config_dir().unwrap_or_default();
+    let _ = std::fs::create_dir_all(&dir);
+    let file = dir.join("bridge.json");
+    let config = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let core = std::sync::Arc::new(std::sync::Mutex::new(bridge::Core::new(config)));
+    let (handle, mut usb) = (app.clone(), bridge::radio::usb_sender());
+    bridge::radio::start(
+        core.clone(),
+        Box::new(move |m| {
+            // (nothing while firmware is written)
+            if handle.try_state::<install::Install>().is_some_and(|i| i.flashing()) {
+                return false;
+            }
+            match handle.try_state::<fw::Fw>().and_then(|fw| fw.transport()) {
+                Some(fw::Transport::Bluetooth) => {
+                    fw_ble::bridge_send(m.to_vec());
+                    true
+                }
+                // (also with the engine not connected over USB, as a stock pedal is not: its MIDI port is enough)
+                _ => usb(m),
+            }
+        }),
+    );
+    app.manage(Bridge { core, file });
+}
+
+#[tauri::command]
+fn bridge_state(bridge: State<'_, Bridge>) -> bridge::State {
+    bridge.core.lock().unwrap().snapshot()
+}
+
+#[tauri::command]
+fn bridge_set(bridge: State<'_, Bridge>, on: bool) -> bridge::State {
+    bridge.change(|c| c.config.on = on)
+}
+
+/// `scan`: null stops looking; true looks for every device, false for those that say they are MIDI.
+#[tauri::command]
+fn bridge_scan(bridge: State<'_, Bridge>, scan: Option<bool>) {
+    let mut c = bridge.core.lock().unwrap();
+    c.scan = scan;
+    c.state.found.clear();
+}
+
+#[tauri::command]
+fn bridge_choose(bridge: State<'_, Bridge>, controller: Option<bridge::Device>) -> bridge::State {
+    bridge.change(|c| {
+        c.config.controller = controller;
+        c.state.problem = None;
+        c.state.passed = 0;
+        c.state.last_message = None;
+    })
+}
+
 /// A file the page saves on the Mac (Tauri's view can't download): into Downloads, never over another, and shown.
 #[tauri::command]
 fn save_download(app: tauri::AppHandle, name: String, data: Vec<u8>) -> Result<String, String> {
@@ -742,6 +817,10 @@ fn main() {
             if cfg!(target_os = "macos") && option_env!("STOMP_SINGLE").is_some() {
                 guarded_menu(app.handle())?;
             }
+            #[cfg(not(any(target_os = "wasi", target_os = "ios")))]
+            if option_env!("STOMP_SINGLE").is_some() {
+                start_bridge(app.handle());
+            }
             // the app's copy of each user slot's model, for backups
             opts.library = app.path().app_data_dir().ok().map(|d| d.join("user-slots"));
             // (the stock firmware's engine: the iPhone and iPad app has no screen for it, and it wakes 20 times a second)
@@ -817,7 +896,7 @@ fn main() {
             fw_data_reveal,
             install_check,
             install_watch,
-            install_verify, fw_hold, save_download, install_flash,
+            install_verify, fw_hold, save_download, bridge_state, bridge_set, bridge_scan, bridge_choose, install_flash,
             install_dismiss,
             audio_devices,
             passthrough_state,

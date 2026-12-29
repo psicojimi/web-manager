@@ -598,6 +598,28 @@ pub trait Midi: Send {
     fn recv(&mut self, wait: Duration) -> Io<Option<Vec<u8>>>;
 }
 
+/// MIDI from a controller, waiting to go to the pedal between the link's own messages (the bridge, bridge.rs).
+pub type Bridged = Arc<Mutex<VecDeque<(Instant, Vec<u8>)>>>;
+
+pub fn bridged() -> Bridged {
+    static Q: std::sync::OnceLock<Bridged> = std::sync::OnceLock::new();
+    Q.get_or_init(Default::default).clone()
+}
+
+/// One waiting longer than this is dropped: a press played late would be worse.
+const BRIDGE_STALE: Duration = Duration::from_secs(1);
+
+pub fn bridge_send(msg: Vec<u8>) {
+    let q = bridged();
+    let mut q = q.lock().unwrap();
+    if q.len() >= 256 {
+        q.pop_front();
+    }
+    q.push_back((Instant::now(), msg));
+    drop(q);
+    wake();
+}
+
 type Waker = Box<dyn Fn() + Send>;
 static WAKER: std::sync::Mutex<Option<Waker>> = std::sync::Mutex::new(None);
 
@@ -635,6 +657,7 @@ pub enum Sync {
 
 /// The serial channel over a [`Midi`] link: what the worker reads and writes.
 pub struct TunnelPort<M: Midi> {
+    bridge: Bridged,
     midi: M,
     /// A SysEx being gathered (the link delivers whole messages, but nothing depends on it).
     sysex: Option<Vec<u8>>,
@@ -682,6 +705,7 @@ pub struct TunnelPort<M: Midi> {
 impl<M: Midi> TunnelPort<M> {
     pub fn new(midi: M) -> TunnelPort<M> {
         TunnelPort {
+            bridge: Default::default(),
             midi,
             sysex: None,
             text: VecDeque::new(),
@@ -714,6 +738,17 @@ impl<M: Midi> TunnelPort<M> {
     /// Open the tunnel: the pedal then answers here and sends its status line. Syncs the numbering (blocks until the
     /// pedal answers, or up to [`SYNC_TRIES`] × [`SYNC_WAIT`] for one that doesn't): nothing is sent through before,
     /// so no reply can come before the answer and be dropped.
+    /// Sends what the bridge left waiting.
+    fn flush_bridge(&mut self) {
+        loop {
+            let next = self.bridge.lock().unwrap().pop_front();
+            let Some((at, msg)) = next else { return };
+            if at.elapsed() < BRIDGE_STALE {
+                let _ = self.midi.send(msg);
+            }
+        }
+    }
+
     pub fn start(&mut self) -> Io<()> {
         self.midi.send(control(SYNC, 1))?; // (01: frames confirmed, build 137; ignored before)
         // (opens it on v48 / v49, which don't know 09)
@@ -1013,9 +1048,11 @@ impl<M: Midi> Read for TunnelPort<M> {
     fn read(&mut self, buf: &mut [u8]) -> Io<usize> {
         // (longer only with nothing of the port's own waiting on a clock)
         let wait = if self.settled() { IDLE_WAIT.get().max(READ_WAIT) } else { READ_WAIT };
+        self.flush_bridge();
         if self.text.is_empty() && self.pump(wait).is_err() {
             return Ok(0); // gone: the worker takes 0 as unplugged
         }
+        self.flush_bridge();
         if self.text.is_empty() {
             return Err(ErrorKind::TimedOut.into());
         }
@@ -1030,6 +1067,7 @@ impl<M: Midi> Read for TunnelPort<M> {
 impl<M: Midi> Write for TunnelPort<M> {
     /// One frame's worth at most, once the window has room for it; `TimedOut` if it doesn't within [`WRITE_WAIT`].
     fn write(&mut self, buf: &[u8]) -> Io<usize> {
+        self.flush_bridge();
         if buf.is_empty() {
             return Ok(0);
         }
@@ -1192,6 +1230,8 @@ impl Central {
             return Err(Error::other(e));
         }
         let mut p = TunnelPort::new(BleMidi { ble: self.ble.clone(), rx });
+        p.bridge = bridged();
+        p.bridge.lock().unwrap().clear();
         p.start()?;
         set_waker(Some(Box::new(move || {
             let _ = waker.send(Inbox::Wake);
@@ -1550,6 +1590,31 @@ pub mod tests {
     struct Fake {
         m: Arc<Mutex<FakeModule>>,
         sink: Arc<Mutex<Vec<u8>>>,
+    }
+
+    #[test]
+    fn the_bridges_messages_go_between_the_links_own_and_stale_ones_are_dropped() {
+        struct Log(Arc<Mutex<Vec<Vec<u8>>>>);
+        impl Midi for Log {
+            fn send(&mut self, msg: Vec<u8>) -> Io<()> {
+                self.0.lock().unwrap().push(msg);
+                Ok(())
+            }
+            fn recv(&mut self, _wait: Duration) -> Io<Option<Vec<u8>>> {
+                Ok(None)
+            }
+        }
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let mut p = TunnelPort::new(Log(sent.clone()));
+        let old = Instant::now() - BRIDGE_STALE * 2;
+        p.bridge.lock().unwrap().extend([(old, vec![0xC0, 1]), (Instant::now(), vec![0xC0, 2])]);
+        let _ = p.read(&mut [0; 16]);
+        assert_eq!(*sent.lock().unwrap(), [vec![0xC0, 2]]);
+        // during an upload too: whole, before the next frame
+        sent.lock().unwrap().clear();
+        p.bridge.lock().unwrap().push_back((Instant::now(), vec![0xB0, 7, 1]));
+        let _ = p.write(b"x");
+        assert_eq!(sent.lock().unwrap()[0], [0xB0, 7, 1]);
     }
 
     impl Midi for Fake {

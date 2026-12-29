@@ -638,6 +638,12 @@ impl Fw {
         self.ask(|reply| Job::PresetPlan { path, mode, reply }, Duration::from_secs(60))
     }
 
+    /// How the pedal is connected, if it is.
+    pub fn transport(&self) -> Option<Transport> {
+        let s = self.shared.state.lock().unwrap();
+        s.transport.filter(|_| s.connected)
+    }
+
     /// A MIDI assignment command and the line the pedal answers it with (`? ...`: firmware without it).
     pub fn midi(&self, line: String) -> Result<String, String> {
         if !proto::midi_command_ok(&line) {
