@@ -15,8 +15,10 @@ echo "DEVELOPMENT_TEAM = $(security find-certificate -c 'Apple Development' -p |
 ## Instalarla (sustituye a la actual)
 
 ```
-./install.sh "nombre del dispositivo"          # la nueva, encima de la actual (conserva los datos)
-./install.sh "nombre del dispositivo" atras    # volver a la anterior (ios-app)
+./adaptar-renovacion.sh      # la renovación instalada pasa a compilar esta app
+"$HOME/Library/Application Support/OpenStomp Renovar/renovar.sh"    # la instala en iPhone y iPad
 ```
+
+Volver atrás: copiar `renovar.sh.anterior` sobre `renovar.sh` y ejecutarlo.
 
 Después de comprobarla, borrar «Stomp Motor»: dos puentes MIDI a la vez se estorban.
