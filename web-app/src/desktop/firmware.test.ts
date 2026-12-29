@@ -150,4 +150,25 @@ describe("installing firmware in one go", () => {
     expect(u.step).toMatchObject({ at: "failed", text: "Needs the USB cable Nothing was changed." });
     expect(f.log).not.toContain("install_flash");
   });
+
+  it("says so when the pedal is switched off and comes back normally, or when its update mode can't be opened", async () => {
+    const f = fake({});
+    const invoke = f.api.invoke;
+    // on, on, off, on again as itself; then update mode that doesn't answer; then fine
+    const pedal = [true, true, false, true, true];
+    let looks = 0;
+    f.api.invoke = async <T>(cmd: string): Promise<T> => {
+      if (cmd === "fw_snapshot" && looks > 0) return { state: { connected: pedal.shift() ?? true, version: "1.0.0 build 211 model=1" } } as T;
+      if (cmd === "install_state" && ++looks < 6) return { device: { state: looks === 5 ? "error" : "none", text: looks === 5 ? "Couldn't open it." : undefined }, flash: null, backup: null } as T;
+      return invoke<T>(cmd);
+    };
+    const u = new Updater(f.api);
+    const texts: string[] = [];
+    u.subscribe(() => u.step.at === "waiting" && texts.push(u.step.text));
+    await u.prepare({ file: "f.bin" });
+    await u.install((u.step as unknown as { plan: never }).plan);
+    expect(texts.some((t) => t.includes("started normally"))).toBe(true);
+    expect(texts.some((t) => t.startsWith("Couldn't open it."))).toBe(true);
+    expect(u.step.at).toBe("done");
+  });
 });

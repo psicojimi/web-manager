@@ -51,6 +51,10 @@ const BACK_WAIT = 180; // seconds for the pedal to come back after writing
 const POLL = 500;
 
 /** What to do with a pedal whose update was cut. */
+/** How update mode is entered (the loader's boot program looks at the switches and the USB power only at power-on). */
+export const ENTER =
+  "With the USB cable plugged into this Mac, switch the pedal off. Hold BOTH footswitches down, then switch it on, and keep holding them for two seconds more.";
+
 export const RECOVER =
   "Don't switch the pedal on normally. Keep the cable in, switch it off, hold BOTH footswitches and switch it on: the update then carries on by itself.";
 
@@ -225,15 +229,22 @@ export class Updater {
     await this.api.invoke("install_dismiss");
     let tries = 0;
     let why = "";
+    // whether the pedal was seen to go off, and then to come back as itself (not in update mode)
+    let off = false;
+    let normal = false;
     while (!this.stopped) {
       // (asked again each time: the other window's Install page turns the watch off when left)
       await this.api.invoke("install_watch", { on: true });
       const { device } = await this.state();
       if (device.state !== "one") {
-        const problem = device.state === "several" ? "More than one pedal is in update mode: leave just one connected. " : device.state === "denied" ? `${device.text ?? ""} ` : "";
+        const problem = device.state === "several" ? "More than one pedal is in update mode: leave just one connected. " : device.text ? `${device.text} ` : "";
+        if (!(await this.pedal()).connected) {
+          off = true;
+          normal = false;
+        } else if (off) normal = true;
         this.go({
           at: "waiting",
-          text: `${why}${problem}${tries || before ? RECOVER : "With the cable connected, switch the pedal off, hold both footswitches and switch it on."}`,
+          text: `${why}${problem}${normal ? "The pedal started normally, not in update mode: try again. " : ""}${tries || before ? RECOVER : ENTER}`,
         });
         await this.api.sleep(POLL);
         continue;
