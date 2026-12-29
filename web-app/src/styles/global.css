@@ -3776,3 +3776,31 @@ svg {
 .effect-results button:disabled {
   opacity: 0.45;
 }
+
+/* the single app: a block that is off (its pedal seen through, its name dim, an OFF label) */
+.pedal-off {
+  position: relative;
+  display: block;
+  flex: none;
+}
+.pedal-off .pedal {
+  opacity: 0.4;
+}
+.pedal-off::after {
+  content: "OFF";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.75);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 13px;
+  transform: translate(-50%, -50%);
+}
+.engine .node:not(.node-on):has(.pedal) .node-caption {
+  color: var(--text-3);
+  font-weight: 400;
+}

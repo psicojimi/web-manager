@@ -243,14 +243,21 @@ function skinName(t: Tile, cx: number, y: number, w: number, id: string, plate: 
   name(t, cx, y, w - 2, id)(ink);
 }
 
-const led = (t: Tile, x: number, y: number, on: boolean) => {
+const led = (t: Tile, x: number, y: number, on: boolean, glow = false) => {
+  // (the single app: a lit one glows round itself, to tell it from a dark skin)
+  if (on && glow) {
+    const red = rgb(0xff, 0x30, 0x28);
+    t.tint(x - 2, y, 10, 6, red, 70);
+    t.tint(x, y - 2, 6, 10, red, 70);
+    t.tint(x - 1, y - 1, 8, 8, red, 90);
+  }
   t.rbox(x, y, 6, 6, 3, on ? rgb(0xff, 0xf0, 0xe8) : rgb(0x30, 0x10, 0x10));
   if (on) t.rbox(x + 1, y + 1, 4, 4, 2, rgb(0xff, 0x30, 0x28));
 };
 
 /** LED, then the switch under it. */
-function foot(t: Tile, cx: number, y: number, on: boolean) {
-  led(t, cx - 3, y - 20, on);
+function foot(t: Tile, cx: number, y: number, on: boolean, glow = false) {
+  led(t, cx - 3, y - 20, on, glow);
   t.disc(cx, y - 8, 7, on ? rgb(0x30, 0x30, 0x38) : OFF.dim);
   t.disc(cx, y - 8, 6, on ? rgb(0xe8, 0xea, 0xf0) : OFF.muted);
   t.disc(cx, y - 8, 4, on ? rgb(0x80, 0x84, 0x90) : OFF.dim);
@@ -376,7 +383,7 @@ function skinPedal(t: Tile, x: number, y: number, w: number, h: number, look: Pe
     n = h >= 40 && drawn ? 12 : 0;
     top = y + 4;
     ny = n ? y + 18 : y + ((h - 9 - 14) >> 1);
-    led(t, cx - 3, y + h - 9, on);
+    led(t, cx - 3, y + h - 9, on, look.plain);
   } else {
     const cap =
       f.cap === 1 ? rgb(0xf0, 0xe4, 0xc4) : f.cap === 2 ? rgb(0xc8, 0xcc, 0xd4) : f.cap === 3 ? s.accent : rgb(0x20, 0x20, 0x24);
@@ -387,7 +394,7 @@ function skinPedal(t: Tile, x: number, y: number, w: number, h: number, look: Pe
     n = !drawn ? 0 : room >= 17 && w >= 19 ? 16 : room >= 12 ? 12 : 0;
     top = kb + 2 + div(room - n, 2) + (f.shape === 3 ? 2 : 0);
     if (!n) ny = kb + div(y + h - 22 - kb - 14, 2);
-    foot(t, cx, y + h, on);
+    foot(t, cx, y + h, on, look.plain);
   }
   if (n) emblem(t, cx - (n >> 1), top, n, art, src, ec, el, on);
   skinName(t, cx, ny, w, look.id, f.plate, on, ink, line);
@@ -495,8 +502,8 @@ function artPedal(t: Tile, x: number, y: number, w: number, h: number, look: Ped
       screw(t, x + 4, y + h - 5, on);
       screw(t, x + w - 5, y + h - 5, on);
     }
-    foot(t, cx, y + h, on);
-  } else led(t, cx - 3, y + h - 9, on);
+    foot(t, cx, y + h, on, look.plain);
+  } else led(t, cx - 3, y + h - 9, on, look.plain);
 }
 
 function draw(t: Tile, look: PedalLook) {

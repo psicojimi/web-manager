@@ -89,7 +89,9 @@ export const Pedal = memo(function Pedal({ kind, name = "", module, on = true, c
   }, [ready, icon, name, on, compact, knob1, knob2, skin, art]);
 
   if (!ready) return <>{fallback}</>;
-  return <canvas ref={canvas} className="pedal" width={TILE_W} height={compact ? PEDAL_H.compact + 10 : TILE_H} aria-hidden="true" />;
+  const drawn = <canvas ref={canvas} className="pedal" width={TILE_W} height={compact ? PEDAL_H.compact + 10 : TILE_H} aria-hidden="true" />;
+  // (the single app: one that is off is seen through, with a label: a dark skin doesn't look off)
+  return inEngine && !on ? <span className="pedal-off">{drawn}</span> : drawn;
 });
 
 /** The full view where there's room for it (a tablet), else the compact one. */
