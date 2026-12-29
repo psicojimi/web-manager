@@ -3791,16 +3791,25 @@ svg {
   position: absolute;
   top: 50%;
   left: 50%;
-  padding: 0 4px;
+  padding: 0 5px;
   border-radius: 4px;
   background: rgb(0 0 0 / 0.75);
   color: #fff;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
-  line-height: 13px;
+  line-height: 16px;
   transform: translate(-50%, -50%);
 }
 .engine .node:not(.node-on):has(.pedal) .node-caption {
   color: var(--text-3);
   font-weight: 400;
+}
+/* the single app on an iPad: the pedals shaped as on the iPhone, only bigger (not the tall full view) */
+@media (min-width: 700px) and (min-height: 600px) {
+  .engine .chain:has(.pedal) {
+    --tile: 132px;
+  }
+  .engine .chain-split:has(.pedal) {
+    --tile: 92px;
+  }
 }

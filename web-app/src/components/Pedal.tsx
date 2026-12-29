@@ -116,5 +116,5 @@ export function BlockPedal({ id, name, on, full = false, fallback }: { id: InstI
     p && p.hi > p.lo ? Math.round(Math.max(0, Math.min(1, (Number(v ?? p.lo) - p.lo) / (p.hi - p.lo))) * 100) : null;
   const k1 = pct(useFwField(p1?.key ?? ""), p1);
   const k2 = pct(useFwField(p2?.key ?? ""), p2);
-  return <Pedal kind={kindOf(id)} name={name} module={module} on={on} compact={!(full && roomy)} knob1={k1} knob2={k2} fallback={fallback} />;
+  return <Pedal kind={kindOf(id)} name={name} module={module} on={on} compact={!(full && roomy && !inEngine)} knob1={k1} knob2={k2} fallback={fallback} />;
 }
