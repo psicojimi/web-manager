@@ -92,7 +92,14 @@ function TopBar({ tab, editing }: { tab: FwTab; editing: boolean }) {
         <BlockBar />
       ) : (
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true" />
+          {/* "Pedal": in the theme's accent */}
+          <svg className="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
+            <rect width="48" height="48" rx="11" fill="var(--accent)" />
+            <rect x="13" y="7" width="22" height="34" rx="4" fill="var(--accent-text)" />
+            <circle cx="19" cy="14.5" r="3" fill="var(--accent)" />
+            <circle cx="29" cy="14.5" r="3" fill="var(--accent)" />
+            <circle cx="24" cy="31" r="5.5" fill="var(--accent)" />
+          </svg>
           <span>Open Stomp</span>
         </div>
       )}

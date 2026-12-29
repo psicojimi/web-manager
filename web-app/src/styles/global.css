@@ -693,12 +693,6 @@ svg {
 .brand-mark {
   width: 24px;
   height: 24px;
-  border-radius: 7px;
-  background:
-    radial-gradient(circle at 29% 66%, var(--accent-text) 2.6px, transparent 3.1px),
-    radial-gradient(circle at 71% 66%, var(--accent-text) 2.6px, transparent 3.1px),
-    linear-gradient(var(--accent-text), var(--accent-text)) 50% 26% / 58% 18% no-repeat,
-    var(--accent);
 }
 .top-nav {
   display: none;
