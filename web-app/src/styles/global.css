@@ -4243,3 +4243,21 @@ svg {
 .engine .preset-title-name {
   font-weight: 800;
 }
+
+/* the chain's pedals cast a shadow and have no frame; the one open is raised and glows */
+.engine .chain .tile .pedal {
+  filter: drop-shadow(0 8px 6px rgb(0 0 0 / 0.4));
+}
+.engine .chain .node .tile:not(:has(.pedal)) {
+  box-shadow: 0 8px 10px -5px rgb(0 0 0 / 0.45);
+}
+.engine .chain .node-active .tile {
+  box-shadow: none;
+  transform: translateY(-6px);
+}
+.engine .chain .node-active .tile .pedal {
+  filter: drop-shadow(0 0 7px var(--mod)) drop-shadow(0 10px 8px rgb(0 0 0 / 0.4));
+}
+.engine .chain .node-active .tile:not(:has(.pedal)) {
+  box-shadow: 0 0 14px 2px var(--mod);
+}
