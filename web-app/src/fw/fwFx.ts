@@ -81,6 +81,8 @@ export interface TypeChoice {
 
 export const kindNumber = (kind: KindId): number | null => KIND_TO_NUM[kind] ?? null;
 export const isInstalledNum = (n: number): boolean => n >= NUM_BASE;
+/** The block kind a module's `kind=` number goes in; null: none this app knows. */
+export const kindOfNumber = (n: number | undefined): KindId | null => (Object.keys(KIND_TO_NUM) as KindId[]).find((k) => KIND_TO_NUM[k] === n) ?? null;
 
 /** The exact firmware key for knob `j` of an installed module in this block or copy. */
 export const knobKey = (id: InstId, j: number): string =>

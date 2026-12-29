@@ -1,17 +1,24 @@
 /** The Mac's Library: models and IRs (with TONE3000), effect modules, and copies of the pedal's data. */
-import { useEffect, useState } from "react";
+import { CaretDownIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { Fragment, useEffect, useState } from "react";
 import { ConfirmSheet } from "../components/Sheet";
 import Sheet from "../components/Sheet";
 import * as lib from "../desktop/library";
 import type { Kind, Module, Pedal } from "../desktop/library";
 import { invoke, listen } from "../desktop/tauri";
+import BlockIcon from "../components/BlockIcon";
+import { Pedal as Pedalboard } from "../components/Pedal";
+import { kindOfNumber, type FxModuleInfo } from "../fw/fwFx";
+import { instBlock, type InstId, type KindId } from "../fw/fwParams";
+import { entrySlot, models } from "../fw/fwSlots";
+import { useFwStore } from "../store/fwStore";
 
 type Ask = { title: string; text: string; yes: string; go: () => void };
 type Importing = { kind: Kind; slot: number; path: string; replaces: string | null };
 type Tab = "models" | "effects" | "backups";
 const TABS: [Tab, string][] = [
-  ["models", "Models & IRs"],
   ["effects", "Effects"],
+  ["models", "Models & IRs"],
   ["backups", "Backups"],
 ];
 const two = (i: number) => String(i + 1).padStart(2, "0");
@@ -187,6 +194,58 @@ function Models({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
     if (path) setImporting({ kind, slot, path, replaces: slots[slot] });
   };
   const usb = p.transport === "usb";
+  const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
+  const fold = (k: string) => setUnfolded((o) => new Set(o.has(k) ? [...o].filter((x) => x !== k) : [...o, k]));
+  const hit = (name: string | null) => !q || !!name?.toLowerCase().includes(q);
+  const row = (i: number, label?: string) => {
+    const name = slots[i];
+    return (
+      <div key={i} className={`lib-row ${label != null ? "lib-variant" : ""}`}>
+        <b>{two(i)}</b>
+        <span className="lib-name" title={name ?? undefined}>
+          {label ?? name ?? "Empty"}
+        </span>
+        {kind === "nam" && name && p.namLight[i] === false && (
+          <button className="btn btn-quiet" disabled={busy || !usb} onClick={() => void lib.job({ type: "makeLight", slot: i })}>
+            Fitted filter
+          </button>
+        )}
+        {name && (
+          <button className="btn btn-quiet" disabled={busy || lib.buildOf(p.version) < 139} onClick={() => setRenaming({ slot: i, name })}>
+            Rename
+          </button>
+        )}
+        <button className="btn btn-quiet" disabled={busy} onClick={() => void importInto(i)}>
+          {name ? "Replace…" : "Import…"}
+        </button>
+        {name && (
+          <button
+            className="btn btn-quiet"
+            disabled={busy}
+            onClick={() => ask({ title: `Delete ${name}?`, text: `Presets that use this ${what} load nothing in its place.`, yes: "Delete", go: () => void lib.job({ type: "delete", kind, slot: i }) })}
+          >
+            Delete
+          </button>
+        )}
+      </div>
+    );
+  };
+  /** A model with its variants, or the empty slots: folded until asked for, or while searching. */
+  const group = (key: string, title: string, count: string, rows: () => React.ReactNode) => {
+    const shown = !!q || unfolded.has(key);
+    return (
+      <Fragment key={key}>
+        <button className="lib-row lib-group" aria-expanded={shown} onClick={() => fold(key)}>
+          {shown ? <CaretDownIcon size={14} weight="bold" /> : <CaretRightIcon size={14} weight="bold" />}
+          <span className="lib-name">{title}</span>
+          <small>{count}</small>
+        </button>
+        {shown && rows()}
+      </Fragment>
+    );
+  };
+  const empty = slots.flatMap((s, i) => (s ? [] : [i]));
+  const slotOf = (entry: number) => entrySlot(entry, slots.length)!;
   return (
     <>
       <div className="lib-bar">
@@ -223,36 +282,15 @@ function Models({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
       <p className="setting-hint">Drop .nam, .wav, .zip or folders on the window to import them.</p>
       <div className="lib-list">
         {slots.length === 0 && <p className="empty">The pedal hasn't sent its list yet.</p>}
-        {slots.map((name, i) =>
-          q && !name?.toLowerCase().includes(q) ? null : (
-            <div key={i} className="lib-row">
-              <b>{two(i)}</b>
-              <span className="lib-name">{name ?? "Empty"}</span>
-              {kind === "nam" && name && p.namLight[i] === false && (
-                <button className="btn btn-quiet" disabled={busy || !usb} onClick={() => void lib.job({ type: "makeLight", slot: i })}>
-                  Fitted filter
-                </button>
-              )}
-              {name && (
-                <button className="btn btn-quiet" disabled={busy || lib.buildOf(p.version) < 139} onClick={() => setRenaming({ slot: i, name })}>
-                  Rename
-                </button>
-              )}
-              <button className="btn btn-quiet" disabled={busy} onClick={() => void importInto(i)}>
-                {name ? "Replace…" : "Import…"}
-              </button>
-              {name && (
-                <button
-                  className="btn btn-quiet"
-                  disabled={busy}
-                  onClick={() => ask({ title: `Delete ${name}?`, text: `Presets that use this ${what} load nothing in its place.`, yes: "Delete", go: () => void lib.job({ type: "delete", kind, slot: i }) })}
-                >
-                  Delete
-                </button>
-              )}
-            </div>
-          ),
-        )}
+        {models(slots).map((m) => {
+          if (m.variants.length === 1) {
+            const i = slotOf(m.variants[0].entry);
+            return hit(slots[i]) ? row(i) : null;
+          }
+          const mine = m.variants.filter((v) => hit(v.name));
+          return mine.length ? group(`${kind}|${m.name}`, m.name, `${mine.length} variants`, () => mine.map((v) => row(slotOf(v.entry), v.variant))) : null;
+        })}
+        {!q && empty.length > 0 && group(`${kind} empty`, "Empty slots", String(empty.length), () => empty.map((i) => row(i)))}
       </div>
       {importing && (
         <NameSheet
@@ -277,6 +315,8 @@ interface Offered {
   name: string;
   author?: string;
   description?: string;
+  /** The pedal's number for the block it goes in (`kind=`). */
+  block: number;
   offer: "install" | "update" | "installed" | "needsFirmware";
 }
 
@@ -302,15 +342,51 @@ export async function askInstall(paths: string[], ask: (a: Ask) => void) {
   });
 }
 
+/** One effect in the Library: on the pedal (`m`) or in the online library (`e`). */
+interface Effect {
+  key: string;
+  name: string;
+  /** null: a kind this app doesn't know. */
+  kind: KindId | null;
+  info: FxModuleInfo | null;
+  state: string;
+  m?: Module;
+  e?: Offered;
+}
+
+const typeName = (kind: KindId | null) => (kind ? instBlock(kind as InstId).name : "Other");
+const typeModule = (kind: KindId | null) => (kind ? instBlock(kind as InstId).module : undefined);
+
+/** The type's colour, always beside its name. */
+function TypeTag({ kind }: { kind: KindId | null }) {
+  return (
+    <small className="fx-type" data-module={typeModule(kind)}>
+      <i aria-hidden="true" />
+      {typeName(kind)}
+    </small>
+  );
+}
+
+function EffectPedal({ x }: { x: Effect }) {
+  const icon = x.kind ? <BlockIcon module={instBlock(x.kind as InstId).module} /> : null;
+  return (
+    <span className="fx-pedal" data-module={typeModule(x.kind)}>
+      {x.kind ? <Pedalboard kind={x.kind} name={x.name} module={x.info} fallback={icon} /> : icon}
+    </span>
+  );
+}
+
 function Effects({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
   const [view, setView] = useState<"pedal" | "online">("pedal");
   const [query, setQuery] = useState("");
+  const [only, setOnly] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const [online, setOnline] = useState<{ effects: Offered[]; error: string | null } | null>(null);
   const [error, setError] = useState("");
+  const infos = useFwStore((s) => s.fxModules);
   const usb = p.transport === "usb";
   const busy = p.busy != null || !usb;
   const q = query.trim().toLowerCase();
-  const hit = (...t: (string | undefined)[]) => !q || t.some((s) => s?.toLowerCase().includes(q));
   const installed = JSON.stringify(p.modules?.map((m) => [m.id, m.ver]));
   useEffect(() => {
     if (view === "online") void invoke<{ effects: Offered[]; error: string | null }>("fx_library", { refresh: false, channel: null }).then(setOnline, (e) => setError(String(e)));
@@ -326,6 +402,29 @@ function Effects({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
   };
   const remove = (m: Module) =>
     ask({ title: `Delete ${m.name}?`, text: "Presets that use it play that block without it until it's installed again.", yes: "Delete", go: () => void lib.job({ type: "fxDelete", num: m.num }) });
+
+  const all: Effect[] =
+    view === "pedal"
+      ? (p.modules ?? [])
+          .filter((m) => m.where !== "replaced")
+          .map((m) => {
+            const info = infos.find((f) => f.num === m.num && f.name === m.name) ?? infos.find((f) => f.num === m.num) ?? null;
+            return { key: `${m.num}|${m.where}`, name: m.name, kind: kindOfNumber(info?.kindNum), info, m, state: m.where === "installed" ? `installed · v${m.ver}` : m.where === "hidden" ? "removed" : "built in" };
+          })
+      : (online?.effects ?? []).map((e) => ({
+          key: e.id,
+          name: e.name,
+          kind: kindOfNumber(e.block),
+          info: null,
+          e,
+          state: e.offer === "installed" ? "installed" : e.offer === "update" ? "update available" : e.offer === "needsFirmware" ? "needs newer firmware" : "not installed",
+        }));
+  const found = all.filter((x) => !q || [x.name, x.info?.about, x.info?.tags, x.info?.author, x.e?.description, x.e?.author, typeName(x.kind)].some((t) => t?.toLowerCase().includes(q)));
+  const types = [...new Set(all.map((x) => typeName(x.kind)))];
+  const chosen = only && types.includes(only) ? only : null;
+  const shown = found.filter((x) => !chosen || typeName(x.kind) === chosen);
+  const detail = all.find((x) => x.key === open);
+
   return (
     <>
       <div className="lib-bar">
@@ -343,46 +442,74 @@ function Effects({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
           Install file…
         </button>
       </div>
+      <div className="fx-filters" role="radiogroup" aria-label="Block type">
+        <button role="radio" aria-checked={!chosen} onClick={() => setOnly(null)}>
+          All <span>{found.length}</span>
+        </button>
+        {types.map((t) => {
+          const kind = all.find((x) => typeName(x.kind) === t)!.kind;
+          return (
+            <button key={t} role="radio" aria-checked={chosen === t} data-module={typeModule(kind)} onClick={() => setOnly(chosen === t ? null : t)}>
+              <i aria-hidden="true" />
+              {t} <span>{found.filter((x) => typeName(x.kind) === t).length}</span>
+            </button>
+          );
+        })}
+      </div>
       <p className="setting-hint">{usb ? "Drop .osfx files on the window to install them." : "Installing and deleting effects needs the USB cable."}</p>
       {(error || (view === "online" && online?.error)) && <p className="setting-hint">{error || online?.error}</p>}
-      <div className="lib-list">
-        {view === "pedal"
-          ? (p.modules ?? [])
-              .filter((m) => m.where !== "replaced" && hit(m.name, m.id))
-              .map((m) => (
-                <div key={`${m.num}|${m.where}`} className="lib-row">
-                  <span className="lib-name">{m.name}</span>
-                  <small>{m.where === "installed" ? `installed · v${m.ver}` : m.where === "hidden" ? "removed" : "built in"}</small>
-                  {m.where === "hidden" ? (
-                    <button className="btn btn-quiet" disabled={busy} onClick={() => void lib.job({ type: "fxRestore", num: m.num })}>
-                      Install
-                    </button>
-                  ) : (
-                    <button className="btn btn-quiet" disabled={busy || !m.id} onClick={() => remove(m)}>
-                      Delete
-                    </button>
-                  )}
-                </div>
-              ))
-          : (online?.effects ?? [])
-              .filter((e) => hit(e.name, e.id, e.author, e.description))
-              .map((e) => (
-                <div key={e.id} className="lib-row">
-                  <span className="lib-name">
-                    {e.name}
-                    <small>{e.description}</small>
-                  </span>
-                  {e.offer === "install" || e.offer === "update" ? (
-                    <button className="btn" disabled={busy} onClick={() => void fetch(e)}>
-                      {e.offer === "update" ? "Update" : "Install"}
-                    </button>
-                  ) : (
-                    <small>{e.offer === "installed" ? "installed" : "needs newer firmware"}</small>
-                  )}
-                </div>
-              ))}
-        {view === "pedal" && p.modules == null && <p className="empty">The pedal hasn't sent its effects (they need Open Stomp build 77 or later).</p>}
+      <div className="fx-grid">
+        {shown.map((x) => (
+          <button key={x.key} className={`fx-card ${x.m?.where === "hidden" ? "fx-removed" : ""}`} onClick={() => setOpen(x.key)}>
+            <EffectPedal x={x} />
+            <span className="fx-name">{x.name}</span>
+            <TypeTag kind={x.kind} />
+            {x.state !== "built in" && <small>{x.state}</small>}
+          </button>
+        ))}
       </div>
+      {view === "pedal" && p.modules == null && <p className="empty">The pedal hasn't sent its effects (they need Open Stomp build 77 or later).</p>}
+      {detail && (
+        <Sheet title={detail.name} center onClose={() => setOpen(null)}>
+          <div className="fx-detail">
+            <EffectPedal x={detail} />
+            <div>
+              <TypeTag kind={detail.kind} />
+              <p className="setting-hint">{[detail.state, (detail.info?.author ?? detail.e?.author) && `by ${detail.info?.author ?? detail.e?.author}`].filter(Boolean).join(" · ")}</p>
+              {(detail.info?.about || detail.e?.description) && <p className="sheet-text">{detail.info?.about || detail.e?.description}</p>}
+              {!!detail.info?.knobs.some((k) => k.name) && (
+                <p className="setting-hint">
+                  Controls:{" "}
+                  {detail.info.knobs
+                    .map((k) => k.name)
+                    .filter(Boolean)
+                    .join(", ")}
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="sheet-actions">
+            <button className="btn" onClick={() => setOpen(null)}>
+              Close
+            </button>
+            {detail.m?.where === "hidden" && (
+              <button className="btn btn-primary" disabled={busy} onClick={() => (setOpen(null), void lib.job({ type: "fxRestore", num: detail.m!.num }))}>
+                Install
+              </button>
+            )}
+            {detail.m && detail.m.where !== "hidden" && (
+              <button className="btn" disabled={busy || !detail.m.id} onClick={() => (setOpen(null), remove(detail.m!))}>
+                Delete
+              </button>
+            )}
+            {(detail.e?.offer === "install" || detail.e?.offer === "update") && (
+              <button className="btn btn-primary" disabled={busy} onClick={() => (setOpen(null), void fetch(detail.e!))}>
+                {detail.e.offer === "update" ? "Update" : "Install"}
+              </button>
+            )}
+          </div>
+        </Sheet>
+      )}
     </>
   );
 }
@@ -464,7 +591,7 @@ function Backups({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
 
 export function LibraryView() {
   const p = lib.usePedal();
-  const [tab, setTab] = useState<Tab>("models");
+  const [tab, setTab] = useState<Tab>("effects");
   const [asked, setAsked] = useState<Ask | null>(null);
   // files dropped on the window: the same as choosing them
   useEffect(() => {

@@ -3943,3 +3943,92 @@ svg {
 .slot-tools .slider {
   flex: 0 1 280px;
 }
+
+/* the Library's effects */
+.fx-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fx-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--fill);
+  font-size: 13px;
+}
+.fx-filters button[aria-checked="true"] {
+  background: var(--fill-hover);
+  box-shadow: inset 0 0 0 1.5px var(--mod, var(--accent));
+  font-weight: 700;
+}
+.fx-filters span {
+  color: var(--text-2);
+}
+.fx-filters i,
+.fx-type i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--mod);
+}
+.fx-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-2);
+}
+.fx-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+}
+.fx-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--fill);
+  text-align: center;
+}
+.fx-card:hover {
+  background: var(--fill-hover);
+}
+.fx-card > small {
+  color: var(--text-2);
+}
+.fx-removed .fx-pedal {
+  opacity: 0.45;
+}
+.fx-name {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.fx-pedal {
+  display: grid;
+  place-items: center;
+  min-height: 72px;
+  color: var(--mod);
+}
+.fx-detail {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+}
+.fx-detail .pedal {
+  --ps: 2.6;
+}
+.lib-group {
+  width: 100%;
+  text-align: left;
+}
+.lib-variant {
+  padding-left: 28px;
+}
