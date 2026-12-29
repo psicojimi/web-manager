@@ -612,7 +612,7 @@ async function folderCommand(line: string, verb: string): Promise<boolean> {
 
 /** The preset in `slot` to a folder, at `place` (1-based; 0: the end, in General the first empty one). */
 export const placePreset = (slot: number, folder: number, place = 0) => folderCommand(`preset_place ${slot} ${folder} ${place}`, "preset_place");
-const folderName = (name: string) => name.replace(/[^\x20-\x7e]/g, "?").replace(/\s+/g, " ").trim().slice(0, 23).trimEnd();
+const folderName = (name: string) => pedalName(name).replace(/[^\x20-\x7e]/g, "?").replace(/\s+/g, " ").trim().slice(0, 23).trimEnd();
 export const newFolder = (name: string) => folderCommand(`folder_new ${folderName(name)}`, "folder_new");
 export const renameFolder = (folder: number, name: string) => folderCommand(`folder_name ${folder} ${folderName(name)}`, "folder_name");
 export const deleteFolder = (folder: number) => folderCommand(`folder_delete ${folder}`, "folder_delete");
@@ -919,10 +919,16 @@ export function closeLeaving() {
   updateState({ leaving: null });
 }
 
+/**
+ * The single app: a name as the pedal will keep it (plain ASCII, each other byte a "?"), with the accents off first, so
+ * that "Canción" is "Cancion" here and there, not "Canci??n" once read again.
+ */
+const pedalName = (name: string) => (engine ? name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\x20-\x7e\s]/g, "?") : name);
+
 export function savePreset(preset: number, name: string, at?: { folder: number; place: number }) {
   if (away()) return;
   endCompare();
-  const clean = name.replace(/\s+/g, " ").trim().slice(0, 23).trimEnd();
+  const clean = pedalName(name).replace(/\s+/g, " ").trim().slice(0, 23).trimEnd();
   const next = [...state.presets];
   next[preset - 1] = clean || `Preset ${preset}`;
   const line = clean ? `preset_save ${preset} ${clean}` : `preset_save ${preset}`;
@@ -952,7 +958,7 @@ export function savePreset(preset: number, name: string, at?: { folder: number; 
 }
 
 export function renamePreset(preset: number, name: string) {
-  const clean = name.replace(/\s+/g, " ").trim().slice(0, 23).trimEnd();
+  const clean = pedalName(name).replace(/\s+/g, " ").trim().slice(0, 23).trimEnd();
   if (!clean || away()) return;
   const was = state.presets[preset - 1];
   const next = [...state.presets];

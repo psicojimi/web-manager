@@ -321,4 +321,17 @@ describe("changes already on screen", () => {
     await settle();
     expect(sent.some((l) => l.startsWith("drive 0.3"))).toBe(true);
   });
+
+  it("names things as the pedal will keep them", async () => {
+    const { renamePreset, newFolder, getFwState } = await import("../store/fwStore");
+    await settle();
+    pedal = (line) => (line === "folders" ? ["ok folders"] : [`ok ${line.split(" ")[0]}`]);
+    sent.length = 0;
+    renamePreset(1, "Canción ñu ¿sí?");
+    await newFolder("Año");
+    await settle();
+    expect(sent).toContain("preset_name 1 Cancion nu ?si?");
+    expect(sent).toContain("folder_new Ano");
+    expect(getFwState().presets[0]).toBe("Cancion nu ?si?");
+  });
 });

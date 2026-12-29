@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Sheet, { ConfirmSheet } from "../components/Sheet";
+import { inEngine } from "../engine/engineLink";
 import { MAP_OWN, onoffParam, PRESET_VOLUME, SCENES, sceneNameKey, sceneNameParam } from "../fw/fwParams";
 import { chainAction, deletePreset, fwSet, isFreeChain, loadPreset, num, renamePreset, savePreset, useFwStatus } from "../store/fwStore";
 import { NameForm, ParamControl } from "./Controls";
@@ -74,7 +75,8 @@ export function PresetOptionsSheet({ onClose, onSaveAs }: { onClose: () => void;
           <button disabled={!edited} onClick={() => setAsking("discard")}>
             Discard changes
           </button>
-          <button className="menu-danger" onClick={() => setAsking("clear")}>
+          {/* (the pedal clears a free chain only, and says nothing about a fixed one) */}
+          <button className="menu-danger" disabled={inEngine && !free} onClick={() => setAsking("clear")}>
             Clear the chain
           </button>
           <button className="menu-danger" onClick={() => setAsking("delete")}>
