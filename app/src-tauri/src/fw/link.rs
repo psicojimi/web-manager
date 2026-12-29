@@ -238,8 +238,11 @@ impl Link {
             ended = done(l);
             ended
         })?;
-        if self.slow && !ended {
+        // (USB too: a late line would be taken for the next command's)
+        if !ended {
             self.behind = true;
+        }
+        if self.slow && !ended {
             note(format!("no {}reply to “{}” in {:.1} s", if lines.is_empty() { "" } else { "whole " }, clip(text, 60), wait.as_secs_f32()));
         }
         Ok(lines)

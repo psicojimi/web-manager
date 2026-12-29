@@ -3817,3 +3817,19 @@ svg {
 .engine .preset-title:disabled {
   opacity: 1;
 }
+
+/* the Mac's own panel (views/Mac.tsx) */
+.mac-panel {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.mac-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.mac-panel progress {
+  width: 100%;
+}

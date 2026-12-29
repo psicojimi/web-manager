@@ -1,0 +1,12 @@
+{
+  "productName": "Open Stomp",
+  "identifier": "io.github.psicojimi.openstomp.mac",
+  "build": {
+    "beforeBuildCommand": "",
+    "frontendDist": "../../web-app/dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "label": "main", "title": "Open Stomp", "width": 1280, "height": 860, "minWidth": 390, "minHeight": 600 }]
+  }
+}

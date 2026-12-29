@@ -1,3 +1,4 @@
+import { onMac } from "../desktop/tauri";
 import { ArrowsClockwiseIcon, BluetoothConnectedIcon, UsbIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import Sheet from "../components/Sheet";
@@ -41,7 +42,9 @@ export function Welcome() {
         <>
           <h1>Connect your pedal</h1>
           <p>
-            {webBt
+            {onMac
+              ? "Plug the pedal in, or turn Bluetooth on in its settings: it is found by itself."
+              : webBt
               ? "Turn the pedal on, with Bluetooth on in its settings, then pick Open Stomp from the list."
               : "Turn the pedal on, then pick its MIDI port."}
           </p>

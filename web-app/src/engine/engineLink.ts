@@ -5,12 +5,14 @@
  */
 import { logDebug } from "../ble/debugLog";
 import type { LinkCallbacks, LinkStatus } from "../ble/link";
+import { tauriHost } from "../desktop/tauri";
 
 type Post = { postMessage(message: string): void };
 const host: Post | undefined =
   typeof window === "undefined"
     ? undefined
-    : (window as { webkit?: { messageHandlers?: { engine?: Post } } }).webkit?.messageHandlers?.engine;
+    : // (the Mac's app is Tauri's, which has its own way to the engine: desktop/tauri.ts)
+      (tauriHost() ?? (window as { webkit?: { messageHandlers?: { engine?: Post } } }).webkit?.messageHandlers?.engine);
 export const inEngine = host != null;
 // (what is drawn differently in the single app: styles/global.css)
 if (inEngine) (globalThis as { document?: Document }).document?.documentElement?.classList.add("engine");

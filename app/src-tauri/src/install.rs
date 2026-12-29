@@ -983,6 +983,48 @@ pub struct FlashJob {
     pub recovery: Option<String>,
 }
 
+// ───────────────────────────── staying awake, checking what was written ─────────────────────────────
+
+/// A Mac that sleeps stops USB: while this lives it stays awake (`caffeinate`, which also ends with the app).
+struct Awake(Option<std::process::Child>);
+
+impl Awake {
+    fn new() -> Awake {
+        Awake(if cfg!(target_os = "macos") {
+            std::process::Command::new("/usr/bin/caffeinate").args(["-i", "-m", "-s", "-w", &std::process::id().to_string()]).spawn().ok()
+        } else {
+            None
+        })
+    }
+}
+
+impl Drop for Awake {
+    fn drop(&mut self) {
+        if let Some(mut c) = self.0.take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+}
+
+/// How much of the flash is compared at a time.
+const VERIFY_PIECE: usize = 0x10000;
+
+/// What an Open Stomp update leaves in the flash, as the running pedal can be asked about it (`flashcrc <offset>
+/// <length>`, build 66 on): each piece's name, offset, length and CRC-32. The update loader answers nothing while it
+/// writes, so this, after the restart, is the only check of what is really there.
+pub fn written_regions(file: Vec<u8>) -> Result<Vec<(String, u32, u32, u32)>, String> {
+    let image = DfuFile::parse(file)?.image();
+    let base = dfu::APP_BASE - dfu::FLASH_BASE;
+    Ok(image.chunks(VERIFY_PIECE).enumerate().map(|(i, c)| (format!("app{i}"), base + (i * VERIFY_PIECE) as u32, c.len() as u32, crc32(c))).collect())
+}
+
+/// [`written_regions`] of the file at `path`, for an Open Stomp update only.
+pub fn expected(path: &str) -> Result<Vec<(String, u32, u32, u32)>, String> {
+    let (_, bytes) = source_bytes(&Source::File { path: path.into() }, &Against::Model(dfu::APP_BASE))?;
+    written_regions(bytes)
+}
+
 // ───────────────────────────── the app's side ─────────────────────────────
 
 /// Everything the Install page needs on (re)opening.
@@ -1046,6 +1088,11 @@ impl Install {
         Install { app, store: Arc::new(BackupStore::new(dir)), shared }
     }
 
+    /// The pedal is being written now: the app must not be closed.
+    pub fn flashing(&self) -> bool {
+        *self.shared.job.lock().unwrap() == Some("flash")
+    }
+
     pub fn store(&self) -> &BackupStore {
         &self.store
     }
@@ -1088,6 +1135,7 @@ impl Install {
             .name("install-backup".into())
             .spawn(move || {
                 let _done = JobDone(shared.clone());
+                let _awake = Awake::new();
                 let mut last = 0usize;
                 let result = run_backup(&mut link, &pedal, &store, &shared.cancel, &mut |stage, done, total| {
                     // (the crate reports every 256 chunks; that's often enough)
@@ -1181,6 +1229,7 @@ impl Install {
         let (tx, rx) = mpsc::channel::<Result<(), String>>();
         let spawned = std::thread::Builder::new().name("install-flash".into()).spawn(move || {
             let _done = JobDone(shared.clone());
+            let _awake = Awake::new();
             let emit = |job: FlashJob| {
                 *shared.flash.lock().unwrap() = Some(job.clone());
                 let _ = app.emit("install-flash", job);
@@ -1966,5 +2015,67 @@ mod tests {
         let j = serde_json::to_value(DeviceStatus::One { loader: Some("20201210".into()) }).unwrap();
         assert_eq!(j, serde_json::json!({"state": "one", "loader": "20201210"}));
         assert_eq!(serde_json::to_value(DeviceStatus::Several { count: 2 }).unwrap(), serde_json::json!({"state": "several", "count": 2}));
+    }
+
+    fn flashed_right(flash: &[u8], want: &[(String, u32, u32, u32)]) -> bool {
+        want.iter().all(|(_, off, len, crc)| crc32(&flash[*off as usize..(*off + *len) as usize]) == *crc)
+    }
+
+    /// The single app's promise: wherever an Open Stomp update is cut (cable, power, the app), the boot program, unit
+    /// config, update loader and its staged copy are as before, and sending it again from the start gives the same flash.
+    #[test]
+    fn an_update_cut_anywhere_can_be_sent_again() {
+        let before = unit(dfu::APP_BASE);
+        let file = DfuFile::parse(open_stomp_file()).unwrap();
+        let reports: Vec<_> = file.records.iter().flat_map(|r| dfu::reports(&r.raw)).collect();
+        let want = written_regions(open_stomp_file()).unwrap();
+        let mut whole = Sim::new(&before);
+        reports.iter().for_each(|r| whole.feed(r));
+        assert!(flashed_right(&whole.flash, &want));
+        assert!(!flashed_right(&before, &want));
+
+        let low = off(dfu::VERSION);
+        let loader = off(LOADER)..off(LOADER) + LOADER_LEN;
+        let staging = off(STAGING)..off(STAGING) + LOADER_LEN;
+        let mut cut = Sim::new(&before);
+        for (i, r) in reports.iter().enumerate() {
+            cut.feed(r);
+            // after every report
+            assert!(cut.flash[..low] == before[..low], "boot / config / loader changed at report {i}");
+            assert!(cut.flash[loader.clone()] == before[loader.clone()]);
+            assert!(cut.flash[staging.clone()] == before[staging.clone()]);
+        }
+        // and again from the start: with the loader still powered, and after a power cycle into update mode
+        let points = (0..reports.len()).step_by(131).chain(reports.len().saturating_sub(20)..reports.len()).chain(0..20);
+        for n in points {
+            let mut cut = Sim::new(&before);
+            reports[..n].iter().for_each(|r| cut.feed(r));
+            let mut again = Sim::new(&cut.flash);
+            cut.status = 0;
+            for r in &reports {
+                cut.feed(r);
+                again.feed(r);
+            }
+            assert!(cut.flash == whole.flash, "sent again with the loader still on, cut at report {n}");
+            assert!(again.flash == whole.flash, "sent again after a power cycle, cut at report {n}");
+        }
+    }
+
+    /// Putting the original firmware back also rewrites the loader's staged copy, which the original firmware copies
+    /// over the loader if they differ: a cut there, followed by a normal power-on, is the one that can't be undone by
+    /// the app. This pins down that it is only there, and how much of the file it is.
+    #[test]
+    fn only_a_restore_has_a_dangerous_window_and_it_is_short() {
+        let before = unit(dfu::APP_BASE);
+        let file = DfuFile::parse(dfu::restore_file(&before)).unwrap();
+        let staging = off(STAGING)..off(STAGING) + LOADER_LEN;
+        let mut cut = Sim::new(&before);
+        let mut differs = 0;
+        for r in &file.records {
+            dfu::reports(&r.raw).for_each(|rep| cut.feed(&rep));
+            differs += usize::from(cut.flash[staging.clone()] != before[staging.clone()]);
+            assert!(cut.flash[..off(dfu::VERSION)] == before[..off(dfu::VERSION)]);
+        }
+        assert!(differs > 0 && differs * 50 < file.records.len(), "{differs} of {}", file.records.len());
     }
 }

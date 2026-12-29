@@ -1,4 +1,6 @@
 import { inEngine } from "./engine/engineLink";
+import { onMac } from "./desktop/tauri";
+import { MacPanel } from "./views/Mac";
 import {
   BatteryHighIcon,
   BatteryLowIcon,
@@ -239,6 +241,8 @@ export default function App() {
       {!linked && !browsing ? (
         <main className="main main-welcome">
           <Welcome />
+          {/* (also with no pedal: one in update mode, or with its original firmware, shows as none) */}
+          {onMac && <MacPanel />}
         </main>
       ) : live ? (
         <LiveView />
@@ -260,6 +264,7 @@ export default function App() {
                   ))}
                 </div>
               )}
+              {onMac && tab === "settings" && <MacPanel />}
               <View key={descRev} />
             </main>
           </div>

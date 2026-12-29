@@ -682,6 +682,10 @@ impl Worker {
 
     /// Upload a finished conversion, and say how it went.
     fn check_updates(&mut self) {
+        // (the single app is not this Manager's release: it must not be replaced by one)
+        if option_env!("STOMP_SINGLE").is_some() {
+            return;
+        }
         let tx = self.tx.clone();
         update::check(self.app.clone(), true, move |e| {
             let _ = tx.send(Msg::Update(e));

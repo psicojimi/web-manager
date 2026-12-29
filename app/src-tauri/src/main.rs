@@ -549,6 +549,53 @@ async fn install_check(app: tauri::AppHandle, source: install::Source, backup: i
     blocking(app, move |i, _| install::check(i.store(), &source, &backup)).await
 }
 
+/// After an update and the pedal's restart: is what the file holds really in its flash? Ok(false): no.
+#[tauri::command]
+async fn install_verify(app: tauri::AppHandle, path: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let want = install::expected(&path)?;
+        let fw = app.state::<fw::Fw>();
+        for (name, off, len, crc) in want {
+            let got = fw.flash_crcs(vec![(name, off, len)])?;
+            if got.first().map(|g| g.1) != Some(crc) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Let go of the pedal (`on`), or look for it again.
+#[tauri::command]
+fn fw_hold(fw: State<'_, fw::Fw>, on: bool) {
+    fw.send(fw::Job::Hold { on });
+}
+
+/// The single app on the Mac (mac-app/): this Manager's own screens (models, effects, backups, TONE3000, themes,
+/// diagnostics) in a second window. Its build is beside the app's pages, in manager/.
+#[cfg(not(any(target_os = "wasi", target_os = "ios")))]
+#[tauri::command]
+async fn open_tools(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window("manager") {
+        return w.set_focus().map_err(|e| e.to_string());
+    }
+    tauri::WebviewWindowBuilder::new(&app, "manager", tauri::WebviewUrl::App("manager/index.html".into()))
+        .title("Open Stomp: models, effects and more")
+        .inner_size(1280.0, 860.0)
+        .min_inner_size(760.0, 520.0)
+        .build()
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(any(target_os = "wasi", target_os = "ios"))]
+#[tauri::command]
+fn open_tools() -> Result<(), String> {
+    Err("Not in this app.".into())
+}
+
 #[tauri::command]
 fn install_watch(install: State<'_, install::Install>, on: bool) {
     install.watch(on);
@@ -672,7 +719,7 @@ fn main() {
                 w.open_devtools();
             }
             if let Some(w) = app.get_webview_window("main") {
-                let _ = w.set_title(&format!("Open Stomp Manager {VERSION}"));
+                let _ = w.set_title(&if option_env!("STOMP_SINGLE").is_some() { "Open Stomp".to_owned() } else { format!("Open Stomp Manager {VERSION}") });
             }
             // the app's copy of each user slot's model, for backups
             opts.library = app.path().app_data_dir().ok().map(|d| d.join("user-slots"));
@@ -749,7 +796,7 @@ fn main() {
             fw_data_reveal,
             install_check,
             install_watch,
-            install_flash,
+            install_verify, fw_hold, open_tools, install_flash,
             install_dismiss,
             audio_devices,
             passthrough_state,
@@ -760,6 +807,16 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("build the Tauri app")
         .run(|app, event| {
+            #[cfg(not(any(target_os = "wasi", target_os = "ios")))]
+            {
+                // (closing now would cut an update half way)
+                let writing = app.try_state::<install::Install>().is_some_and(|i| i.flashing());
+                match &event {
+                    tauri::RunEvent::ExitRequested { api, .. } if writing => api.prevent_exit(),
+                    tauri::RunEvent::WindowEvent { event: tauri::WindowEvent::CloseRequested { api, .. }, .. } if writing => api.prevent_close(),
+                    _ => {}
+                }
+            }
             if let tauri::RunEvent::Exit = event {
                 // let go of a pedal on Bluetooth before quitting, or BlueZ may keep a connection to it
                 if let Some(fw) = app.try_state::<fw::Fw>() {

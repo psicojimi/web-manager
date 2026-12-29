@@ -418,6 +418,8 @@ pub enum Job {
     Rest { on: bool },
     /// The app is quitting: let go of the pedal (over Bluetooth: disconnect, so BlueZ isn't left holding it), then
     /// say so. Not from the frontend.
+    /// The person disconnected (`on`): let go of the pedal and don't look for it until asked again.
+    Hold { on: bool },
     #[serde(skip)]
     Shutdown(mpsc::Sender<()>),
     /// Settings > Connection changed ([`Fw::set_via`]): a link the new choice doesn't allow is let go of. Not from
@@ -725,6 +727,8 @@ struct Worker {
     light_seen: Vec<Option<String>>,
     /// How Light data is made (the tests make it quickly).
     light_opts: fw_light::Options,
+    /// The person disconnected ([`Job::Hold`]).
+    held: bool,
 }
 
 impl Worker {
@@ -762,6 +766,7 @@ impl Worker {
             settings_due: None,
             presets_due: false,
             slots_due: false,
+            held: false,
             failed: None,
             screen_sums: Vec::new(),
             screen_at: Instant::now(),
@@ -784,7 +789,7 @@ impl Worker {
                 }
                 continue;
             }
-            if self.link.is_none() {
+            if self.link.is_none() && !self.held {
                 self.connect();
             }
             // (in the iPhone and iPad app one wait, on the pedal, which a job ends: nothing to poll for)
@@ -1772,6 +1777,13 @@ impl Worker {
             self.want_skin(key, arg);
             return;
         }
+        if let Job::Hold { on } = job {
+            self.held = on;
+            if on && self.link.is_some() {
+                self.lost();
+            }
+            return;
+        }
         if self.link.is_none() {
             if !matches!(job, Job::ClearMessage | Job::FlashCrc { .. } | Job::PresetPlan { .. }) {
                 self.message(Err("The pedal isn't connected with the custom firmware.".into()));
@@ -1860,6 +1872,7 @@ impl Worker {
                 None
             }),
             Job::Midi { .. } | Job::Ask { .. } | Job::Rest { .. } => Ok(None), // (above, and in `run`)
+            Job::Hold { .. } => Ok(None), // (above)
             Job::FlashCrc { regions, reply } => self.flash_crcs(&regions).map(|r| {
                 let _ = reply.send(r);
                 None
@@ -1881,8 +1894,12 @@ impl Worker {
                 }
             }),
             Err(_) => {
+                let during = self.state().busy.clone();
                 self.lost();
-                self.message(Err("The pedal disconnected.".into()));
+                self.message(Err(match during {
+                    Some(what) => format!("The pedal disconnected during “{what}”. Reconnect it and run it again."),
+                    None => "The pedal disconnected.".into(),
+                }));
             }
         }
         self.emit();
