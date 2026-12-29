@@ -22,6 +22,7 @@ export const AWAY = "Reconnecting to the pedal: that wasn't sent";
 
 /** The engine's state (fw.rs FwState): only what the page takes from it. */
 export interface EngineState {
+  modules?: unknown[] | null;
   connected: boolean;
   port: string | null;
   readTimes?: string | null;
@@ -43,6 +44,8 @@ export interface EngineCallbacks extends LinkCallbacks {
   onStatus: (fields: Record<string, string>) => void;
   /** Only the lists the engine has read and that changed since it last said. */
   onLists: (lists: Partial<EngineState>) => void;
+  /** The engine's list of effects changed (one installed or deleted): the page's own is behind. */
+  onModules?: () => void;
   /** Why the pedal can't be reached (null: it has been since). */
   onProblem: (text: string | null) => void;
 }
@@ -153,6 +156,7 @@ export class EngineLink {
   }
 
   private readTimes = "";
+  private effects: string | null = null;
 
   /** A list of models or IRs was opened: the engine reads them if it was showing the ones kept from before. */
   slots() {
@@ -181,9 +185,16 @@ export class EngineLink {
       this.tellMeters();
     } else if (this.status === "connected") {
       this.seen.clear();
+      this.effects = null;
       this.drop();
       this.metersOn = true; // (the pedal turns them on again for a new link)
       this.setStatus(this.wanted ? "reconnecting" : "disconnected");
+    }
+    // (not the first one: the page reads the effects itself on connecting)
+    const effects = s.modules == null ? null : JSON.stringify(s.modules);
+    if (effects != null && effects !== this.effects) {
+      if (this.effects != null) this.cb.onModules?.();
+      this.effects = effects;
     }
     const lists: Record<string, unknown> = {};
     // (empty: not read yet)

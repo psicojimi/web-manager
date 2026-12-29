@@ -452,7 +452,7 @@ const linkCallbacks = {
 
 let activeTransport: LinkTransport = midiTransport;
 /** In the single app the engine has the pedal. */
-const engine = inEngine ? new EngineLink({ ...linkCallbacks, onStatus: takeStatus, onLists: takeLists, onProblem: (error) => updateState({ error }) }) : null;
+const engine = inEngine ? new EngineLink({ ...linkCallbacks, onStatus: takeStatus, onLists: takeLists, onModules: () => void rereadModules(), onProblem: (error) => updateState({ error }) }) : null;
 let link: OpenStompLink | EngineLink = engine ?? new OpenStompLink(activeTransport, linkCallbacks);
 
 function useTransport(next: LinkTransport) {
@@ -742,6 +742,14 @@ export async function refreshAll(listsRead = false): Promise<void> {
   };
   await Promise.all([readModules(live), lists()]);
 }
+
+/** An effect was installed or deleted while connected: the page's list is read again. */
+function rereadModules() {
+  const from = link;
+  const run = ++moduleRuns;
+  return readModules(() => run === moduleRuns && from === link && link.getStatus() === "connected");
+}
+let moduleRuns = 0;
 
 const parseAll = (raws: (string | null)[]): FxModuleInfo[] =>
   raws.flatMap((raw, i) => {
