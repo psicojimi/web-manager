@@ -221,7 +221,6 @@ function SlotPicker({ id }: { id: SlotBlock }) {
           onPick={(i) => fwSet(key, group.variants[i].entry)}
         />
       )}
-      {onMac && <ImportHere key={id} kind={isAmp ? "nam" : "ir"} onDone={(slot) => fwSet(key, slotEntry(slot))} />}
     </>
   );
 }
@@ -411,7 +410,6 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
   const pickers = (isSlotBlock(id) || choices.length > 0) && (
     <div className={`pickers ${eqPresets ? "pickers-eq" : ""}`}>
       {isSlotBlock(id) && <SlotPicker id={id} />}
-      {onMac && (id === "amp" || id === "amp2") && <Normalize amp={id === "amp2" ? 2 : 1} />}
       {type && choices.length > 0 && (
         <Stepper
           what={type.label}
@@ -446,6 +444,13 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
 
       <div className="block-body">
         {pickersBelow && pickers}
+        {/* (the Mac's own: a line of their own, so the header stays one) */}
+        {onMac && isSlotBlock(id) && (
+          <div className="slot-tools">
+            <ImportHere key={id} kind={id === "amp" || id === "amp2" ? "nam" : "ir"} onDone={(slot) => fwSet(SLOT_PICKERS[id], slotEntry(slot))} />
+            {(id === "amp" || id === "amp2") && <Normalize amp={id === "amp2" ? 2 : 1} />}
+          </div>
+        )}
         {about && <p className="block-about">{about}</p>}
         {eqPresets ? (
           <EqEditor type={typeIdx} params={params} get={get} flat={eqPresets[0]} onSet={fwSet} />

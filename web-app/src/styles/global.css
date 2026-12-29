@@ -3927,3 +3927,19 @@ svg {
 .lib-value {
   width: 90px;
 }
+
+/* room for long model names beside their variant */
+@media (min-width: 1200px) and (min-height: 501px) {
+  .block-head > .pickers {
+    max-width: 900px;
+  }
+}
+.slot-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.slot-tools .slider {
+  flex: 0 1 280px;
+}
