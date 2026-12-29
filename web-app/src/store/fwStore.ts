@@ -826,6 +826,20 @@ export function sendCommand(line: string) {
 }
 
 /**
+ * The DI's Auto Align. Firmware 209 to 211 answers "not in the chain" also when it has started listening (chain_usb takes
+ * the screen's "Play a few notes" for an error): the button is only there with the DI in, so that one isn't said. How it
+ * went comes in `note=` either way.
+ */
+export function alignDi() {
+  if (link.getStatus() === "disconnected") return;
+  pushConsole(true, "chain align");
+  void link.sendCommand("chain align").catch((err) => {
+    const text = err instanceof Error ? err.message : String(err);
+    if (!text.includes("di: not in the chain")) updateState({ error: text });
+  });
+}
+
+/**
  * Set a preset parameter or global setting using exact single-precision encoding (`fwParams.encode`).
  * `undoable`: Undo puts it back.
  */

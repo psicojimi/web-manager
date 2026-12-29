@@ -19,7 +19,7 @@ import { findInstalledModule, isInstalledNum, knobKey, knobParam, typeChoicesFor
 import { meterText, parseLvb } from "../fw/fwLevels";
 import { EQ_PRESETS, instBlock, isSlotBlock, rowOk, SCENE_NAMES, sceneNameKey, SCENES, SLOT_PICKERS, type InstId, type FwParam, type SlotBlock } from "../fw/fwParams";
 import { locate, models, switchModel, usbEntry } from "../fw/fwSlots";
-import { fwSet, num, savePreset, sendCommand, setBlockOn, setBlockOpen, setLive, setScene, setSelectedBlock, setTab, stepPreset, toggleCompare, undo, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
+import { alignDi, fwSet, num, savePreset, setBlockOn, setBlockOpen, setLive, setScene, setSelectedBlock, setTab, stepPreset, toggleCompare, undo, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
 import { laneList, laneOf, useChain, type Chain } from "../ui/chain";
 import { blockTarget } from "../fw/midi";
 import { ACT, MidiButton, useMidiTarget } from "../midi/Midi";
@@ -318,7 +318,7 @@ function AutoAlign() {
         disabled={!connected || waiting}
         onClick={() => {
           setAsked({ note });
-          void sendCommand("chain align");
+          alignDi();
         }}
       >
         Auto Align
