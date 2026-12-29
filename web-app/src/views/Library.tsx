@@ -174,7 +174,10 @@ function Models({ p, ask }: { p: Pedal; ask: (a: Ask) => void }) {
   const [importing, setImporting] = useState<Importing | null>(null);
   const [renaming, setRenaming] = useState<{ slot: number; name: string } | null>(null);
   const [t3k, setT3k] = useState(false);
-  const busy = p.busy != null || !p.connected;
+  const busy = p.busy != null || !p.connected || !!p.slotsStale;
+  useEffect(() => {
+    if (p.connected) void lib.job({ type: "slots" });
+  }, [p.connected]);
   const slots = kind === "nam" ? p.namSlots : p.irSlots;
   const what = kind === "nam" ? "model" : "IR";
   const q = query.trim().toLowerCase();

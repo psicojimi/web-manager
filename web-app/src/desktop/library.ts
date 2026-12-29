@@ -27,6 +27,7 @@ export interface Pedal {
   version: string | null;
   namSlots: (string | null)[];
   irSlots: (string | null)[];
+  slotsStale?: boolean;
   namLight: (boolean | null)[];
   modules: Module[] | null;
   busy: string | null;
@@ -133,7 +134,15 @@ export async function importForBlock(kind: Kind, sleep = (ms: number) => new Pro
   const name = await invoke<string>("fw_import_name", { kind, path });
   const look = async () => (await invoke<{ state: Pedal }>("fw_snapshot")).state;
   const slots = (p: Pedal) => (kind === "nam" ? p.namSlots : p.irSlots);
-  const slot = slots(await look()).indexOf(null);
+  // (the list kept from before could name a taken slot as free)
+  await invoke("fw_job", { job: { type: "slots" } });
+  let now = await look();
+  for (let i = 0; i < 60 && now.slotsStale; i++) {
+    await sleep(500);
+    now = await look();
+  }
+  if (now.slotsStale) throw "Couldn't read the slots.";
+  const slot = slots(now).indexOf(null);
   if (slot < 0) throw "No free slot: make room in Library.";
   await invoke("fw_job", { job: { type: "clearMessage" } });
   await invoke("fw_job", { job: { type: "import", kind, slot, path, name } });

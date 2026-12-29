@@ -152,6 +152,11 @@ export class EngineLink {
 
   private readTimes = "";
 
+  /** A list of models or IRs was opened: the engine reads them if it was showing the ones kept from before. */
+  slots() {
+    void invoke("fw_job", { job: { type: "slots" } }).catch(() => {});
+  }
+
   private take(s: EngineState) {
     if (s.connected && this.off) return;
     // (how long the engine's reads on connecting took, for the log)

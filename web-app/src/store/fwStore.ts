@@ -833,6 +833,8 @@ export function sendCommand(line: string) {
  * Set a preset parameter or global setting using exact single-precision encoding (`fwParams.encode`).
  * `undoable`: Undo puts it back.
  */
+export const openSlots = () => engine?.slots();
+
 export function fwSet(key: string, value: number, undoable = true) {
   if (away()) return Promise.resolve();
   const enc = encode(value);

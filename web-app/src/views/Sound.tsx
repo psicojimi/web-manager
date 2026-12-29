@@ -22,7 +22,7 @@ import { findInstalledModule, isInstalledNum, knobKey, knobParam, typeChoicesFor
 import { meterText, parseLvb } from "../fw/fwLevels";
 import { EQ_PRESETS, instBlock, isSlotBlock, rowOk, SCENE_NAMES, sceneNameKey, SCENES, SLOT_PICKERS, type InstId, type FwParam, type SlotBlock } from "../fw/fwParams";
 import { slotEntry, locate, models, switchModel, usbEntry } from "../fw/fwSlots";
-import { fwSet, num, savePreset, sendCommand, setBlockOn, setBlockOpen, setLive, setScene, setSelectedBlock, setTab, stepPreset, toggleCompare, undo, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
+import { fwSet, openSlots, num, savePreset, sendCommand, setBlockOn, setBlockOpen, setLive, setScene, setSelectedBlock, setTab, stepPreset, toggleCompare, undo, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
 import { laneList, laneOf, useChain, type Chain } from "../ui/chain";
 import { blockTarget } from "../fw/midi";
 import { ACT, MidiButton, useMidiTarget } from "../midi/Midi";
@@ -197,6 +197,10 @@ function SlotPicker({ id }: { id: SlotBlock }) {
   const at = locate(list, entry);
   const group = at ? list[at[0]] : null;
   const what = isAmp ? "NAM model" : "IR";
+  const linked = useFwStore((s) => s.linkStatus === "connected");
+  useEffect(() => {
+    if (linked) openSlots();
+  }, [linked]);
 
   if (list.length === 0 && !onMac) return <p className="empty">The pedal hasn't sent its list of {isAmp ? "NAM models" : "IRs"} yet.</p>;
 

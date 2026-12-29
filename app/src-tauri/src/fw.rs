@@ -68,9 +68,16 @@ const SETTINGS_EVERY_SGEN: Duration = Duration::from_secs(600);
 const FX_CACHE: &str = "fx-modules.txt";
 /// The preset names and folders last read, with the pedal's sum of them (`presetsum`).
 const PRESET_CACHE: &str = "presets.json";
+/// The NAM / IR slots last read: the model, the two lists and the fitted-filter marks.
+const SLOT_CACHE: &str = "slots.json";
+type KeptSlots = (String, Vec<Option<String>>, Vec<Option<String>>, Vec<Option<bool>>);
 /// Firmware build 211: `presetsum`.
 const PRESET_SUM_BUILD: u32 = 211;
 type KeptPresets = (String, Vec<Option<String>>, Vec<proto::Folder>);
+/// The `model=` of the version reply ("" when unknown).
+fn model_of(s: &FwState) -> String {
+    s.version.as_deref().and_then(|v| v.split(" model=").nth(1)).unwrap_or_default().to_string()
+}
 /// How many times a read that got no answer is asked again before giving up (the module list).
 const READ_TRIES: usize = 3;
 /// Lines kept in the console.
@@ -202,6 +209,8 @@ pub struct FwState {
     /// As many as the pedal has (50 before v38, 100 from v38) once read; empty before. The USB upload's
     /// entry (amp_model / cab_ir) is this count.
     pub nam_slots: Vec<Option<String>>,
+    /// The slots shown are those kept from before: read again when a list of them is opened (the single app).
+    pub slots_stale: bool,
     pub ir_slots: Vec<Option<String>>,
     /// 100 once read.
     pub presets: Vec<Option<String>>,
@@ -420,6 +429,8 @@ pub enum Job {
     /// say so. Not from the frontend.
     /// The person disconnected (`on`): let go of the pedal and don't look for it until asked again.
     Hold { on: bool },
+    /// A list of NAM models or IRs was opened: read them if those shown are the kept ones.
+    Slots,
     #[serde(skip)]
     Shutdown(mpsc::Sender<()>),
     /// Settings > Connection changed ([`Fw::set_via`]): a link the new choice doesn't allow is let go of. Not from
@@ -1189,10 +1200,48 @@ impl Worker {
             (Ok(n), Ok(i)) => self.set(|s| {
                 s.nam_slots = n;
                 s.ir_slots = i;
+                s.slots_stale = false;
             }),
             (Err(e), _) | (_, Err(e)) => self.message(Err(format!("Couldn't read the slots: {e}"))),
         }
-        self.read_light()
+        self.read_light()?;
+        let s = self.state().clone();
+        if let Some(file) = self.slot_cache()
+            && !s.slots_stale
+            && let Ok(text) = serde_json::to_vec(&(model_of(&s), &s.nam_slots, &s.ir_slots, &s.nam_light))
+        {
+            let _ = std::fs::write(file, text);
+        }
+        Ok(())
+    }
+
+    /// Where the slots are kept between runs: the single app's only (its pages read them again when they are looked at).
+    fn slot_cache(&self) -> Option<std::path::PathBuf> {
+        let single = self.page_reads || option_env!("STOMP_SINGLE").is_some();
+        let dir = self.shared.cache_dir.lock().unwrap().clone();
+        dir.filter(|_| single).map(|d| d.join(SLOT_CACHE))
+    }
+
+    /// On connecting: shows the slots kept from before instead of reading them all. False: there are none.
+    fn kept_slots(&mut self) -> bool {
+        let model = model_of(&self.state());
+        let kept = self.slot_cache().and_then(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice::<KeptSlots>(&b).ok());
+        let Some((_, nam, ir, light)) = kept.filter(|k| k.0 == model && !model.is_empty()) else { return false };
+        self.set(|s| {
+            s.nam_slots = nam;
+            s.ir_slots = ir;
+            s.nam_light = light;
+            s.slots_stale = true;
+        });
+        true
+    }
+
+    /// Before anything that goes by what the slots hold.
+    fn fresh_slots(&mut self) -> Io<()> {
+        if self.state().slots_stale {
+            self.read_slots()?;
+        }
+        Ok(())
     }
 
     /// 300 from build 186, 100 before: the length of the pedal's `presets` reply.
@@ -1397,7 +1446,9 @@ impl Worker {
         self.read_presets()?;
         self.emit();
         self.serve();
-        self.read_slots()?;
+        if !self.kept_slots() {
+            self.read_slots()?;
+        }
         self.emit();
         self.serve();
         self.read_settings()?;
@@ -1811,8 +1862,17 @@ impl Worker {
             self.emit();
             return;
         }
+        // (these go by what the slots hold, and the list shown may be the kept one)
+        let needs = matches!(
+            job,
+            Job::Import { .. } | Job::PreviewPacks { .. } | Job::Delete { .. } | Job::RenameSlot { .. } | Job::MakeLight { .. } | Job::MakeLightAll | Job::DataBackup | Job::PresetImport { .. } | Job::PresetExport { .. } | Job::PresetExportAll { .. } | Job::PresetPlan { .. }
+        );
+        if needs && self.fresh_slots().is_err() {
+            return self.message(Err("Couldn't read the slots.".into()));
+        }
         let r: Io<Outcome> = match job {
             Job::Refresh => self.refresh(true).map(|_| None),
+            Job::Slots => self.fresh_slots().map(|_| None),
             Job::Import { kind, slot, path, name } => self.import(kind, slot, &path, name.as_deref()),
             Job::BulkImport { paths, renames } => self.bulk(&paths, &renames),
             Job::PreviewPacks { paths, renames } => self.preview_packs(&paths, &renames),
@@ -3781,6 +3841,36 @@ mod tests {
         d.recv().unwrap();
         h.join().unwrap();
         drop(events);
+    }
+
+    #[test]
+    fn slots_are_kept_between_runs_and_read_when_looked_at() {
+        let mut sim = Sim::new();
+        sim.version = Some("0.9.0 build 211 model=1".into());
+        let mut r = rig_with(sim);
+        let dir = std::env::temp_dir().join(format!("stomp-slots-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        *r.w.shared.cache_dir.lock().unwrap() = Some(dir.clone());
+        r.w.page_reads = true;
+        r.w.run_job(Job::Refresh);
+        r.got();
+        r.w.run_job(Job::Refresh);
+        assert!(!r.got().iter().any(|c| c.starts_with("slots")));
+        assert!(r.state().slots_stale && !r.state().nam_slots.is_empty());
+        // changed elsewhere meanwhile: opening a list shows it, once
+        r.sim.lock().unwrap().nam[0] = Some("Changed".into());
+        r.w.run_job(Job::Slots);
+        assert_eq!(r.state().nam_slots[0].as_deref(), Some("Changed"));
+        r.got();
+        r.w.run_job(Job::Slots);
+        assert!(r.got().is_empty());
+        // and before anything that goes by them
+        r.w.run_job(Job::Refresh);
+        r.got();
+        r.w.run_job(Job::Delete { kind: Kind::Nam, slot: 0 });
+        assert_eq!(r.got().first().map(String::as_str), Some("slots"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
