@@ -1,5 +1,5 @@
 import { CaretLeftIcon, CaretRightIcon, CheckIcon, CopyIcon, DownloadSimpleIcon, MagnifyingGlassIcon, PaperPlaneRightIcon, TrashIcon } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { clearDebugLog, copyDebugLog, downloadDebugLog } from "../ble/debugLog";
 import EqEditor, { EqPresetPicker } from "../components/EqEditor";
 import { footswitchJobs, GEQ_PRESETS, groupShown, parametric, SETTING_DEFAULTS, SETTING_HINTS, SETTINGS_GROUPS, type FwSetting, type SettingsGroup } from "../fw/fwParams";
@@ -23,6 +23,14 @@ const APP_SECTIONS: { id: SettingsSection; title: string }[] = [
   { id: "console", title: "Console" },
   ...(onMac ? [{ id: "bridge" as const, title: "MIDI bridge" }, { id: "colours" as const, title: "Pedal colours" }, { id: "firmware" as const, title: "Firmware" }] : []),
 ];
+
+const CATEGORIES: [string, string[]][] = [
+  ["Playing", ["Footswitches", "Footswitch lights", "Buttons", "Expression pedal", "Exp / Ctrl jack", "Looper", "Drums", "Tuner"]],
+  ["Sound", ["Mixer", "Chain", "NAM and IR", "Global EQ", "Audio"]],
+  ["Connections", ["MIDI", "MIDI assignments", "Bluetooth", "USB"]],
+  ["Pedal", ["Menu", "Display", "Knob and lists", "Power", "Info", "Reset all settings"]],
+];
+const categoryOf = (title: string) => CATEGORIES.find(([, t]) => t.includes(title))?.[0] ?? "Pedal";
 
 const settingId = (s: FwSetting) => `${s.key}.${s.bit ?? ""}`;
 
@@ -286,8 +294,16 @@ export function SettingsView() {
       </label>
       {(wide || !q) && (
         <>
-          <h3>Pedal</h3>
-          {groups.map((g) => link(g.id, g.group.title))}
+          {CATEGORIES.map(([name, titles]) => {
+            // (what is in no list goes with the pedal's own: nothing is left out)
+            const mine = groups.filter((g) => categoryOf(g.group.title) === name).sort((x, y) => titles.indexOf(x.group.title) - titles.indexOf(y.group.title));
+            return mine.length ? (
+              <Fragment key={name}>
+                <h3>{name}</h3>
+                {mine.map((g) => link(g.id, g.group.title))}
+              </Fragment>
+            ) : null;
+          })}
           <h3>App and tools</h3>
           {nativeApp && (
             <button className="nav-row" onClick={nativeApp.showDevices}>

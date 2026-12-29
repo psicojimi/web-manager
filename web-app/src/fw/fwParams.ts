@@ -777,7 +777,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   // firmware build 122 (#63): the Tiny Stomp's Exp / Ctrl jack: an expression pedal or a footswitch (always shown there,
   // as on the pedal). Older Tiny builds report none of these: the group shows nothing to set.
   {
-    title: "Expression pedal",
+    title: "Exp / Ctrl jack",
     models: [3],
     page: "exp",
     needs: "exp_wire",
