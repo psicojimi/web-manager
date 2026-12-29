@@ -829,7 +829,7 @@ fn main() {
                 w.open_devtools();
             }
             if let Some(w) = app.get_webview_window("main") {
-                let _ = w.set_title(&if option_env!("STOMP_SINGLE").is_some() { "Open Stomp".to_owned() } else { format!("Open Stomp Manager {VERSION}") });
+                let _ = w.set_title(&if option_env!("STOMP_SINGLE").is_some() { "Open Stomp Manager".to_owned() } else { format!("Open Stomp Manager {VERSION}") });
             }
             #[cfg(not(any(target_os = "wasi", target_os = "ios")))]
             if cfg!(target_os = "macos") && option_env!("STOMP_SINGLE").is_some() {

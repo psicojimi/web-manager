@@ -33,7 +33,7 @@ jobs:
           id=$(xcrun simctl list devices available | grep -E "^ +iPhone" | head -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl bootstatus "$id" -b
           xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/OpenStompMotor.app
-          xcrun simctl launch "$id" io.github.psicojimi.openstomp.motor
+          xcrun simctl launch "$id" io.github.psicojimi.openstomp
           sleep 15
           xcrun simctl io "$id" screenshot shots/iphone.png
       - uses: actions/upload-artifact@v4

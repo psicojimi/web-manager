@@ -1,5 +1,5 @@
 {
-  "productName": "Open Stomp",
+  "productName": "Open Stomp Manager",
   "identifier": "io.github.psicojimi.openstomp.mac",
   "build": {
     "beforeBuildCommand": "",
@@ -7,6 +7,6 @@
   },
   "app": {
     "withGlobalTauri": true,
-    "windows": [{ "label": "main", "title": "Open Stomp", "width": 1280, "height": 860, "minWidth": 390, "minHeight": 600 }]
+    "windows": [{ "label": "main", "title": "Open Stomp Manager", "width": 1280, "height": 860, "minWidth": 390, "minHeight": 600 }]
   }
 }
