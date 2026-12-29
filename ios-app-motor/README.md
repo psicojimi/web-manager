@@ -22,3 +22,5 @@ echo "DEVELOPMENT_TEAM = $(security find-certificate -c 'Apple Development' -p |
 Volver atrás: copiar `renovar.sh.anterior` sobre `renovar.sh` y ejecutarlo.
 
 Después de comprobarla, borrar «Stomp Motor»: dos puentes MIDI a la vez se estorban.
+
+Todo en un paso (trae los cambios, compila e instala): `./actualizar-iphone.sh` desde la raíz.
