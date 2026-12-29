@@ -11,7 +11,9 @@ export const PEDAL_W = 40;
 export const PEDAL_H = { normal: 84, compact: 58 };
 
 /** `fxinfo` block kinds as CUSTOM's icons number them (ui_home_custom.h UI_CICON_*). */
-export const ICON = { GATE: 0, OD: 1, NAM: 2, IR: 3, EQ: 4, MOD: 5, DLY: 6, REV: 7, WAH: 8, AMP: 10, CMP: 11 } as const;
+export const ICON = { GATE: 0, OD: 1, NAM: 2, IR: 3, EQ: 4, MOD: 5, DLY: 6, REV: 7, WAH: 8, AMP: 10, CMP: 11, DI: 12 } as const;
+/** The first firmware with the DI's art (`fxskin f11`). */
+export const DI_ART_BUILD = 212;
 /** `fxskin f<k>`: the factory art of a kind (there is none for the Split, icon 9). */
 export const factoryArtIndex = (icon: number) => icon - (icon > 9 ? 1 : 0);
 

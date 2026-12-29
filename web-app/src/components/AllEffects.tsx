@@ -20,7 +20,7 @@ export default function AllEffects({ chain, onClose }: { chain: ReturnType<typeo
       const slot = free ? addable.find((o) => o.kind === "di") : undefined;
       if (!slot) return [];
       const why = order.length >= CHAIN_MAX ? "Chain full" : slot.disabled ? "One per chain" : undefined;
-      return [{ label: "DI", words: ["di", "direct", "dry"], pedal: <BlockIcon module={b.module} />, note: why, disabled: why != null, pick: () => chain.add("di", 0) }];
+      return [{ label: "DI", words: ["di", "direct", "dry"], pedal: <Pedal kind={b.kind} fallback={<BlockIcon module={b.module} />} />, note: why, disabled: why != null, pick: () => chain.add("di", 0) }];
     }
     if (!b.type) return [];
     const room = free && order.length < CHAIN_MAX && addable.some((o) => o.kind === b.kind && !o.disabled);

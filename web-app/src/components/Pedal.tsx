@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useSyncExternalStore, type ReactNode } from "r
 import { findInstalledModule, isInstalledNum, knobKey, knobParam, type FxModuleInfo } from "../fw/fwFx";
 import { keptSkin, subscribeSkins, wantSkin } from "../fw/fwSkin";
 import { instBlock, kindOf, type InstId, type KindId } from "../fw/fwParams";
-import { factoryArtIndex, ICON, parseArt, parseSkin, PEDAL_H, renderPedal, TILE_H, TILE_W, type PedalLook } from "../skin/pedal";
+import { DI_ART_BUILD, factoryArtIndex, ICON, parseArt, parseSkin, PEDAL_H, renderPedal, TILE_H, TILE_W, type PedalLook } from "../skin/pedal";
 import { inEngine } from "../engine/engineLink";
 import { askPedal, useFwField, useFwStore } from "../store/fwStore";
 
@@ -18,6 +18,8 @@ const ICONS: Partial<Record<KindId, number>> = {
   wah: ICON.WAH,
   ampsim: ICON.AMP,
   comp: ICON.CMP,
+  // (only the single app has the DI: the current one stays as it is)
+  ...(inEngine ? { di: ICON.DI } : {}),
 };
 const TAGS: Record<number, string> = Object.fromEntries(Object.entries(ICON).map(([tag, n]) => [n, tag]));
 
@@ -49,6 +51,8 @@ interface Props {
 export const Pedal = memo(function Pedal({ kind, name = "", module, on = true, compact = true, knob1 = 50, knob2 = 50, fallback }: Props) {
   const icon = ICONS[kind];
   const connected = useFwStore((s) => s.connected);
+  // (an older firmware has no art for the DI: not asked, one command less for the pedal)
+  const noArt = useFwStore((s) => icon === ICON.DI && Number(/build (\d+)/.exec(s.version ?? "")?.[1] ?? 0) < DI_ART_BUILD);
   const own = module && isInstalledNum(module.val) ? module : null;
   const ownKey = own ? `${own.id ?? own.num}` : null;
   const artKey = icon == null ? null : `f${factoryArtIndex(icon)}`;
@@ -60,8 +64,8 @@ export const Pedal = memo(function Pedal({ kind, name = "", module, on = true, c
     if (!connected) return;
     const ask = (line: string, end: (l: string) => boolean) => askPedal(line, end, true);
     if (own && ownKey) wantSkin(ownKey, `${own.index}`, ask);
-    if (needFactory && artKey) wantSkin(artKey, artKey, ask);
-  }, [connected, own, ownKey, needFactory, artKey]);
+    if (needFactory && artKey && !noArt) wantSkin(artKey, artKey, ask);
+  }, [connected, own, ownKey, needFactory, artKey, noArt]);
 
   const skin = mine?.skin ? mine.skin : "";
   const art = skin ? mine!.art : needFactory ? (factory?.art ?? "") : "";
