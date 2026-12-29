@@ -1,4 +1,4 @@
-/** What only the Mac's app has: installing firmware (its own page in Settings), the connection, and the desktop Manager's own screens. */
+/** What only the Mac's app has: installing firmware (its own page in Settings) and the connection. */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ConfirmSheet } from "../components/Sheet";
 import { MODELS, Updater, type Api } from "../desktop/firmware";
@@ -125,11 +125,6 @@ export function MacPanel({ titled = true }: { titled?: boolean }) {
             </button>
           ))}
         </div>
-      </div>
-      <div className="mac-row">
-        <button className="btn" onClick={() => void invoke("open_tools")}>
-          Models, effects, backups and more…
-        </button>
       </div>
     </section>
   );

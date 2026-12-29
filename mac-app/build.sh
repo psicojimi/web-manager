@@ -5,8 +5,6 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 (cd "$root/web-app" && npm ci && npm run build)
 cd "$root/app"
 pnpm install --frozen-lockfile
-# the Manager's own screens, for the second window
-pnpm exec vite build --base /manager/ --outDir ../web-app/dist/manager --emptyOutDir
 pnpm bundle-effects
 STOMP_SINGLE=1 pnpm tauri build --bundles app --config ../mac-app/tauri.mac.json
 echo

@@ -573,29 +573,6 @@ fn fw_hold(fw: State<'_, fw::Fw>, on: bool) {
     fw.send(fw::Job::Hold { on });
 }
 
-/// The single app on the Mac (mac-app/): this Manager's own screens (models, effects, backups, TONE3000, themes,
-/// diagnostics) in a second window. Its build is beside the app's pages, in manager/.
-#[cfg(not(any(target_os = "wasi", target_os = "ios")))]
-#[tauri::command]
-async fn open_tools(app: tauri::AppHandle) -> Result<(), String> {
-    if let Some(w) = app.get_webview_window("manager") {
-        return w.set_focus().map_err(|e| e.to_string());
-    }
-    tauri::WebviewWindowBuilder::new(&app, "manager", tauri::WebviewUrl::App("manager/index.html".into()))
-        .title("Open Stomp: models, effects and more")
-        .inner_size(1280.0, 860.0)
-        .min_inner_size(760.0, 520.0)
-        .build()
-        .map(drop)
-        .map_err(|e| e.to_string())
-}
-
-#[cfg(any(target_os = "wasi", target_os = "ios"))]
-#[tauri::command]
-fn open_tools() -> Result<(), String> {
-    Err("Not in this app.".into())
-}
-
 /// A file the page saves on the Mac (Tauri's view can't download): into Downloads, never over another, and shown.
 #[tauri::command]
 fn save_download(app: tauri::AppHandle, name: String, data: Vec<u8>) -> Result<String, String> {
@@ -840,7 +817,7 @@ fn main() {
             fw_data_reveal,
             install_check,
             install_watch,
-            install_verify, fw_hold, open_tools, save_download, install_flash,
+            install_verify, fw_hold, save_download, install_flash,
             install_dismiss,
             audio_devices,
             passthrough_state,
@@ -858,12 +835,6 @@ fn main() {
                 match &event {
                     tauri::RunEvent::ExitRequested { api, .. } if writing => api.prevent_exit(),
                     tauri::RunEvent::WindowEvent { event: tauri::WindowEvent::CloseRequested { api, .. }, .. } if writing => api.prevent_close(),
-                    // (the single app's second window goes with the first: alone it would be all that is left)
-                    tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::CloseRequested { .. }, .. } if label == "main" => {
-                        if let Some(w) = app.get_webview_window("manager") {
-                            let _ = w.close();
-                        }
-                    }
                     _ => {}
                 }
             }
