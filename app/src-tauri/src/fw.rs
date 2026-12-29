@@ -2696,6 +2696,8 @@ mod tests {
         short_read: bool,
         /// After this many `flashread`s and `datawrite`s, press Cancel (the worker's flag).
         cancel_at: Option<(usize, Arc<Shared>)>,
+        /// After this many `flashread`s and `datawrite`s, the cable comes out.
+        unplug_at: Option<usize>,
         /// The last image uploaded (`save` writes it into the flash's slot, when there is a flash).
         last_image: Vec<u8>,
         /// `presets` lists what the flash's preset sectors hold.
@@ -2783,6 +2785,13 @@ mod tests {
 
         /// `cancel_at`: one more read or write; the last one presses Cancel.
         fn count_down(&mut self) {
+            if let Some(n) = self.unplug_at.as_mut() {
+                *n -= 1;
+                if *n == 0 {
+                    self.unplug_at = None;
+                    self.unplugged = true;
+                }
+            }
             if let Some(c) = self.cancel_at.as_mut() {
                 c.0 -= 1;
                 if c.0 == 0 {
@@ -3844,6 +3853,33 @@ mod tests {
     }
 
     #[test]
+    fn a_cable_pulled_during_an_import_is_not_reported_as_done() {
+        let mut r = rig();
+        let wav = std::env::temp_dir().join(format!("stomp-cut-{}.wav", std::process::id()));
+        let mut bytes = b"RIFF".to_vec();
+        let data: Vec<u8> = (0..4096u32).flat_map(|i| ((i % 100) as i16 * 100).to_le_bytes()).collect();
+        bytes.extend((36 + data.len() as u32).to_le_bytes());
+        bytes.extend(b"WAVEfmt ");
+        bytes.extend(16u32.to_le_bytes());
+        for v in [1u16, 1] {
+            bytes.extend(v.to_le_bytes());
+        }
+        bytes.extend(48000u32.to_le_bytes());
+        bytes.extend(96000u32.to_le_bytes());
+        bytes.extend(2u16.to_le_bytes());
+        bytes.extend(16u16.to_le_bytes());
+        bytes.extend(b"data");
+        bytes.extend((data.len() as u32).to_le_bytes());
+        bytes.extend(data);
+        std::fs::write(&wav, bytes).unwrap();
+        r.sim.lock().unwrap().unplugged = true;
+        r.w.run_job(Job::Import { kind: Kind::Ir, slot: Some(5), path: wav.to_string_lossy().into_owned(), name: Some("Cut".into()) });
+        let st = r.state().clone();
+        assert!(!st.connected || st.message.as_ref().is_some_and(|m| m.error), "{:?}", st.message.map(|m| m.text));
+        let _ = std::fs::remove_file(wav);
+    }
+
+    #[test]
     fn slots_are_kept_between_runs_and_read_when_looked_at() {
         let mut sim = Sim::new();
         sim.version = Some("0.9.0 build 211 model=1".into());
@@ -4688,6 +4724,38 @@ mod tests {
         assert!(m.error && m.text.contains("Stopped part way") && m.text.contains(fw_data::RESTART), "{}", m.text);
         assert_eq!(r.sim.lock().unwrap().written, [0x30_0000, 0x30_4000]);
         assert!(r.state().restart_needed);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_cable_pulled_during_a_restore_fails_loudly_and_can_be_run_again() {
+        let (mut r, flash, dir) = data_rig("data-unplug", 67);
+        let path = backed_up(&mut r, &dir);
+        {
+            let mut s = r.sim.lock().unwrap();
+            for b in &mut s.flash.as_mut().unwrap()[0x30_0000..0x31_0000] {
+                *b = 0;
+            }
+            s.unplug_at = Some(2);
+        }
+        r.w.run_job(Job::DataRestore { path: path.clone(), allow_other: false });
+        // never a success: an error, or the pedal shown as gone
+        let st = r.state().clone();
+        assert!(!st.connected || st.message.as_ref().is_some_and(|m| m.error), "{:?}", st.message.map(|m| m.text));
+        // plugged in again, the same backup puts everything back
+        {
+            // plugged in again: by then the pedal has given up on the block it was waiting for ("err upload timeout")
+            let mut s = r.sim.lock().unwrap();
+            s.unplugged = false;
+            s.upload = None;
+            s.out.clear();
+        }
+        r.w.connect();
+        r.w.run_job(Job::DataRestore { path, allow_other: false });
+        // (the crash record's sector is left erased, as after any restore)
+        let mut want = flash.clone();
+        want[fw_data::CRASH_SECTOR as usize..][..0x1000].fill(0xFF);
+        assert!(r.sim.lock().unwrap().flash.as_ref().unwrap() == &want, "not restored: {:?}", r.state().message.map(|m| m.text));
         let _ = std::fs::remove_dir_all(dir);
     }
 
