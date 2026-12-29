@@ -108,3 +108,28 @@ export function dataBlocked(p: Pedal, build: 66 | 67): string | null {
   if (buildOf(p.version) < build) return `This needs Open Stomp build ${build} or later.`;
   return null;
 }
+
+/**
+ * A file picked for a block, into the first empty slot (nothing is overwritten): the slot, or null when no file was
+ * chosen. Throws why not.
+ */
+export async function importForBlock(kind: Kind, sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<number | null> {
+  const [path] = await pick(kind === "nam" ? ["nam"] : ["wav"]);
+  if (!path) return null;
+  const name = await invoke<string>("fw_import_name", { kind, path });
+  const look = async () => (await invoke<{ state: Pedal }>("fw_snapshot")).state;
+  const slots = (p: Pedal) => (kind === "nam" ? p.namSlots : p.irSlots);
+  const slot = slots(await look()).indexOf(null);
+  if (slot < 0) throw "No free slot: make room in Library.";
+  await invoke("fw_job", { job: { type: "clearMessage" } });
+  await invoke("fw_job", { job: { type: "import", kind, slot, path, name } });
+  for (let i = 0; i < 600; i++) {
+    await sleep(500);
+    const p = await look();
+    if (p.busy) continue;
+    if (p.message?.error) throw p.message.text;
+    if (slots(p)[slot]) return slot;
+    if (!p.connected) break;
+  }
+  throw "The import didn't finish.";
+}

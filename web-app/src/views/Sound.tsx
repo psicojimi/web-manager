@@ -1,3 +1,5 @@
+import { importForBlock } from "../desktop/library";
+import { onMac } from "../desktop/tauri";
 import { parseNote } from "../ble/fwProto";
 import Picker from "../components/Picker";
 import { ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, SlidersHorizontalIcon, TrashIcon } from "@phosphor-icons/react";
@@ -18,7 +20,7 @@ import { Pedal } from "../components/Pedal";
 import { findInstalledModule, isInstalledNum, knobKey, knobParam, typeChoicesForBlock, kindNumber } from "../fw/fwFx";
 import { meterText, parseLvb } from "../fw/fwLevels";
 import { EQ_PRESETS, instBlock, isSlotBlock, rowOk, SCENE_NAMES, sceneNameKey, SCENES, SLOT_PICKERS, type InstId, type FwParam, type SlotBlock } from "../fw/fwParams";
-import { locate, models, switchModel, usbEntry } from "../fw/fwSlots";
+import { slotEntry, locate, models, switchModel, usbEntry } from "../fw/fwSlots";
 import { fwSet, num, savePreset, sendCommand, setBlockOn, setBlockOpen, setLive, setScene, setSelectedBlock, setTab, stepPreset, toggleCompare, undo, useFwField, useFwStatus, useFwStore } from "../store/fwStore";
 import { laneList, laneOf, useChain, type Chain } from "../ui/chain";
 import { blockTarget } from "../fw/midi";
@@ -195,7 +197,7 @@ function SlotPicker({ id }: { id: SlotBlock }) {
   const group = at ? list[at[0]] : null;
   const what = isAmp ? "NAM model" : "IR";
 
-  if (list.length === 0) return <p className="empty">The pedal hasn't sent its list of {isAmp ? "NAM models" : "IRs"} yet.</p>;
+  if (list.length === 0 && !onMac) return <p className="empty">The pedal hasn't sent its list of {isAmp ? "NAM models" : "IRs"} yet.</p>;
 
   return (
     <>
@@ -214,6 +216,30 @@ function SlotPicker({ id }: { id: SlotBlock }) {
           onPick={(i) => fwSet(key, group.variants[i].entry)}
         />
       )}
+      {onMac && <ImportHere key={id} kind={isAmp ? "nam" : "ir"} onDone={(slot) => fwSet(key, slotEntry(slot))} />}
+    </>
+  );
+}
+
+/** The Mac: a file straight into this block. */
+function ImportHere({ kind, onDone }: { kind: "nam" | "ir"; onDone: (slot: number) => void }) {
+  const [state, setState] = useState<{ busy: boolean; why?: string }>({ busy: false });
+  const go = async () => {
+    setState({ busy: true });
+    try {
+      const slot = await importForBlock(kind);
+      if (slot != null) onDone(slot);
+      setState({ busy: false });
+    } catch (e) {
+      setState({ busy: false, why: String(e) });
+    }
+  };
+  return (
+    <>
+      <button className="btn" disabled={state.busy} onClick={() => void go()}>
+        {state.busy ? "Importing…" : "Import…"}
+      </button>
+      {state.why && <p className="setting-hint">{state.why}</p>}
     </>
   );
 }
