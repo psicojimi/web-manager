@@ -22,6 +22,9 @@ export interface Plan {
   summary: Summary;
 }
 
+/** A plan kept while it is under way. `written`: all of it was sent, only the check is left. */
+export type Kept = Plan & { written?: boolean };
+
 export type Step =
   | { at: "idle" }
   | { at: "preparing"; text: string }
@@ -57,7 +60,7 @@ interface InstallState {
   backup: { stage: string; text: string; backup: { id: string } | null } | null;
 }
 interface Snapshot {
-  state: { connected: boolean; version: string | null; transport?: string | null; busy?: string | null };
+  state: { connected: boolean; version: string | null; busy?: string | null; message?: { text: string; error: boolean } | null };
 }
 
 export class Updater {
@@ -80,9 +83,16 @@ export class Updater {
   }
 
   /** An update the app (or the Mac) left unfinished. */
-  pending(): Plan | null {
-    const kept = this.api.store.get();
-    return kept ? (JSON.parse(kept) as Plan) : null;
+  pending(): Kept | null {
+    try {
+      return JSON.parse(this.api.store.get() ?? "null") as Kept | null;
+    } catch {
+      return null;
+    }
+  }
+
+  private keep(plan: Plan, written: boolean) {
+    this.api.store.set(JSON.stringify({ ...plan, written }));
   }
 
   forget() {
@@ -92,6 +102,8 @@ export class Updater {
 
   cancel() {
     if (this.step.at === "writing") return;
+    // (written already: not checking it leaves nothing unfinished)
+    if (this.step.at === "restart") this.api.store.set(null);
     this.stopped = true;
     void this.api.invoke("install_watch", { on: false });
     this.go({ at: "idle" });
@@ -104,6 +116,8 @@ export class Updater {
   async prepare(what: { file: string | null } | "restore", boot?: number): Promise<void> {
     this.stopped = false;
     try {
+      // (after "Disconnect" the pedal would not be seen, now or after the restart)
+      await this.api.invoke("fw_hold", { on: false });
       let source: Source;
       if (what === "restore") source = { type: "restore" };
       else if (what.file) source = { type: "file", path: what.file };
@@ -123,6 +137,8 @@ export class Updater {
       const warnings: string[] = [];
       const battery = this.api.battery();
       if (battery != null && battery < 30) warnings.push(`The pedal's battery is at ${battery}%. Charge it first, or keep it plugged in.`);
+      if (source.type === "restore" && !(await this.pedal()).connected)
+        warnings.push("The pedal isn't connected, so your presets and models can't be saved first: they will be lost.");
       if (source.type === "restore")
         warnings.push(
           "Putting the original firmware back has a moment where a power cut or a pulled cable, followed by a normal power-on, can leave the pedal unusable. If anything stops it, power on with BOTH footswitches only.",
@@ -173,62 +189,74 @@ export class Updater {
 
   /** Before the original firmware goes back: the presets and models it would overwrite are saved. */
   private async saveData(): Promise<void> {
-    let pedal = await this.pedal();
-    if (!pedal.connected) return;
+    if (!(await this.pedal()).connected) return;
     this.go({ at: "preparing", text: "Backing up your presets and models…" });
+    // (an earlier message must not pass for this backup's)
+    await this.api.invoke("fw_job", { job: { type: "clearMessage" } });
     await this.api.invoke("fw_job", { job: { type: "dataBackup" } });
-    let seen = false;
-    for (let i = 0; i < 1200; i++) {
+    for (let i = 0; i < 1200 && !this.stopped; i++) {
       await this.api.sleep(POLL);
-      const s = await this.api.invoke<Snapshot & { state: { message?: { text: string; error: boolean } | null } }>("fw_snapshot");
-      pedal = s.state;
-      seen ||= !!pedal.busy;
-      if (!pedal.busy && (seen || i > 4)) {
-        const said = s.state.message;
-        if (said?.error) throw said.text;
-        return;
-      }
+      const s = (await this.api.invoke<Snapshot>("fw_snapshot")).state;
+      if (s.busy || !s.message) continue;
+      if (s.message.error) throw s.message.text;
+      return;
     }
-    throw "Backing up your data took too long.";
+    if (!this.stopped) throw "Backing up your data took too long.";
   }
 
   /** The one "yes": the rest happens by itself. */
-  async install(plan: Plan): Promise<void> {
+  async install(plan: Kept): Promise<void> {
     this.stopped = false;
     // (at once: the question closing behind the "yes" must not count as a "no")
     this.go({ at: "preparing", text: "Starting…" });
     try {
+      await this.api.invoke("fw_hold", { on: false });
+      if (plan.written) return await this.after(plan);
       if (plan.source.type === "restore" && !this.pending()) await this.saveData();
     } catch (e) {
       return this.go({ at: "failed", again: false, text: `${e} Nothing was changed.` });
     }
-    await this.write(plan);
+    if (!this.stopped) await this.write(plan);
   }
 
   private async write(plan: Plan): Promise<void> {
+    // (something kept from before: the pedal may be half written already)
+    const before = this.api.store.get();
     await this.api.invoke("install_dismiss");
-    await this.api.invoke("install_watch", { on: true });
     let tries = 0;
     let why = "";
     while (!this.stopped) {
+      // (asked again each time: the other window's Install page turns the watch off when left)
+      await this.api.invoke("install_watch", { on: true });
       const { device } = await this.state();
       if (device.state !== "one") {
         const problem = device.state === "several" ? "More than one pedal is in update mode: leave just one connected. " : device.state === "denied" ? `${device.text ?? ""} ` : "";
         this.go({
           at: "waiting",
-          text: `${why}${problem}${tries ? RECOVER : "With the cable connected, switch the pedal off, hold both footswitches and switch it on."}`,
+          text: `${why}${problem}${tries || before ? RECOVER : "With the cable connected, switch the pedal off, hold both footswitches and switch it on."}`,
         });
         await this.api.sleep(POLL);
         continue;
       }
       // (kept from here on: if the app or the Mac stops now, it is offered again)
-      this.api.store.set(JSON.stringify(plan));
+      this.keep(plan, false);
       this.go({ at: "writing", done: 0, total: 0 });
       let error: string;
       try {
         await this.api.invoke("install_flash", { source: plan.source, backup: plan.backup, token: plan.summary.token });
         error = await this.follow();
       } catch (e) {
+        // the engine refused: nothing was sent this time
+        if (String(e).includes("No pedal in update mode")) {
+          if (!tries) this.api.store.set(before);
+          await this.api.sleep(POLL);
+          continue;
+        }
+        if (!tries) {
+          this.api.store.set(before);
+          await this.api.invoke("install_watch", { on: false });
+          return this.go({ at: "failed", again: !!before, text: `${e} ${before ? RECOVER : "Nothing was written."}` });
+        }
         error = String(e);
       }
       if (!error) return this.after(plan);
@@ -245,8 +273,10 @@ export class Updater {
 
   /** The write to its end: "" or why it stopped. */
   private async follow(): Promise<string> {
-    for (;;) {
+    for (let gone = 0; ; ) {
       const job = (await this.state()).flash;
+      // (the other window can clear a finished job before it was seen here)
+      if (!job && ++gone > 10) return "How the write ended isn't known";
       if (job?.stage === "done") return "";
       if (job?.stage === "failed") return job.text;
       if (job) this.go({ at: "writing", done: job.done, total: job.total });
@@ -260,22 +290,36 @@ export class Updater {
       this.api.store.set(null);
       return this.go({ at: "done", text: "Written. Switch the pedal off and on, without holding anything." });
     }
+    this.keep(plan, true);
+    const bad = (text: string, again: boolean) => {
+      // ("Try again" then sends it again)
+      this.keep(plan, !again);
+      this.go({ at: "failed", again: true, text });
+    };
+    let failed = 0;
     for (let i = 0; i < (BACK_WAIT * 1000) / POLL; i++) {
-      if (this.stopped) return;
       this.go({ at: "restart", text: "Written. Switch the pedal off and on, without holding anything, to check it." });
       await this.api.sleep(POLL);
+      if (this.stopped) return;
       const pedal = await this.pedal();
       if (!pedal.connected || !pedal.version) continue;
       this.go({ at: "restart", text: "Checking what was written…" });
+      let right: boolean;
       try {
-        if (!(await this.api.invoke<boolean>("install_verify", { path: plan.source.path })))
-          return this.go({ at: "failed", again: true, text: `The pedal doesn't hold what was sent. Install again. ${RECOVER}` });
+        right = await this.api.invoke<boolean>("install_verify", { path: plan.source.path });
       } catch (e) {
-        return this.go({ at: "failed", again: true, text: `It couldn't be checked: ${e}.` });
+        // (still reading the pedal after connecting, over Bluetooth above all: asked again)
+        if (++failed < 6) {
+          await this.api.sleep(5000);
+          continue;
+        }
+        return bad(`It couldn't be checked: ${e}.`, false);
       }
+      if (this.stopped) return;
+      if (!right) return bad(`The pedal doesn't hold what was sent. Install again. ${RECOVER}`, true);
       this.api.store.set(null);
       return this.go({ at: "done", text: `Updated and checked: the pedal runs ${pedal.version.split(" model=")[0]}.` });
     }
-    this.go({ at: "failed", again: true, text: `The pedal didn't come back. If it shows "Update incomplete" or stays dark: ${RECOVER}` });
+    bad(`The pedal didn't come back. If it shows "Update incomplete" or stays dark: ${RECOVER}`, true);
   }
 }

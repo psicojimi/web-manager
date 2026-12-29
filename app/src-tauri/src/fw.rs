@@ -3757,6 +3757,27 @@ mod tests {
     }
 
     #[test]
+    fn held_stays_disconnected_until_let_go() {
+        let r = rig();
+        let (tx, rx) = mpsc::channel::<Job>();
+        let (sim, events, w) = (r.sim, r.events, r.w);
+        let h = std::thread::spawn(move || w.run(rx));
+        tx.send(Job::Hold { on: true }).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        sim.lock().unwrap().got.clear();
+        std::thread::sleep(Duration::from_millis(2500));
+        assert!(sim.lock().unwrap().got.is_empty(), "held, yet it talked to the pedal");
+        tx.send(Job::Hold { on: false }).unwrap();
+        std::thread::sleep(Duration::from_millis(2500));
+        assert!(!sim.lock().unwrap().got.is_empty(), "let go, yet it didn't reconnect");
+        let (done, d) = mpsc::channel();
+        tx.send(Job::Shutdown(done)).unwrap();
+        d.recv().unwrap();
+        h.join().unwrap();
+        drop(events);
+    }
+
+    #[test]
     fn an_unchanged_preset_sum_reads_no_names() {
         let mut sim = Sim::new();
         sim.version = Some("0.9.0 build 211 model=1".into());

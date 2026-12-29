@@ -1,3 +1,4 @@
+import { savedOnMac } from "../desktop/save";
 // Copies of the presets with the NAM models and IRs they use, over USB: read out of the pedal's memory without loading
 // them, saved as files, and put back into empty places only, so a copy never takes the place of anything.
 import { logDebug } from "../ble/debugLog";
@@ -124,6 +125,7 @@ export async function saveFile(pack: PresetPack): Promise<void> {
       if (err instanceof DOMException && err.name === "AbortError") return; // (closed by the person)
     }
   }
+  if (savedOnMac(name, file)) return;
   const a = document.createElement("a");
   a.href = URL.createObjectURL(file);
   a.download = name;

@@ -240,6 +240,10 @@ describe("a pedal that can't be reached when the app opens", () => {
     vi.advanceTimersByTime(14000);
     expect(getFwState().error).toBe("Bluetooth is off.");
     expect(getFwState().linkStatus).toBe("disconnected");
+    // the port held by another program (the old Manager left open): said too, not "connecting" for ever
+    await connectBluetooth();
+    fw({ ...off, message: { error: true, text: "Found the pedal at X, but another program has it open (another Open Stomp Manager?)" } });
+    expect(getFwState().error).toBe("another program has it open (another Open Stomp Manager?)");
     vi.useRealTimers();
   });
 });

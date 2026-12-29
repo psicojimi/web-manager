@@ -596,6 +596,46 @@ fn open_tools() -> Result<(), String> {
     Err("Not in this app.".into())
 }
 
+/// A file the page saves on the Mac (Tauri's view can't download): into Downloads, never over another, and shown.
+#[tauri::command]
+fn save_download(app: tauri::AppHandle, name: String, data: Vec<u8>) -> Result<String, String> {
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    let path = write_new(&dir, &name, &data)?;
+    let _ = tauri_plugin_opener::reveal_item_in_dir(&path);
+    Ok(path.display().to_string())
+}
+
+/// `data` in `dir` as `name` (its last part only), or as "name 2", "name 3"... when taken.
+fn write_new(dir: &std::path::Path, name: &str, data: &[u8]) -> Result<PathBuf, String> {
+    let name = std::path::Path::new(name).file_name().and_then(|n| n.to_str()).ok_or("not a file name")?;
+    let (stem, ext) = name.rsplit_once('.').map_or((name, String::new()), |(s, e)| (s, format!(".{e}")));
+    let path = (1..1000)
+        .map(|n| dir.join(if n == 1 { name.to_owned() } else { format!("{stem} {n}{ext}") }))
+        .find(|p| !p.exists())
+        .ok_or("too many files of that name")?;
+    std::fs::write(&path, data).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(path)
+}
+
+/// The Mac's menu "Quit" ends an app at once, past the guard against closing during an update: the single app's own
+/// asks first. (The Dock's "Quit" still can't be held back.)
+#[cfg(not(any(target_os = "wasi", target_os = "ios")))]
+fn guarded_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+    let quit = MenuItemBuilder::with_id("quit", "Quit Open Stomp").accelerator("CmdOrCtrl+Q").build(app)?;
+    let main = SubmenuBuilder::new(app, "Open Stomp").hide().hide_others().show_all().separator().item(&quit).build()?;
+    // (without it the text fields lose copy and paste)
+    let edit = SubmenuBuilder::new(app, "Edit").undo().redo().separator().cut().copy().paste().select_all().build()?;
+    let window = SubmenuBuilder::new(app, "Window").minimize().close_window().build()?;
+    app.set_menu(MenuBuilder::new(app).item(&main).item(&edit).item(&window).build()?)?;
+    app.on_menu_event(|app, event| {
+        if event.id() == "quit" && !app.try_state::<install::Install>().is_some_and(|i| i.flashing()) {
+            app.exit(0);
+        }
+    });
+    Ok(())
+}
+
 #[tauri::command]
 fn install_watch(install: State<'_, install::Install>, on: bool) {
     install.watch(on);
@@ -721,6 +761,10 @@ fn main() {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_title(&if option_env!("STOMP_SINGLE").is_some() { "Open Stomp".to_owned() } else { format!("Open Stomp Manager {VERSION}") });
             }
+            #[cfg(not(any(target_os = "wasi", target_os = "ios")))]
+            if cfg!(target_os = "macos") && option_env!("STOMP_SINGLE").is_some() {
+                guarded_menu(app.handle())?;
+            }
             // the app's copy of each user slot's model, for backups
             opts.library = app.path().app_data_dir().ok().map(|d| d.join("user-slots"));
             // (the stock firmware's engine: the iPhone and iPad app has no screen for it, and it wakes 20 times a second)
@@ -796,7 +840,7 @@ fn main() {
             fw_data_reveal,
             install_check,
             install_watch,
-            install_verify, fw_hold, open_tools, install_flash,
+            install_verify, fw_hold, open_tools, save_download, install_flash,
             install_dismiss,
             audio_devices,
             passthrough_state,
@@ -814,6 +858,12 @@ fn main() {
                 match &event {
                     tauri::RunEvent::ExitRequested { api, .. } if writing => api.prevent_exit(),
                     tauri::RunEvent::WindowEvent { event: tauri::WindowEvent::CloseRequested { api, .. }, .. } if writing => api.prevent_close(),
+                    // (the single app's second window goes with the first: alone it would be all that is left)
+                    tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::CloseRequested { .. }, .. } if label == "main" => {
+                        if let Some(w) = app.get_webview_window("manager") {
+                            let _ = w.close();
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -828,4 +878,17 @@ fn main() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod save_tests {
+    #[test]
+    fn a_saved_file_never_replaces_another_or_leaves_the_folder() {
+        let dir = std::env::temp_dir().join(format!("stomp-save-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = super::write_new(&dir, "../log.txt", b"a").unwrap();
+        let b = super::write_new(&dir, "log.txt", b"b").unwrap();
+        assert_eq!((a, b), (dir.join("log.txt"), dir.join("log 2.txt")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

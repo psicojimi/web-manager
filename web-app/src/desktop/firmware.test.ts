@@ -113,4 +113,41 @@ describe("installing firmware in one go", () => {
     await u.prepare({ file: "f.bin" }, MODELS.tiny);
     expect(u.step).toMatchObject({ at: "confirm", plan: { backup: { type: "none", boot: MODELS.tiny } } });
   });
+
+  it("writes nothing and keeps nothing when the engine refuses", async () => {
+    const f = fake({});
+    const invoke = f.api.invoke;
+    f.api.invoke = (cmd) => (cmd === "install_flash" ? Promise.reject("The file is not the one that was checked.") : invoke(cmd));
+    const u = new Updater(f.api);
+    await u.prepare({ file: "f.bin" });
+    await u.install((u.step as unknown as { plan: never }).plan);
+    expect(u.step).toMatchObject({ at: "failed", again: false });
+    expect(f.kept()).toBeNull();
+  });
+
+  it("only checks when the app was closed after the write", async () => {
+    const f = fake({ neverBack: false });
+    f.api.store.set(JSON.stringify({ source: { type: "file", path: "f.bin" }, backup: { type: "none", boot: MODELS.dual }, summary: { kind: "openStomp", token: "t" }, written: true }));
+    const u = new Updater(f.api);
+    await u.install(u.pending()!);
+    expect(u.step.at).toBe("done");
+    expect(f.log).not.toContain("install_flash");
+  });
+
+  it("saves the data before the original firmware, and stops if that fails", async () => {
+    const f = fake({});
+    const invoke = f.api.invoke;
+    let asked = false;
+    f.api.invoke = async <T>(cmd: string): Promise<T> => {
+      if (cmd === "install_match") return ["b"] as T;
+      if (cmd === "fw_job") return (asked = true) as T;
+      if (cmd === "fw_snapshot" && asked) return { state: { connected: true, version: "x", message: { text: "Needs the USB cable", error: true } } } as T;
+      return invoke<T>(cmd);
+    };
+    const u = new Updater(f.api);
+    await u.prepare("restore");
+    await u.install((u.step as unknown as { plan: never }).plan);
+    expect(u.step).toMatchObject({ at: "failed", text: "Needs the USB cable Nothing was changed." });
+    expect(f.log).not.toContain("install_flash");
+  });
 });

@@ -157,7 +157,8 @@ export class EngineLink {
     if (s.version != null) this.build = Number(/build (\d+)/.exec(s.version)?.[1] ?? 0);
     // (never reached since asked: say why and give the buttons back. The engine goes on trying.)
     // (also with nothing asked: it tries on its own when the app opens, and the person must see why it doesn't)
-    const why = !s.connected && !this.off && s.message?.error ? /^Found the pedal .*couldn't open it: (.*)/.exec(s.message.text)?.[1] : undefined;
+    const said = !s.connected && !this.off && s.message?.error ? /^Found the pedal .*?(?:couldn't open it: (.*)|but (another program has it open.*))/.exec(s.message.text) : null;
+    const why = said?.[1] ?? said?.[2];
     if (why && this.status !== "reconnecting" && (why !== this.problem || this.status === "connecting")) this.fail(why);
     if (s.connected) {
       if (this.stillNot) clearTimeout(this.stillNot);

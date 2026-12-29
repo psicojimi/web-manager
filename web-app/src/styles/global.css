@@ -3833,3 +3833,15 @@ svg {
 .mac-panel progress {
   width: 100%;
 }
+/* (the single app in a window 1200 to 1499 wide: with the list beside it one row left the name no room) */
+@media (min-width: 1200px) and (max-width: 1499px) and (min-height: 501px) {
+  .engine .preset-bar {
+    grid-template-columns: 1fr auto;
+  }
+  .engine .preset-now {
+    grid-column: 1 / -1;
+  }
+  .engine .scenes {
+    justify-self: start;
+  }
+}

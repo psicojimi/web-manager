@@ -1,3 +1,4 @@
+import { savedOnMac } from "../desktop/save";
 /**
  * Ring-buffered diagnostic logger for BLE-MIDI debugging on real hardware
  * (desktop browsers and iOS/iPadOS MIDIWeb Browser).
@@ -63,8 +64,9 @@ export function getDebugLogText(): string {
 export function downloadDebugLog(): void {
   const text = getDebugLogText();
   const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
   const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  if (savedOnMac(`open-stomp-ble-log-${ts}.txt`, blob)) return;
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = `open-stomp-ble-log-${ts}.txt`;
