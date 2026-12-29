@@ -11,3 +11,15 @@ El equipo de firma va en `Local.xcconfig` (no lo elijas en Xcode, que modificar�
 ```
 echo "DEVELOPMENT_TEAM = $(security find-certificate -c 'Apple Development' -p | openssl x509 -noout -subject | sed -E 's/.*OU ?= ?([A-Z0-9]{10}).*/\1/')" > Local.xcconfig
 ```
+
+## Sustituir a la app actual (solo cuando se decida)
+
+Con el identificador de la app actual, se instala encima de ella y conserva sus datos (mismo equipo de firma y mismo
+origen `openstomp://app`):
+
+```
+xcodebuild ... PRODUCT_BUNDLE_IDENTIFIER=io.github.psicojimi.openstomp 'APP_DISPLAY_NAME=Open Stomp' build
+```
+
+Para volver atrás, instalar otra vez la app actual encima. Después, borrar «Stomp Motor» del iPhone y el iPad: dos
+puentes MIDI a la vez se estorban.

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>Stomp Motor</string>
+	<string>$(APP_DISPLAY_NAME)</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>To edit your pedal, and to pass it what your MIDI controller sends.</string>
 	<key>UIBackgroundModes</key>
