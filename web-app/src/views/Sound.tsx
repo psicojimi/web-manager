@@ -4,7 +4,7 @@ import { importForBlock } from "../desktop/library";
 import { onMac } from "../desktop/tauri";
 import { parseNote } from "../ble/fwProto";
 import Picker from "../components/Picker";
-import { ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, SlidersHorizontalIcon, TrashIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, SlidersHorizontalIcon, TrashIcon, PlusIcon } from "@phosphor-icons/react";
 import { memo, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import BlockIcon from "../components/BlockIcon";
 import { BlockPedal } from "../components/Pedal";
@@ -14,6 +14,7 @@ import ViewPanel from "../components/ViewPanel";
 import { parseView } from "../fw/fwView";
 import Knob from "../components/Knob";
 import { LevelMeter } from "../components/LevelMeter";
+import { AddBlock } from "../components/AllEffects";
 import SignalChain from "../components/SignalChain";
 import Stepper from "../components/Stepper";
 import EffectSearch from "../components/EffectSearch";
@@ -506,7 +507,7 @@ const isOn = (chain: Chain, id: InstId) => {
 const stripKey = (c: Chain) => JSON.stringify([c.free, c.liveKey, c.lanes, c.activeId, c.order.map((id) => [c.names[id], isOn(c, id)])]);
 
 /** Phones: the way back to the chain, and every block one tap away. */
-const BlockStrip = memo(function BlockStrip({ chain }: { chain: Chain }) {
+const BlockStrip = memo(function BlockStrip({ chain, onAdd }: { chain: Chain; onAdd: () => void }) {
   const { lanes, names, activeId } = chain;
   const row = useRef<HTMLElement>(null);
   const { drag, press, dragged, mark } = useChainDrag(chain, row);
@@ -550,6 +551,11 @@ const BlockStrip = memo(function BlockStrip({ chain }: { chain: Chain }) {
           </div>
         )}
         {lanes.main.slice(at + 1).map(stop)}
+        {inEngine && chain.free && (
+          <button className="strip-add" aria-label="Add a block" onClick={onAdd}>
+            <PlusIcon size={18} weight="bold" />
+          </button>
+        )}
       </nav>
       <MidiButton className="btn" />
       <UndoButton />
@@ -564,6 +570,8 @@ export function SoundView() {
   const open = useFwStore((s) => s.blockOpen);
   const id = chain.activeId;
   const panel = id && <BlockPanel key={id} chain={chain} id={id} />;
+  const [adding, setAdding] = useState(false);
+  const add = useCallback(() => setAdding(true), []);
   // (the single app: the last block taken out from its own page leaves no page to be on)
   useEffect(() => {
     if (inEngine && open && !id) setBlockOpen(false);
@@ -572,8 +580,9 @@ export function SoundView() {
   if (phone && open && panel)
     return (
       <div className="block-page">
-        <BlockStrip chain={chain} />
+        <BlockStrip chain={chain} onAdd={add} />
         {panel}
+        {adding && <AddBlock chain={chain} lane={0} onClose={() => setAdding(false)} />}
       </div>
     );
   return (
