@@ -4575,3 +4575,123 @@ svg {
 .engine .chain:has(.pedal) .node .tile {
   z-index: 1;
 }
+/* the switch (the pedal's lower part) over the tile, which lies over the cable */
+.engine .chain:has(.pedal) .node .tile-led {
+  z-index: 2;
+}
+/* the Split's cables: one into the fork, and the one out from the merge, not across it */
+.engine .chain .node:has(+ .lanes)::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--tile) / 2 - 1px);
+  left: 100%;
+  width: 14px;
+  height: 2px;
+  background: var(--text-3);
+}
+.engine .chain:has(.pedal) .lanes + .node::before {
+  width: 27px;
+}
+.engine .chain .lanes + .add-tile::before,
+.engine .chain .lanes + .jack::before {
+  width: 14px;
+}
+/* a block page's strip: room between the Split and what comes into it and out of it */
+.engine .block-strip .strip-lanes {
+  margin: 0 10px;
+}
+.engine .block-strip nav button:has(+ .strip-lanes)::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 1px);
+  left: 100%;
+  width: 10px;
+  height: 2px;
+  background: var(--text-3);
+}
+/* a phone on its side: the whole chain without scrolling. A low bar at the bottom (icon beside name), the preset's
+   card in one row and smaller pedals */
+@media (max-height: 500px) and (min-width: 560px) {
+  .bottom-nav {
+    padding-block: 2px max(2px, calc(env(safe-area-inset-bottom) - 10px));
+  }
+  .bottom-nav button {
+    flex-direction: row;
+    gap: 6px;
+    height: 34px;
+    min-height: 0;
+    padding-block: 0;
+  }
+  .engine .chain-tip {
+    display: none;
+  }
+  .engine .chain-head {
+    min-height: 0;
+  }
+  .engine .chain-head .icon-btn,
+  .engine .chain-head .segmented button {
+    min-height: 0;
+    height: 28px;
+  }
+  .engine .preset-bar {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px;
+  }
+  .engine .preset-now {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .engine .preset-bar .preset-title-num {
+    font-size: 20px;
+  }
+  .engine .preset-bar .preset-title-name {
+    overflow: hidden;
+    font-size: 14px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .engine .preset-bar .scenes button {
+    min-width: 30px;
+    padding-inline: 4px;
+  }
+  .engine .preset-bar .preset-save {
+    gap: 2px;
+  }
+  .engine .preset-bar .preset-save .btn {
+    padding-inline: 6px;
+  }
+  .engine .chain {
+    padding-block: 4px;
+  }
+  .engine .chain-head {
+    margin-bottom: 0;
+  }
+  .engine .chain-row {
+    padding-block: 4px;
+  }
+  .engine .chain:has(.pedal) {
+    --tile: 76px;
+  }
+  .engine .chain-split:has(.pedal) {
+    --tile: 50px;
+  }
+  .engine .chain .node .pedal {
+    --ps: 1.15;
+  }
+  .engine .chain-split .node .pedal {
+    --ps: 0.7;
+  }
+  .engine .chain .lane {
+    padding-block: 2px;
+  }
+  .engine .chain .lanes {
+    gap: 4px;
+  }
+  .engine .chain-split .node:has(.pedal) .tile-led {
+    bottom: 18px;
+    height: 20px;
+  }
+}
