@@ -4146,8 +4146,8 @@ svg {
     flex: 1 1 45%;
   }
   .setting > .select {
-    flex: 0 0 auto;
-    min-width: min-content;
+    flex: 0 1 auto;
+    min-width: 0;
     max-width: 100%;
     margin-left: auto;
     field-sizing: content;
@@ -4158,13 +4158,14 @@ svg {
 .effect-grid button {
   justify-content: flex-start;
   gap: 4px;
-  height: 100%;
 }
 .effect-grid {
-  grid-auto-rows: 1fr;
   gap: 6px;
 }
+/* (all the same height, said outright: WebKit squeezes rows that share the list's) */
 .engine .effect-grid button {
+  height: 168px;
+  overflow: hidden;
   padding: 8px 4px;
   border-radius: var(--radius-sm);
   background: var(--fill);
@@ -4345,4 +4346,21 @@ svg {
     padding-right: 22px;
     font-size: 14px;
   }
+}
+
+@media (max-width: 600px) {
+  .engine .preset-title-num {
+    font-size: 30px;
+  }
+  .engine .preset-title-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: 22px;
+    line-height: 1.15;
+    white-space: normal;
+  }
+}
+.engine .block-body .pickers.pickers-slot {
+  order: -1;
 }
