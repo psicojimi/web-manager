@@ -11,6 +11,7 @@ import { DragGhost, useChainDrag } from "./chainDrag";
 import BlockIcon from "./BlockIcon";
 import { BlockPedal } from "./Pedal";
 import Sheet, { ConfirmSheet } from "./Sheet";
+import { pasteBlock, useClip } from "../fw/blockClip";
 
 function TileLevel({ id }: { id: InstId }) {
   const out = parseLvb(useFwField("lvb"))?.get(id)?.[1];
@@ -81,6 +82,7 @@ export default function SignalChain({ chain }: { chain: Chain }) {
   const fxModules = useFwStore((s) => s.fxModules);
   const fxLoaded = useFwStore((s) => s.fxLoaded);
   const connected = useFwStore((s) => s.connected);
+  const clip = useClip();
   const phone = useMedia(PHONE);
 
   const root = useRef<HTMLDivElement>(null);
@@ -153,6 +155,12 @@ export default function SignalChain({ chain }: { chain: Chain }) {
           </span>
         )}
         <div className="chain-tools">
+          {/* (also in a preset without that block: it is added) */}
+          {clip && (
+            <button className="btn btn-quiet paste-block" disabled={!connected} title="Undo takes it back" onClick={() => pasteBlock(chain)}>
+              Paste {clip.name}
+            </button>
+          )}
           <button className="icon-btn" aria-label="Search all effects" title="Search all effects" disabled={!connected} onClick={() => setSearching(true)}>
             <MagnifyingGlassIcon size={17} />
           </button>

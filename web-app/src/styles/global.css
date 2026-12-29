@@ -4039,6 +4039,13 @@ svg {
   border-radius: var(--radius);
   background: var(--raised);
 }
+.clip-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
 /* Live: the chain at the bottom, to switch each effect on and off */
 .live {
   grid-template: "preset preset" minmax(0, 1fr) "prev next" clamp(64px, 11vh, 120px) "scenes scenes" auto "tools tools" auto "chain chain" auto / 1fr 1fr;

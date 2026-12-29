@@ -261,6 +261,18 @@ export function noteChainChange() {
   updateState({ undoable: changes.length, dirty: true });
 }
 
+/** Several edits that Undo takes back in one press. */
+export function asOneChange(edit: () => void) {
+  const last = changes.at(-1);
+  edit();
+  const [first, ...rest] = changes.slice(last ? changes.lastIndexOf(last) + 1 : 0);
+  if (!first || !rest.length) return;
+  rest.forEach((c) => c.before.forEach((v, k) => first.before.has(k) || first.before.set(k, v)));
+  first.at = 0;
+  changes = changes.slice(0, changes.length - rest.length);
+  updateState({ undoable: changes.length });
+}
+
 /** Takes the pedal from the sound it has to these values. */
 function goTo(want: Values) {
   for (const step of soundPlan(presetValues(statusFields), want)) {

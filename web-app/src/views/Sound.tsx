@@ -1,4 +1,5 @@
 import { Normalize } from "./MacExtras";
+import { blockParams, copyBlock, pasteBlock, useClip } from "../fw/blockClip";
 import { importForBlock } from "../desktop/library";
 import { onMac } from "../desktop/tauri";
 import { parseNote } from "../ble/fwProto";
@@ -378,11 +379,7 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
   // build 186: the type's short description
   const about = fxModules.find((m) => m.kindNum === kindNumber(block.kind) && m.val === typeIdx && m.place !== "replaced" && m.place !== "hidden")?.about;
 
-  const params = isInstalledNum(typeIdx)
-    ? (findInstalledModule(block.kind, fxModules, typeIdx)?.knobs ?? []).map((k, j) => knobParam(k, knobKey(id, j)))
-    : type && typeIdx > type.hi
-      ? []
-      : block.params(typeIdx);
+  const params = blockParams(id, typeIdx, fxModules);
   // build 202: an installed effect's curve or microphone
   const module = isInstalledNum(typeIdx) ? findInstalledModule(block.kind, fxModules, typeIdx) : null;
   const view = module ? parseView(module.view, module.knobs.length) : null;
@@ -393,6 +390,8 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
   const get = (k: string) => num(fields, k);
   const [cols, colsShort] = columns(dials.length);
 
+  const clip = useClip();
+  const connected = useFwStore((s) => s.connected);
   const [searching, setSearching] = useState(false);
   const openSearch = useCallback(() => setSearching(true), []);
   const typeOptions = () =>
@@ -481,6 +480,18 @@ function BlockPanel({ chain, id }: { chain: Chain; id: InstId }) {
         )}
 
         <BlockLevels id={id} />
+        {id !== "split" && (
+          <div className="clip-tools">
+            <button className="btn btn-quiet" disabled={!connected} onClick={() => copyBlock(chain, id)}>
+              {clip?.id === id && clip.name === chain.names[id] ? "Copy again" : "Copy settings"}
+            </button>
+            {clip?.kind === block.kind && (
+              <button className="btn btn-quiet" disabled={!connected} title="Undo takes it back" onClick={() => pasteBlock(chain)}>
+                Paste {clip.name}
+              </button>
+            )}
+          </div>
+        )}
       </div>
       {searching && type && <EffectSearch options={typeOptions()} list={inEngine ? type.label : undefined} onClose={() => setSearching(false)} />}
     </section>

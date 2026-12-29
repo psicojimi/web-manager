@@ -28,6 +28,7 @@ import { LeaveSheet, PresetList, PresetsView } from "./views/Presets";
 import { LibraryView } from "./views/Library";
 import { LiveView } from "./views/Live";
 import { TransferBar } from "./views/TransferBar";
+import { clearClipNote, useClipNote } from "./fw/blockClip";
 import { ScreenView } from "./views/Screen";
 import { SettingsView } from "./views/Settings";
 import { BlockBar, SoundView } from "./views/Sound";
@@ -189,6 +190,7 @@ export default function App() {
   const status = useFwStore((s) => s.linkStatus);
   const browsing = useFwStore((s) => s.browsing);
   const error = useFwStore((s) => s.error);
+  const clipNote = useClipNote();
   const leaving = useFwStore((s) => s.leaving);
   const { isOffline, updateReady } = usePwaState();
   const sidebar = useMedia(SIDEBAR);
@@ -285,6 +287,14 @@ export default function App() {
       )}
       <MidiLayer />
       {onMac && tab !== "library" && <TransferBar />}
+      {clipNote && (
+        <div className="toast" role="alert">
+          <span>{clipNote}</span>
+          <button className="btn" onClick={clearClipNote}>
+            Dismiss
+          </button>
+        </div>
+      )}
       {leaving && <LeaveSheet go={leaving} />}
       {error && (
         <div className="toast" role="alert">
