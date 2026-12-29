@@ -4233,7 +4233,7 @@ svg {
 
 /* each block's light, over it: the chain's one switch (filled and lit: on; hollow: off). Its own room, 44px, so a finger
    on it is not on the pedal, which opens the block and is dragged */
-.engine .chain-row {
+.engine .chain .chain-scroll .chain-row {
   padding-top: 50px;
 }
 .engine .lane {
